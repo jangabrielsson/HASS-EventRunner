@@ -18,6 +18,7 @@ from typing import Any, Callable
 from .builtins import BREAK
 from .clock import VirtualClock
 from .compiler import ast, codegen, parser
+from .device import Device, DeviceTable, facet_property
 from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
@@ -306,6 +307,10 @@ class EventRunner:
         if globals:
             self._globals.update(globals)
         self._local_vars: dict[str, Any] = {}
+        self._entity_device: dict[str, str | None] = {}
+        self._device_entities: dict[str, list[str]] = {}
+        self._devices: dict[str, dict[str, Any]] = {}
+        self._device_table = DeviceTable([], {})
         self._state_changed_sub = None
         self._event_backend_subs: set[str] = set()
         self._raw_log = False
@@ -459,6 +464,46 @@ class EventRunner:
         """Return a typed handle to an entity, for use inside ``@er.when`` actions."""
         return Entity(self, entity_id)
 
+    # -- device association (HASS registries) ---------------------------
+    async def refresh_registry(self) -> None:
+        """Fetch the HASS entity/device registries and build association maps.
+
+        Entity -> device is a startup snapshot; new devices/entities added to
+        HASS after startup appear after the next call (or a restart).
+        """
+        entries = await self.backend.get_entity_registry()
+        self._entity_device = {eid: e.get("device_id") for eid, e in entries.items()}
+        inverted: dict[str, list[str]] = {}
+        for entity_id, device_id in self._entity_device.items():
+            if device_id is not None:
+                inverted.setdefault(device_id, []).append(entity_id)
+        self._device_entities = inverted
+        self._devices = await self.backend.get_device_registry()
+        self._device_table = DeviceTable.from_registries(entries, self._devices)
+
+    def device_of(self, entity_id: str) -> str | None:
+        """Return the ``device_id`` an entity belongs to, or ``None``."""
+        return self._entity_device.get(entity_id)
+
+    def device_entities(self, entity_id: str) -> list[str]:
+        """Return every entity id on the same device as ``entity_id``.
+
+        Orphaned entities yield just themselves.
+        """
+        device_id = self._entity_device.get(entity_id)
+        if device_id is None:
+            return [entity_id]
+        return list(self._device_entities.get(device_id, ()))
+
+    @property
+    def devices(self) -> DeviceTable:
+        """The auto-generated device table (HomeTable)."""
+        return self._device_table
+
+    def device(self, name_or_id: str) -> Device | None:
+        """Resolve a device by auto-name, HASS name, or ``device_id=…`` id."""
+        return self._device_table.by_name(name_or_id) or self._device_table.by_id(name_or_id)
+
     # -- persistent variables ($var / $$var) -----------------------------
     def _get_global(self, name: str) -> Any:
         entity_id = self._globals.get(name, name)
@@ -522,7 +567,24 @@ class EventRunner:
                 return None
         return value
 
+    def _resolve_device(self, name: str) -> Device | None:
+        """Resolve a name to a device: a ``device_id=`` literal/binding or an auto-name."""
+        if isinstance(name, str) and name.startswith("device_id="):
+            return self._device_table.by_id(name)
+        value = self._bindings.get(name)
+        if isinstance(value, str) and value.startswith("device_id="):
+            return self._device_table.by_id(value)
+        if value is None:
+            return self._device_table.by_name(name)
+        return None
+
     def _get_prop(self, obj: str, name: str) -> Any:
+        device = self._resolve_device(obj)
+        if device is not None:
+            entity = device.facet_entity(name)
+            if entity is None:
+                return None
+            return self._read_prop(entity, facet_property(name))
         entities = self._resolve_entities(obj)
         if len(entities) > 1:
             raise NotImplementedError(f"list aggregate {name!r} not yet supported")
@@ -593,10 +655,21 @@ class EventRunner:
             await self.backend.call_service(domain, service, {"entity_id": entity_id})
 
     def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
-        for entity_id in self._resolve_entities(binding_name):
-            self._entity_subs.setdefault((entity_id, prop), []).append(rule)
-            self._entity_props.setdefault(entity_id, set()).add(prop)
+        device = self._resolve_device(binding_name)
+        if device is not None:
+            entity = device.facet_entity(prop)
+            if entity is None:
+                return
+            self._subscribe_field(rule, entity, facet_property(prop))
+        else:
+            for entity_id in self._resolve_entities(binding_name):
+                self._subscribe_field(rule, entity_id, prop)
         self._subscribe_state_changed()
+
+    def _subscribe_field(self, rule: Rule, entity_id: str, prop: str) -> None:
+        field = _property_field(entity_id, prop, self.backend.get_state_sync(entity_id))
+        self._entity_subs.setdefault((entity_id, field), []).append(rule)
+        self._entity_props.setdefault(entity_id, set()).add(field)
 
     def _subscribe_state_changed(self) -> None:
         if self._state_changed_sub is None:
@@ -626,18 +699,23 @@ class EventRunner:
         # ``$var`` rules: any change to the backing helper entity re-fires them.
         rules = list(self._global_subs.get(entity_id, ()))
 
-        # ``entity:prop``: materialize one ``#device{id, property, value}``
-        # sourceTrigger per changed property (ER7's device-event model).
-        props = self._entity_props.get(entity_id)
-        if props:
+        # Materialize one device sourceTrigger per changed raw field.
+        fields = self._entity_props.get(entity_id)
+        if fields:
             old = _as_state(event.data.get("old_state"))
             new = _as_state(event.data.get("new_state"))
-            for prop in props:
-                old_v = self._read_state_prop(entity_id, old, prop)
-                new_v = self._read_state_prop(entity_id, new, prop)
-                if old_v != new_v:
+            did = self._entity_device.get(entity_id)
+            for field in fields:
+                if _raw_field_value(old, field) != _raw_field_value(new, field):
                     self.post(
-                        Event("device", {"id": entity_id, "property": prop, "value": new_v})
+                        Event(
+                            "device",
+                            {
+                                "id": f"device_id={did}" if did else None,
+                                "property": f"{entity_id}:{field}",
+                                "value": _raw_field_value(new, field),
+                            },
+                        )
                     )
 
         if rules:
@@ -742,15 +820,19 @@ class EventRunner:
         if event.event_type == "__local_var__":
             return list(self._localvar_subs.get(event.data.get("name"), ()))
         if event.event_type == "device":
-            key = (event.data.get("id"), event.data.get("property"))
+            rules = list(self._event_subs.get("device", ()))
+            prop = event.data.get("property")
+            if isinstance(prop, str) and ":" in prop:
+                entity, field = prop.split(":", 1)
+                rules = list(self._entity_subs.get((entity, field), ())) + rules
             seen: set[int] = set()
-            rules: list[Rule] = []
-            for rule in list(self._entity_subs.get(key, ())) + list(self._event_subs.get("device", ())):
+            deduped: list[Rule] = []
+            for rule in rules:
                 if rule.id not in seen:
                     seen.add(rule.id)
-                    rules.append(rule)
-            rules.sort(key=lambda r: r.id)
-            return rules
+                    deduped.append(rule)
+            deduped.sort(key=lambda r: r.id)
+            return deduped
         return list(self._event_subs.get(event.event_type, ()))
 
     async def _dispatch(self, event: Event, rules: list[Rule]) -> None:
@@ -777,6 +859,8 @@ class EventRunner:
     def _match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
         if event is None or event.event_type != name:
             return None
+        if name == "device":
+            return self._match_device_event(event, fields)
         bindings: dict[str, Any] = {}
         for key, pattern in fields:
             if isinstance(pattern, str) and pattern.startswith("$"):
@@ -792,6 +876,48 @@ class EventRunner:
                     return None
                 bindings[key] = event.data[key]
         return bindings
+
+    def _match_device_event(self, event: Event, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
+        device: Device | None = None
+        for key, pattern in fields:
+            if key == "id" and isinstance(pattern, str) and not pattern.startswith("$"):
+                device = self._resolve_device(pattern)
+
+        bindings: dict[str, Any] = {}
+        for key, pattern in fields:
+            if isinstance(pattern, str) and pattern.startswith("$"):
+                var, constraint = _split_pattern(pattern)
+                if key not in event.data:
+                    return None
+                value = event.data[key]
+                if constraint and not _check_constraint(value, constraint):
+                    return None
+                bindings[var] = value
+            else:
+                resolved = pattern
+                if key == "id":
+                    resolved = device.id if device is not None else pattern
+                elif key == "property":
+                    resolved = self._resolve_device_property(device, pattern)
+                if key not in event.data or event.data[key] != resolved:
+                    return None
+                bindings[key] = event.data[key]
+        return bindings
+
+    def _resolve_device_property(self, device: Device | None, pattern: Any) -> Any:
+        """Resolve a ``#device`` property pattern (facet/entity/entity:field)."""
+        if not isinstance(pattern, str) or ":" in pattern:
+            return pattern
+        if device is not None:
+            entity = device.facet_entity(pattern)
+            if entity is not None:
+                field = _property_field(
+                    entity, facet_property(pattern), self.backend.get_state_sync(entity)
+                )
+                return f"{entity}:{field}"
+            if "." in pattern:
+                return f"{pattern}:state"
+        return pattern
 
 
 _PATTERN_RE = re.compile(r"\$([A-Za-z_]\w*)(.*)$", re.S)
@@ -939,6 +1065,34 @@ def _as_state(x: Any) -> State | None:
             x.get("entity_id", ""), str(x.get("state", "")), dict(x.get("attributes") or {})
         )
     return None
+
+
+_STATE_PROPS = frozenset({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
+
+
+def _property_field(entity_id: str, prop: str, state: State | None) -> str:
+    """The raw HASS field (``state`` or an attribute) a property reads from."""
+    domain = entity_id.split(".", 1)[0]
+    if prop in _STATE_PROPS:
+        return "state"
+    if prop == "value":
+        if domain == "light" and state is not None and "brightness" in state.attributes:
+            return "brightness"
+        return "state"
+    if prop == "temp":
+        if state is not None and "current_temperature" in state.attributes:
+            return "current_temperature"
+        return "state"
+    return prop
+
+
+def _raw_field_value(state: State | None, field: str) -> Any:
+    """The raw value of a field: ``state`` -> the state string, else the attribute."""
+    if state is None:
+        return None
+    if field == "state":
+        return state.state
+    return state.attributes.get(field)
 
 
 def _entity_name(obj: Any) -> str | None:

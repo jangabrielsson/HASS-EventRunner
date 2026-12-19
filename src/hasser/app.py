@@ -135,9 +135,10 @@ async def run(config_path: str | Path, offline: bool = False) -> None:
     er.defvars(bindings)
     er.globals(globals_)
 
-    # Fetch initial state so entity reads resolve before the first event.
+    # Fetch initial state + registries so entity/device reads resolve first.
     if not offline:
         await backend.get_states()
+    await er.refresh_registry()
 
     rules_file = runner_cfg.get("rules_file", "rules.es")
     for source, opts in read_rules(base / rules_file):

@@ -138,6 +138,135 @@ Fallbacks (mirrors ER7 extensibility):
 
 This table is the **locked MVP vocabulary**; grow it as integrations appear.
 
+### 3.3 Device association (HASS registries)
+
+HASS groups related entities under a **device** (metadata + an `area`), but the
+`device_id` is *not* on the entity's state — it lives in the **entity
+registry**, queried via `config/entity_registry/list` (WS) or
+`GET /api/config/entity_registry/<id>`. The **device registry**
+(`config/device_registry/list`) holds the device metadata.
+
+This is how the HC3 "interfaces" model maps: a battery light is one HASS
+device with several entities (`light.bulb` + `sensor.bulb_battery`), each
+sharing one `device_id`. Hasser fetches both registries once at startup
+(`er.refresh_registry()`, called by the app) and exposes:
+
+```python
+er.device_of("light.bulb")           # -> device_id or None
+er.device_entities("light.bulb")     # -> ["light.bulb", "sensor.bulb_battery", ...]
+```
+
+The snapshot is refresh-on-demand; new devices/entities appear after the next
+`refresh_registry()` (or a restart). A later refinement can subscribe to
+`entity_registry_updated` / `device_registry_updated` to keep it live.
+
+### 3.4 Device model — the primary object (DRAFT)
+
+ER7/HC3 centers on *devices* (each with properties/interfaces); HASS centers on
+*entities*, grouped into devices. This section makes the **device** the primary
+object Hasser users bind and trigger on, with entities as the implementation
+behind each property. It **supersedes** the entity-centric spelling in §3.1/§4.2
+for triggers; raw entities remain addressable for actions (§3.4.6).
+
+#### 3.4.1 Device identity
+
+A Hasser device is identified by a stable string:
+
+```text
+'device_id=92ff95f7…'
+```
+
+It is hashable and unambiguous (which removes ER7's integer-vs-propObject
+hashing problem), and it mirrors HASS's device registry exactly. Users normally
+**do not** write the literal id — they bind a name through the HomeTable below.
+
+#### 3.4.2 The HomeTable (auto-generated + helpers)
+
+Startup builds a device table from the registries: one entry per HASS device
+(`{id, name, area, entities}`) plus a generated identifier derived from the
+device name — non-identifier characters stripped, camelCase where appropriate,
+collisions disambiguated with a suffix.
+
+`defvars` remains the manual override layer. Helpers let users build mappings at
+a higher level without touching ids:
+
+```text
+er.device('outdoorSensor')               -> 'device_id=…'
+er.devices(name='outdoor')               -> ['device_id=…', …]
+er.devices(room='garden')                -> ['device_id=…', …]
+er.devices(type='sensor_temperature')    -> devices carrying a temperature entity
+```
+
+`room` is the HASS device's `area`; `type` is the `domain_deviceClass` string
+from §3.4.3.
+
+#### 3.4.3 Type → facet mapping
+
+Each entity gets a **type** = `<domain>_<device_class>` (with a `customTypes`
+override table for entities that lack a clean `device_class`). A small table
+maps type → **facet name**, reusing ER7's property names for backward
+compatibility:
+
+| type | facet (ER7 name) |
+|---|---|
+| `sensor_temperature` | `temp` |
+| `sensor_battery` | `bat` |
+| `sensor_illuminance` | `lux` |
+| `sensor_humidity` | `hum` *(verify ER7 name)* |
+| `binary_sensor_motion` / `_occupancy` | `breached` |
+| `sensor_power` / `sensor_energy` | `power` / `energy` |
+| `light_rgb` / `light_dim` | `value` (+ `color`) |
+
+The full table is a living list aligned against ER7's class props; HASS-only
+types may add HASS-specific facets, and ER7-only props that don't map to HASS
+can be dropped.
+
+**Buttons** have no single HASS representation (a `button`/`input_button`
+entity's state is a press timestamp, or the press arrives as a `binary_sensor`
+toggle or a custom event), so `centralSceneEvent` is **deferred to translation
+rules**: a `post(...)` rule normalizes whatever HASS shape you have into the
+ER7 `#device{property='centralSceneEvent', value={keyId=…, keyAttribute=…}}`
+form when ER7 backward-compat is needed.
+
+#### 3.4.4 Resolution: `dev:facet`
+
+- read  `sensor:temp`        → device `sensor`, facet `temp` → its entity's value
+- read  `sensor:bat`         → facet `bat`
+- write `light:value = 40`   → the light's value entity
+- act   `light:on` / `light:toggle` → the device's primary entity
+
+A facet resolves to a sibling entity on the device (by type). Most facets are
+aliases for the entity's primary `value` (`temp`, `bat`, `lux`); a few are
+derived (`breached`/`safe`, `isOn`/`isOff`, `state`) — see `FACET_PROPERTY`.
+
+#### 3.4.5 Events
+
+A `state_changed` for an entity is translated to a **device** sourceTrigger whose
+`property` names the ground-truth HASS location:
+
+```text
+#device{id='device_id=…', property='<entity_id>:<state-or-attribute>', value=<raw>}
+```
+
+so `sensor:temp > 20` and `#{id=sensor, property='sensor.outdoor_temperature:state', value='$>20'}` key on the same thing. Friendly facets are a **rule-side alias**; the event stays HASS-honest.
+
+`property` accepts three spellings, resolved against the device in `id`:
+
+```text
+'temp'                           # facet alias -> the temp entity :state
+'sensor.outdoor_temperature'     # entity only  -> defaults to :state
+'sensor.outdoor_temperature:state'  # full form
+```
+
+`:state` is the default field; attributes are always explicit
+(`light.bulb:brightness`). This replaces the entity-id form materialized in §4.2.
+
+#### 3.4.6 Raw entity access (actions only)
+
+Raw `entity_id`s remain addressable for **actions** — call a specific entity
+function, write a specific attribute — but not for triggers. Triggers go
+through the device + facet model.
+
 ## 4. EventScript → Python mapping
 
 ### 4.1 Core translation

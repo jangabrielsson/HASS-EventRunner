@@ -1,0 +1,107 @@
+"""Device model tests: identity, type→facet, and the auto HomeTable."""
+
+import asyncio
+
+from hasser.device import device_id, entity_type, facet_for, to_identifier
+from hasser.runtime import EventRunner
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_device_id():
+    assert device_id("abc") == "device_id=abc"
+
+
+def test_to_identifier():
+    assert to_identifier("Outdoor sensor") == "outdoorSensor"
+    assert to_identifier("Virtual Device 2") == "virtualDevice2"
+    assert to_identifier("") == "_"
+
+
+def test_entity_type_and_facet():
+    assert entity_type("sensor", "temperature") == "sensor_temperature"
+    assert facet_for("sensor", "temperature") == "temp"
+    assert facet_for("sensor", "battery") == "bat"
+    assert facet_for("binary_sensor", "motion") == "breached"
+    # no device_class -> domain fallback
+    assert entity_type("light", None) == "light"
+    assert facet_for("light", None) == "value"
+    assert facet_for("binary_sensor", None) == "breached"
+
+
+def test_device_table_build_and_lookup():
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("sensor.outdoor_temperature", device_id="dev1", device_class="temperature")
+        b.register_entity("sensor.outdoor_battery", device_id="dev1", device_class="battery")
+        b.register_entity("light.kitchen", device_id="dev2")
+        b.register_device("dev1", name="Outdoor sensor")
+        b.register_device("dev2", name="Kitchen light")
+        await er.refresh_registry()
+
+        sensor = er.device("outdoorSensor")
+        assert sensor is not None
+        assert sensor.id == "device_id=dev1"
+        assert sensor.facet_entity("temp") == "sensor.outdoor_temperature"
+        assert sensor.facet_entity("bat") == "sensor.outdoor_battery"
+
+        # resolve by raw HASS name and by the literal device id
+        kitchen = er.device("Kitchen light")
+        assert kitchen is not None and kitchen.name == "Kitchen light"
+        assert er.device("device_id=dev2") is kitchen
+
+        assert {d.name for d in er.devices.all()} == {"Outdoor sensor", "Kitchen light"}
+
+    run(main())
+
+
+def test_device_facet_read_and_trigger():
+    # sensor:temp / sensor:bat resolve to sibling entities and fire on change.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("sensor.outdoor_temperature", device_id="dev1", device_class="temperature")
+        b.register_entity("sensor.outdoor_battery", device_id="dev1", device_class="battery")
+        b.register_device("dev1", name="Outdoor sensor")
+        b.set_state("sensor.outdoor_temperature", "21.5")
+        b.set_state("sensor.outdoor_battery", "80")
+        await er.refresh_registry()
+        er.defvars({"sensor": "device_id=dev1"})
+
+        # reads
+        assert er.eval("return sensor:temp") == 21.5
+        assert er.eval("return sensor:bat") == 80
+
+        # trigger on the temperature entity's value crossing a threshold
+        rule = er.rule("sensor:temp > 22 => return sensor:temp")
+        b.set_state("sensor.outdoor_temperature", "23.0")
+        for _ in range(8):
+            await asyncio.sleep(0)
+        assert rule.result == 23.0
+
+        # the battery facet must not re-fire on a temperature-only change
+        bat_rule = er.rule("sensor:bat < 90 => return sensor:bat")
+        b.set_state("sensor.outdoor_battery", "50")
+        for _ in range(8):
+            await asyncio.sleep(0)
+        assert bat_rule.result == 50
+
+    run(main())
+
+
+def test_device_facet_auto_name():
+    # the auto-generated device name resolves without defvars.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("sensor.outdoor_temperature", device_id="dev1", device_class="temperature")
+        b.register_device("dev1", name="Outdoor sensor")
+        b.set_state("sensor.outdoor_temperature", "21.5")
+        await er.refresh_registry()
+
+        assert er.eval("return outdoorSensor:temp") == 21.5
+
+    run(main())

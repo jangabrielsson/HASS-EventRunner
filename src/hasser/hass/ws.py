@@ -98,6 +98,15 @@ class WebsocketHass(HassBackend):
         """Read from the locally cached state (populated by get_states / events)."""
         return self._states.get(entity_id)
 
+    # -- registries ------------------------------------------------------
+    async def get_entity_registry(self) -> dict[str, dict[str, Any]]:
+        _, entries = await self._call(type="config/entity_registry/list")
+        return {e["entity_id"]: e for e in entries}
+
+    async def get_device_registry(self) -> dict[str, dict[str, Any]]:
+        _, devices = await self._call(type="config/device_registry/list")
+        return {d["id"]: d for d in devices}
+
     # -- actions ---------------------------------------------------------
     async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
         await self._call(type="call_service", domain=domain, service=service, service_data=data)

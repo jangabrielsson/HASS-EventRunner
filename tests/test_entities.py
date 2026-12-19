@@ -12,7 +12,12 @@ from hasser.runtime import EventRunner
 
 
 async def settle(er: EventRunner, seconds: float = 0.0):
-    for _ in range(3):
+    """Let pending rule tasks start, then fast-forward the virtual clock.
+
+    Enough event-loop turns for chained dispatch (a rule that ``post``s an
+    event that re-fires other rules).
+    """
+    for _ in range(8):
         await asyncio.sleep(0)
     if seconds:
         await er.backend.advance(seconds)
@@ -333,14 +338,43 @@ def test_device_rule_fires_on_entity_change():
     # entity:prop and #device{...} consume the same materialized sourceTrigger.
     async def main():
         er = EventRunner()
+        er.backend.register_entity("light.k", device_id="dev1")
+        er.backend.register_device("dev1", name="Kitchen light")
         er.backend.set_state("light.k", "off")
         er.defvars({"l": "light.k"})
-        dev = er.rule("#device{id='light.k', property='state', value=true} => return 'device'")
+        await er.refresh_registry()
+
+        # full form
+        dev = er.rule("#device{id='device_id=dev1', property='light.k:state', value='on'} => return 'device'")
+        # shortform: id by auto-name, property by facet
+        dev_short = er.rule("#device{id='kitchenLight', property='value', value='on'} => return 'short'")
         native = er.rule("l:state => return 'native'")
 
         er.backend.set_state("light.k", "on")
         await settle(er)
         assert dev.result == "device"
+        assert dev_short.result == "short"
         assert native.result == "native"
+
+    run(main())
+
+
+def test_device_registry_association():
+    # Entities on the same HASS device group together; orphans stand alone.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.bulb", "on")
+        er.backend.set_state("sensor.bulb_battery", "80")
+        er.backend.set_device_id("light.bulb", "dev1")
+        er.backend.set_device_id("sensor.bulb_battery", "dev1")
+        await er.refresh_registry()
+
+        assert er.device_of("light.bulb") == "dev1"
+        assert set(er.device_entities("light.bulb")) == {"light.bulb", "sensor.bulb_battery"}
+
+        er.backend.set_state("sensor.orphan", "1")
+        await er.refresh_registry()
+        assert er.device_of("sensor.orphan") is None
+        assert er.device_entities("sensor.orphan") == ["sensor.orphan"]
 
     run(main())

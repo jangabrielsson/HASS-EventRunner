@@ -33,6 +33,15 @@ class HassBackend(ABC):
     async def get_states(self) -> dict[str, State]:
         """Return a snapshot of all entity states."""
 
+    # -- registries ------------------------------------------------------
+    @abstractmethod
+    async def get_entity_registry(self) -> dict[str, dict[str, Any]]:
+        """Return ``entity_id -> registry entry`` (``device_id``, ``device_class``, …)."""
+
+    @abstractmethod
+    async def get_device_registry(self) -> dict[str, dict[str, Any]]:
+        """Return ``device_id -> device metadata``."""
+
     # -- actions ---------------------------------------------------------
     @abstractmethod
     async def call_service(

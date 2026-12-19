@@ -1,7 +1,7 @@
 -- Hasser test app — EventScript rules.
 -- Bindings (motion / light / button) come from hasser.toml [bindings].
 
-#startup => syslog('HASS')
+-- #startup => syslog('HASS')
 
 -- Run once when Hasser starts.
 #startup => log('hasser started')

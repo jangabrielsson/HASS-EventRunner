@@ -38,6 +38,8 @@ class FakeHass(HassBackend):
         self._states: dict[str, State] = {}
         self._subs: dict[str, list[Handler]] = {}
         self._services: dict[tuple[str, str], Callable[[dict[str, Any]], None]] = {}
+        self._registry: dict[str, dict[str, Any]] = {}
+        self._devices: dict[str, dict[str, Any]] = {}
 
     # -- state -----------------------------------------------------------
     @property
@@ -72,6 +74,38 @@ class FakeHass(HassBackend):
 
     async def get_states(self) -> dict[str, State]:
         return dict(self._states)
+
+    def register_entity(
+        self,
+        entity_id: str,
+        device_id: str | None = None,
+        device_class: str | None = None,
+    ) -> None:
+        """Record an entity in the registry (mirrors the entity registry)."""
+        entry = self._registry.setdefault(entity_id, {"entity_id": entity_id})
+        if device_id is not None:
+            entry["device_id"] = device_id
+            self._devices.setdefault(device_id, {"id": device_id})
+        if device_class is not None:
+            entry["device_class"] = device_class
+
+    def set_device_id(self, entity_id: str, device_id: str) -> None:
+        """Associate an entity with a device."""
+        self.register_entity(entity_id, device_id=device_id)
+
+    def register_device(self, device_id: str, name: str | None = None, area_id: str | None = None) -> None:
+        """Add device metadata (name / room)."""
+        d = self._devices.setdefault(device_id, {"id": device_id})
+        if name is not None:
+            d["name"] = name
+        if area_id is not None:
+            d["area_id"] = area_id
+
+    async def get_entity_registry(self) -> dict[str, dict[str, Any]]:
+        return {eid: dict(e) for eid, e in self._registry.items()}
+
+    async def get_device_registry(self) -> dict[str, dict[str, Any]]:
+        return dict(self._devices)
 
     # -- services --------------------------------------------------------
     def register_service(

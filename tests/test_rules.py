@@ -264,7 +264,7 @@ def test_syslog_source_trigger(capsys):
     out = capsys.readouterr().out
     assert "[sourceTrigger]" in out
     assert "'type': 'device'" in out
-    assert "'property': 'state'" in out
+    assert "'property': 'light.k:state'" in out
 
 
 # --- when ... then sugar ----------------------------------------------------
