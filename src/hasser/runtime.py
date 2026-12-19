@@ -301,6 +301,7 @@ class EventRunner:
         self._entity_subs: dict[tuple[str, str], list[Rule]] = {}
         self._entity_props: dict[str, set[str]] = {}
         self._global_subs: dict[str, list[Rule]] = {}
+        self._central_subs: dict[tuple[str, str], list[Rule]] = {}
         self._localvar_subs: dict[str, list[Rule]] = {}
         self._bindings: dict[str, Any] = {}
         self._globals: dict[str, str] = {}
@@ -311,6 +312,7 @@ class EventRunner:
         self._device_entities: dict[str, list[str]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
         self._device_table = DeviceTable([], {})
+        self._last_event: dict[tuple[str, str], Any] = {}
         self._state_changed_sub = None
         self._event_backend_subs: set[str] = set()
         self._raw_log = False
@@ -384,6 +386,9 @@ class EventRunner:
                 self._subscribe_global(rule, name)
             elif kind == "localvar":
                 self._localvar_subs.setdefault(name, []).append(rule)
+            elif kind == "central":
+                event_id = self._event_id(name)
+                self._central_subs.setdefault((event_id, "centralSceneEvent"), []).append(rule)
             elif kind == "daily":
                 for t in name:
                     value = self._const(t)
@@ -434,7 +439,10 @@ class EventRunner:
         elif isinstance(expr, ast.Property):
             name = _entity_name(expr.obj)
             if name is not None:
-                yield ("entity_prop", (name, expr.name))
+                if expr.name in ("central", "centralSceneEvent"):
+                    yield ("central", name)
+                else:
+                    yield ("entity_prop", (name, expr.name))
         elif isinstance(expr, ast.GlobalVar):
             if expr.scope == "$":
                 yield ("global", expr.name)
@@ -450,6 +458,16 @@ class EventRunner:
         elif isinstance(expr, ast.Call):
             for arg in expr.args:
                 yield from self._scan(arg, trigger_vars)
+        elif isinstance(expr, ast.Attr):
+            yield from self._scan(expr.obj, trigger_vars)
+        elif isinstance(expr, ast.Index):
+            yield from self._scan(expr.obj, trigger_vars)
+            yield from self._scan(expr.index, trigger_vars)
+        elif isinstance(expr, ast.Table):
+            for key, value in expr.fields:
+                if key is not None:
+                    yield from self._scan(key, trigger_vars)
+                yield from self._scan(value, trigger_vars)
 
     # -- entity bindings and property access -----------------------------
     def defvars(self, bindings: dict[str, Any]) -> None:
@@ -572,19 +590,41 @@ class EventRunner:
         if isinstance(name, str) and name.startswith("device_id="):
             return self._device_table.by_id(name)
         value = self._bindings.get(name)
-        if isinstance(value, str) and value.startswith("device_id="):
-            return self._device_table.by_id(value)
+        if isinstance(value, str):
+            if value.startswith("device_id="):
+                return self._device_table.by_id(value)
+            return self._device_table.by_name(value)
         if value is None:
             return self._device_table.by_name(name)
         return None
 
+    def _target_entities(self, obj: str, prop: str | None = None) -> list[str]:
+        """Resolve a rule object to concrete entity ids (device or entity binding)."""
+        device = self._resolve_device(obj)
+        if device is not None:
+            entity = device.facet_entity(prop) if prop else None
+            entity = entity or device.primary_entity()
+            return [entity] if entity else []
+        return self._resolve_entities(obj)
+
+    def _event_id(self, obj: str) -> str:
+        """The sourceTrigger id a name refers to (device id, binding value, or raw)."""
+        device = self._resolve_device(obj)
+        if device is not None:
+            return device.id
+        value = self._bindings.get(obj)
+        return value if isinstance(value, str) else obj
+
     def _get_prop(self, obj: str, name: str) -> Any:
+        if name in ("central", "centralSceneEvent"):
+            return self._last_event.get((self._event_id(obj), "centralSceneEvent"))
         device = self._resolve_device(obj)
         if device is not None:
             entity = device.facet_entity(name)
-            if entity is None:
-                return None
-            return self._read_prop(entity, facet_property(name))
+            if entity is not None:
+                return self._read_prop(entity, facet_property(name))
+            entity = device.primary_entity()
+            return self._read_prop(entity, name) if entity else None
         entities = self._resolve_entities(obj)
         if len(entities) > 1:
             raise NotImplementedError(f"list aggregate {name!r} not yet supported")
@@ -618,7 +658,7 @@ class EventRunner:
         return state.attributes.get(name)
 
     async def _set_prop(self, obj: str, name: str, value: Any) -> None:
-        for entity_id in self._resolve_entities(obj):
+        for entity_id in self._target_entities(obj, name):
             if name == "value":
                 await self._set_value(entity_id, value)
             else:
@@ -650,17 +690,19 @@ class EventRunner:
 
     async def _act(self, obj: str, name: str) -> None:
         service = _ACTION_SERVICE.get(name, name)
-        for entity_id in self._resolve_entities(obj):
+        for entity_id in self._target_entities(obj):
             domain = entity_id.split(".", 1)[0]
             await self.backend.call_service(domain, service, {"entity_id": entity_id})
 
     def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
         device = self._resolve_device(binding_name)
         if device is not None:
-            entity = device.facet_entity(prop)
+            facet_entity = device.facet_entity(prop)
+            entity = facet_entity or device.primary_entity()
             if entity is None:
                 return
-            self._subscribe_field(rule, entity, facet_property(prop))
+            read_prop = facet_property(prop) if facet_entity is not None else prop
+            self._subscribe_field(rule, entity, read_prop)
         else:
             for entity_id in self._resolve_entities(binding_name):
                 self._subscribe_field(rule, entity_id, prop)
@@ -762,6 +804,8 @@ class EventRunner:
     def post(self, event: Event) -> None:
         """Dispatch an event to matching rules (in definition order)."""
         self._log_source_trigger(event)
+        if event.event_type == "device":
+            self._last_event[(event.data.get("id"), event.data.get("property"))] = event.data.get("value")
         rules = self._matching_rules(event)
         if rules:
             asyncio.get_running_loop().create_task(self._dispatch(event, rules))
@@ -820,7 +864,8 @@ class EventRunner:
         if event.event_type == "__local_var__":
             return list(self._localvar_subs.get(event.data.get("name"), ()))
         if event.event_type == "device":
-            rules = list(self._event_subs.get("device", ()))
+            rules = list(self._central_subs.get((event.data.get("id"), event.data.get("property")), ()))
+            rules = list(self._event_subs.get("device", ())) + rules
             prop = event.data.get("property")
             if isinstance(prop, str) and ":" in prop:
                 entity, field = prop.split(":", 1)
@@ -872,8 +917,12 @@ class EventRunner:
                     return None
                 bindings[var] = value
             else:
-                if key not in event.data or event.data[key] != pattern:
+                if key not in event.data:
                     return None
+                sub = self._match_field_value(pattern, event.data[key])
+                if sub is None:
+                    return None
+                bindings.update(sub)
                 bindings[key] = event.data[key]
         return bindings
 
@@ -899,8 +948,12 @@ class EventRunner:
                     resolved = device.id if device is not None else pattern
                 elif key == "property":
                     resolved = self._resolve_device_property(device, pattern)
-                if key not in event.data or event.data[key] != resolved:
+                if key not in event.data:
                     return None
+                sub = self._match_field_value(resolved, event.data[key])
+                if sub is None:
+                    return None
+                bindings.update(sub)
                 bindings[key] = event.data[key]
         return bindings
 
@@ -918,6 +971,32 @@ class EventRunner:
             if "." in pattern:
                 return f"{pattern}:state"
         return pattern
+
+    def _match_field_value(self, pattern: Any, value: Any) -> dict[str, Any] | None:
+        """Match one field pattern against a value; returns bindings or ``None``."""
+        if isinstance(pattern, str) and pattern.startswith("$"):
+            var, constraint = _split_pattern(pattern)
+            if constraint and not _check_constraint(value, constraint):
+                return None
+            return {var: value}
+        if isinstance(pattern, Table):
+            return self._match_table(pattern, value)
+        return {} if value == pattern else None
+
+    def _match_table(self, pattern: Table, value: Any) -> dict[str, Any] | None:
+        """Recursively match a table pattern, binding nested ``$var`` fields."""
+        vhash = value.hash if isinstance(value, Table) else (value if isinstance(value, dict) else None)
+        if vhash is None:
+            return None
+        bindings: dict[str, Any] = {}
+        for key, pval in pattern.hash.items():
+            if key not in vhash:
+                return None
+            sub = self._match_field_value(pval, vhash[key])
+            if sub is None:
+                return None
+            bindings.update(sub)
+        return bindings
 
 
 _PATTERN_RE = re.compile(r"\$([A-Za-z_]\w*)(.*)$", re.S)

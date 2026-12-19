@@ -160,7 +160,7 @@ The snapshot is refresh-on-demand; new devices/entities appear after the next
 `refresh_registry()` (or a restart). A later refinement can subscribe to
 `entity_registry_updated` / `device_registry_updated` to keep it live.
 
-### 3.4 Device model — the primary object (DRAFT)
+### 3.4 Device model — the primary object
 
 ER7/HC3 centers on *devices* (each with properties/interfaces); HASS centers on
 *entities*, grouped into devices. This section makes the **device** the primary
@@ -223,10 +223,11 @@ can be dropped.
 
 **Buttons** have no single HASS representation (a `button`/`input_button`
 entity's state is a press timestamp, or the press arrives as a `binary_sensor`
-toggle or a custom event), so `centralSceneEvent` is **deferred to translation
+toggle or a custom event), so `centralSceneEvent` is provided by **translation
 rules**: a `post(...)` rule normalizes whatever HASS shape you have into the
 ER7 `#device{property='centralSceneEvent', value={keyId=…, keyAttribute=…}}`
-form when ER7 backward-compat is needed.
+form. `id:central` then both *triggers* on that event and *reads* the last
+value (`id:central.keyId`), matching ER7's `scanHead` mapping.
 
 #### 3.4.4 Resolution: `dev:facet`
 
@@ -306,24 +307,26 @@ async def rule_1(env, ev):
         await env.act("light", "off")             # light:off
 ```
 
-Registration (compile time) records the trigger as an entity *property*:
+Registration (compile time) records the trigger as an entity *property*; the
+runtime subscribes to the raw HASS field behind it (`state`, `brightness`, …):
 
 ```python
-register(rule_1, triggers=[("device_prop", ("binary_sensor.kitchen_motion", "breached"))])
+register(rule_1, triggers=[("entity_field", ("binary_sensor.kitchen_motion", "state"))])
 ```
 
 At runtime a `state_changed` event is **diffed** against the previous state, and
-each changed property is materialized as a `#device` sourceTrigger:
+each changed field is materialized as a **device** sourceTrigger with the
+ground-truth HASS location:
 
 ```python
-Event("device", {"id": "binary_sensor.kitchen_motion", "property": "breached", "value": True})
+Event("device", {"id": "device_id=…", "property": "binary_sensor.kitchen_motion:state", "value": "on"})
 ```
 
-This is ER7's unified event model: `entity:prop` rules and `#device{...}` rules
-subscribe to and consume the *same* `#device{id, property, value}` events, so
-"fire only on change" falls out naturally — a `light:value` rule is not run when
-only `light:color` moved. The rule's condition then re-reads the current value
-of the property.
+This is ER7's unified event model: `entity:prop`, `dev:facet`, and `#device{...}`
+rules subscribe to and consume the *same* `#device{id, property, value}` events,
+so "fire only on change" falls out naturally — a `light:value` rule is not run
+when only `light:color` moved. The rule's condition then re-reads the current
+value of the property.
 
 ### 4.3 Event matching (`#name{...}`)
 
@@ -344,6 +347,13 @@ async def rule_2(env, ev):
     if v is not None and v > 8:           # constraint
         log("x is %s", v)
 ```
+
+Pattern matching is **one-sided**: the event is a ground term and the rule head
+structurally matches it, binding `$vars` and applying constraints — Erlang
+clause-head / Prolog predicate dispatch, not full bidirectional unification.
+That makes a `#name{...}` rule a reusable *subroutine*: `post(#do_thing{arg=1})`
+is a call, and `#do_thing{arg='$a>8'} => …` is a guarded clause. Nested tables
+match and bind too (`#device{value={keyId='$kid'}}` binds `kid`).
 
 ### 4.3.1 Posting events (`post(...)`)
 

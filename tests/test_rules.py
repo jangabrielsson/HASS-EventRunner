@@ -200,6 +200,64 @@ def test_post_nested_table_value():
     run(main())
 
 
+def test_nested_table_binding():
+    # value={keyId='$kid', keyAttr='$ka'} binds the nested $vars.
+    async def main():
+        er = EventRunner()
+        result = er.rule(
+            "#device{id='b1', property='centralSceneEvent', value={keyId='$kid', keyAttr='$ka'}} => return kid"
+        )
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=7, keyAttr='Pressed'}})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == 7
+
+    run(main())
+
+
+def test_central_reads_last_event():
+    # obj:central returns the last centralSceneEvent value (for use in actions).
+    async def main():
+        er = EventRunner()
+        result = er.rule(
+            "#device{id='b1', property='centralSceneEvent'} => return b1:central.keyId"
+        )
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=7, keyAttr='Pressed'}})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == 7
+
+    run(main())
+
+
+def test_central_is_a_trigger():
+    # id:central in a condition triggers on the centralSceneEvent (scanHead).
+    async def main():
+        er = EventRunner()
+        result = er.rule("b1:central.keyId > 0 => return b1:central.keyId")
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=9, keyAttr='Pressed'}})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == 9
+
+    run(main())
+
+
 def test_syslog_hass_logs_received_events(capsys):
     # syslog('HASS') logs the raw events Hasser is subscribed to receive.
     async def main():

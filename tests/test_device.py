@@ -10,6 +10,13 @@ def run(coro):
     return asyncio.run(coro)
 
 
+async def settle(er, seconds: float = 0.0):
+    for _ in range(8):
+        await asyncio.sleep(0)
+    if seconds:
+        await er.backend.advance(seconds)
+
+
 def test_device_id():
     assert device_id("abc") == "device_id=abc"
 
@@ -103,5 +110,53 @@ def test_device_facet_auto_name():
         await er.refresh_registry()
 
         assert er.eval("return outdoorSensor:temp") == 21.5
+
+    run(main())
+
+
+def test_device_action_and_write():
+    # light:on / motion:value = true act on the device's entities.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("light.kitchen", device_id="dev1")
+        b.register_entity("binary_sensor.motion", device_id="dev2")
+        b.register_device("dev1", name="Kitchen light")
+        b.register_device("dev2", name="Motion sensor")
+        b.set_state("light.kitchen", "off")
+        b.set_state("binary_sensor.motion", "off")
+        await er.refresh_registry()
+        er.defvars({"light": "kitchenLight", "motion": "motionSensor"})
+        er.triggerVars.go = 0
+        er.rule("go == 1 => light:on")
+        er.rule("go == 2 => motion:value = true")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert b.get_state_sync("light.kitchen").state == "on"
+
+        er.triggerVars.go = 2
+        await settle(er)
+        assert b.get_state_sync("binary_sensor.motion").state == "on"
+
+    run(main())
+
+
+def test_facetless_button_device_triggers():
+    # A button entity has no facet; device:value falls back to the primary entity.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("button.doorbell", device_id="dev1")
+        b.register_device("dev1", name="Doorbell")
+        b.set_state("button.doorbell", "2026-01-01T00:00:00")
+        await er.refresh_registry()
+        er.defvars({"bell": "doorbell"})
+        rule = er.rule("bell:value => return 'pressed'")
+
+        # a press updates the button's timestamp state
+        b.set_state("button.doorbell", "2026-01-01T00:00:05")
+        await settle(er)
+        assert rule.result == "pressed"
 
     run(main())

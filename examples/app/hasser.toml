@@ -10,10 +10,12 @@ rules_file = "rules.es"
 vars_file = ".hasser-vars.json"   # persisted $$var store (auto-created)
 
 [bindings]
-motion = "binary_sensor.virtual_device_1"
-light  = "light.virtual_device_2"
-button = "button.virtual_device_3"
-button2 = "custom:button-card"
+# Bind names to devices by auto-name (derived from the HASS device name).
+# Alternatives: use the literal 'device_id=<uuid>' form, or drop [bindings]
+# entirely and use the auto-names (virtualDevice1, …) directly in rules.
+motion = "MySensor"
+light  = "MyLight"
+button = "MyButton"
 
 [globals]
 # $name -> input helper entity ids, e.g.:

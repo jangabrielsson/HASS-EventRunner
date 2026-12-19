@@ -345,7 +345,21 @@ def _event_bindings(event: ast.Event, tvars: frozenset[str], indent: int) -> lis
     for key, value in event.fields:
         name = _binding_name(key, value)
         lines.append(pad + f"{name} = _bind[{_dq(name)}]")
+        if isinstance(value, ast.Table):
+            for nested in _table_bindings(value):
+                lines.append(pad + f"{nested} = _bind[{_dq(nested)}]")
     return lines
+
+
+def _table_bindings(table: ast.Table) -> list[str]:
+    """Collect nested ``$var`` binding names inside a table pattern."""
+    names: list[str] = []
+    for _, value in table.fields:
+        if isinstance(value, ast.Str) and value.value.startswith("$"):
+            names.append(_binding_name("", value))
+        elif isinstance(value, ast.Table):
+            names.extend(_table_bindings(value))
+    return names
 
 
 def _strip_outer_parens(src: str) -> str:
