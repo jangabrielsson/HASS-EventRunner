@@ -8,12 +8,15 @@ evaluator injects them into the compiled function's namespace.
 from __future__ import annotations
 
 import json as _json
+import logging
 import math as _math
 import random as _random
 import time as _time
 from typing import Any
 
 from .table import Table
+
+logger = logging.getLogger("hasser")
 
 
 def concat(a: Any, b: Any) -> str:
@@ -69,9 +72,9 @@ class _Log:
         message = format_str % args if args else format_str
         ts = _timestamp()
         if code is None:
-            print(f"{ts}: {message}", flush=True)
+            logger.info("%s: %s", ts, message)
         else:
-            print(f"{ts}: \033[{code}m{message}{_RESET}", flush=True)
+            logger.info("%s: \033[%sm%s%s", ts, code, message, _RESET)
         return message
 
 

@@ -5,7 +5,7 @@ the spirit of" the Fibaro HC3 framework EventRunner7 (ER7).
 
 HASSer compiles ER7-style rules to **Python** (using `asyncio`), instead of
 reimplementing ER7's continuation-passing CSP VM. The design rationale and the
-EventScript → Python mapping live in [`ER-spec.md`](ER-spec.md).
+EventScript → Python mapping live in [`ER-spec.md`](docs/ER-spec.md).
 
 > **Status:** early MVP. The rule compiler, runtime, and both HASS backends
 > (in-process emulated + live WebSocket) work end-to-end against a test HASS
@@ -75,7 +75,8 @@ src/hasser/          the package (compiler, runtime, HASS backends, CLI)
 tests/               pytest suite (ported in spirit from ER7's tests)
 examples/app/        a runnable service config + rules
 hass_server/         HASS container test environment
-ER-spec.md           the design spec and EventScript → Python mapping
+docs/ER-spec.md       the design spec and EventScript → Python mapping
+docs/decisions/       architectural decision records (ADRs)
 ```
 
 ## CLI

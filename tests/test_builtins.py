@@ -1,5 +1,7 @@
 """Built-in function tests, ported from EventRunner7's ``test/expr/functions.lua``."""
 
+import logging
+
 import pytest
 
 from hasser.engine import Evaluator
@@ -30,33 +32,35 @@ def test_log_returns_formatted_string(er):
     assert er.eval("return log('hello %d', 42)") == "hello 42"
 
 
-def test_log_line_has_timestamp(capsys):
+def test_log_line_has_timestamp(caplog):
     import re
 
+    caplog.set_level(logging.INFO, logger="hasser")
     er = Evaluator()
     assert er.eval("return log('hello %d', 42)") == "hello 42"  # return stays clean
-    out = capsys.readouterr().out
-    assert re.search(r"\[\d\d-\d\d-\d\d\]\[\d\d:\d\d:\d\d\]: hello 42", out)
+    assert re.search(r"\[\d\d-\d\d-\d\d\]\[\d\d:\d\d:\d\d\]: hello 42", caplog.text)
 
 
-def test_log_colored(capsys):
+def test_log_colored(caplog):
+    caplog.set_level(logging.INFO, logger="hasser")
     er = Evaluator()
     assert er.eval("return log.red('hello')") == "hello"  # return stays clean
-    out = capsys.readouterr().out
-    assert "\033[31m" in out  # red ANSI
+    assert "\033[31m" in caplog.records[-1].getMessage()  # red ANSI
 
 
-def test_log_colored_bright(capsys):
+def test_log_colored_bright(caplog):
+    caplog.set_level(logging.INFO, logger="hasser")
     er = Evaluator()
     assert er.eval("return log.bright_green('ok')") == "ok"
-    assert "\033[92m" in capsys.readouterr().out
+    assert "\033[92m" in caplog.records[-1].getMessage()
 
 
-def test_log_colored_bare_statement(capsys):
+def test_log_colored_bare_statement(caplog):
     # log.red('hi') as a bare statement (no return) parses and runs.
+    caplog.set_level(logging.INFO, logger="hasser")
     er = Evaluator()
     er.eval("log.red('hi')")
-    assert "\033[31m" in capsys.readouterr().out
+    assert "\033[31m" in caplog.records[-1].getMessage()
 
 
 def test_json_encode(er):

@@ -501,7 +501,7 @@ HASSer/
   tests/
     test_rules.py             # pytest + FakeHass + virtual clock
   test/                       # existing HASS container env (integration, later)
-  ER-spec.md
+  docs/ER-spec.md
 ```
 
 The compiler is the reuse point between the two entry modes:
@@ -520,6 +520,12 @@ object and executes it — both go through the same `parser → codegen`.
 6. **Real WebSocket backend** (stretch, once the seam is proven).
 
 ## 9. Decisions
+
+Architectural decisions are recorded as ADRs in
+[`decisions/`](decisions/README.md); the two foundational ones are
+[0001](decisions/0001-compile-eventscript-to-python.md) and
+[0002](decisions/0002-deployment-portability.md). This section is the
+condensed list of what's locked.
 
 Locked 2026-12-18:
 

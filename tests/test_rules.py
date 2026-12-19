@@ -6,6 +6,7 @@ Modifiers and device/entity triggers come later.
 """
 
 import asyncio
+import logging
 
 import pytest
 
@@ -258,8 +259,10 @@ def test_central_is_a_trigger():
     run(main())
 
 
-def test_syslog_hass_logs_received_events(capsys):
+def test_syslog_hass_logs_received_events(caplog):
     # syslog('HASS') logs the raw events Hasser is subscribed to receive.
+    caplog.set_level(logging.INFO, logger="hasser")
+
     async def main():
         er = EventRunner()
         er.backend.set_state("light.k", "off")
@@ -273,13 +276,14 @@ def test_syslog_hass_logs_received_events(capsys):
         await settle(er)
 
     run(main())
-    out = capsys.readouterr().out
-    assert "[raw:state_changed]" in out
-    assert "[raw:my_ev]" in out
+    assert "[raw:state_changed]" in caplog.text
+    assert "[raw:my_ev]" in caplog.text
 
 
-def test_syslog_hass_star_logs_unsubscribed_event(capsys):
+def test_syslog_hass_star_logs_unsubscribed_event(caplog):
     # syslog('HASS*') subscribes to '*' and logs events no rule subscribes to.
+    caplog.set_level(logging.INFO, logger="hasser")
+
     async def main():
         er = EventRunner()
         er.rule("#my_ev => return 'x'")
@@ -288,12 +292,13 @@ def test_syslog_hass_star_logs_unsubscribed_event(capsys):
         await settle(er)
 
     run(main())
-    out = capsys.readouterr().out
-    assert "[raw:other_ev]" in out
+    assert "[raw:other_ev]" in caplog.text
 
 
-def test_syslog_hass_star_logs_once(capsys):
+def test_syslog_hass_star_logs_once(caplog):
     # With HASS* the '*' delivery logs an event once (no double log).
+    caplog.set_level(logging.INFO, logger="hasser")
+
     async def main():
         er = EventRunner()
         er.rule("#my_ev => return 'x'")
@@ -302,12 +307,13 @@ def test_syslog_hass_star_logs_once(capsys):
         await settle(er)
 
     run(main())
-    out = capsys.readouterr().out
-    assert out.count("[raw:my_ev]") == 1
+    assert caplog.text.count("[raw:my_ev]") == 1
 
 
-def test_syslog_source_trigger(capsys):
+def test_syslog_source_trigger(caplog):
     # syslog('sourceTrigger') logs the materialized #device sourceTrigger.
+    caplog.set_level(logging.INFO, logger="hasser")
+
     async def main():
         er = EventRunner()
         er.backend.set_state("light.k", "off")
@@ -319,10 +325,9 @@ def test_syslog_source_trigger(capsys):
         await settle(er)
 
     run(main())
-    out = capsys.readouterr().out
-    assert "[sourceTrigger]" in out
-    assert "'type': 'device'" in out
-    assert "'property': 'light.k:state'" in out
+    assert "[sourceTrigger]" in caplog.text
+    assert "'type': 'device'" in caplog.text
+    assert "'property': 'light.k:state'" in caplog.text
 
 
 # --- when ... then sugar ----------------------------------------------------

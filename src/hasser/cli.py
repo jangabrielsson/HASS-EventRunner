@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import sys
 from typing import Iterator
 
@@ -46,6 +47,9 @@ def cmd_compile(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    # The standalone entry point owns logging: bare messages to stdout so the
+    # service reads naturally; an embedding app (HASS) configures its own.
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     asyncio.run(app.run(args.config, offline=args.offline))
     return 0
 

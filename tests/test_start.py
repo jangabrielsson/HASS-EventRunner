@@ -1,6 +1,7 @@
 """``%%directive`` rules.es format + start-flag tests."""
 
 import asyncio
+import logging
 
 import pytest
 
@@ -78,9 +79,11 @@ def test_without_start_does_not_fire_at_load():
     run(main())
 
 
-def test_register_bare_expression(capsys):
+def test_register_bare_expression(caplog):
     # Expressions run top-to-bottom (log markers in order), and a post before
     # its rules still reaches them because user-event matching is deferred.
+    caplog.set_level(logging.INFO, logger="hasser")
+
     async def main():
         er = EventRunner()
         for source, opts in [
@@ -95,5 +98,23 @@ def test_register_bare_expression(capsys):
         assert er.localVars.result == 120
 
     run(main())
-    out = capsys.readouterr().out
-    assert out.index("before") < out.index("after")
+    assert caplog.text.index("before") < caplog.text.index("after")
+
+
+def test_shutdown_clears_registries():
+    async def main():
+        er = EventRunner()
+        er.defvars({"sw": "switch.sw"})
+        er.backend.set_state("switch.sw", "off")
+        er.rule("sw:isOn => return 'on'")   # state_changed subscription
+        er.rule("@@00:00:05 => return 1")   # interval timer
+        assert er._backend_subs
+        assert er._timers
+
+        await er.shutdown()
+        await er.shutdown()  # idempotent
+        assert not er._timers
+        assert not er._backend_subs
+        assert not er._tasks
+
+    run(main())

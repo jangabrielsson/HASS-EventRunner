@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 import re
 import time
 from typing import Any, Callable
@@ -23,6 +24,8 @@ from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
 from .table import Table
+
+logger = logging.getLogger("hasser")
 
 _TriggerVarEvent = "__trigger_var__"
 
@@ -210,7 +213,7 @@ class Rule:
         return "disabled" if self.disabled else "enabled"
 
     def info(self) -> "Rule":
-        print(f"RULE{self.id} [{self.state()}] {self.source}", flush=True)
+        logger.info("RULE%d [%s] %s", self.id, self.state(), self.source)
         return self
 
     async def _invoke(self, event: Event | None) -> Any:
@@ -319,6 +322,9 @@ class EventRunner:
         self._star_log = False
         self._log_source = False
         self._vars_file = vars_file
+        self._tasks: set[asyncio.Task] = set()
+        self._timers: list[Any] = []
+        self._backend_subs: list[Any] = []
         self._evaluator = Evaluator(builtins)
         if self._vars_file is not None:
             self._load_vars()
@@ -742,9 +748,17 @@ class EventRunner:
         self._entity_subs.setdefault((entity_id, field), []).append(rule)
         self._entity_props.setdefault(entity_id, set()).add(field)
 
+    def _subscribe_backend(self, name: str, handler: Callable[[Event], None]) -> Any:
+        """Subscribe ``handler`` to a HASS event, tracked for ``shutdown()``."""
+        sub = self.backend.subscribe(name, handler)
+        self._backend_subs.append(sub)
+        return sub
+
     def _subscribe_state_changed(self) -> None:
         if self._state_changed_sub is None:
-            self._state_changed_sub = self.backend.subscribe("state_changed", self._on_state_changed)
+            self._state_changed_sub = self._subscribe_backend(
+                "state_changed", self._on_state_changed
+            )
 
     def _subscribe_event(self, name: str) -> None:
         """Subscribe to a HASS custom event type once, routing it to the bus.
@@ -757,7 +771,7 @@ class EventRunner:
         if name in self._event_backend_subs:
             return
         self._event_backend_subs.add(name)
-        self.backend.subscribe(name, self._on_custom_event)
+        self._subscribe_backend(name, self._on_custom_event)
 
     def _on_custom_event(self, event: Event) -> None:
         self._log_raw_event(event)
@@ -791,7 +805,7 @@ class EventRunner:
 
         if rules:
             rules.sort(key=lambda r: r.id)
-            asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+            self._spawn(self._dispatch(event, rules))
 
     # -- time scheduling -------------------------------------------------
     def _const(self, expr: ast.Expr) -> Any:
@@ -800,16 +814,30 @@ class EventRunner:
     def _now_secs(self) -> int:
         return int(self.backend.now()) % 86400
 
+    def _schedule(self, delay: float, callback: Callable[[], None]) -> Any:
+        """Schedule a time callback, tracked (and self-removing) for shutdown."""
+        holder: list[Any] = []
+
+        def run_once() -> None:
+            if holder and holder[0] in self._timers:
+                self._timers.remove(holder[0])
+            callback()
+
+        handle = self.backend.call_later(delay, run_once)
+        holder.append(handle)
+        self._timers.append(handle)
+        return handle
+
     def _schedule_daily(self, rule: Rule, time: float) -> None:
         delay = _next_daily(self.backend.now(), time)
-        self.backend.call_later(delay, lambda: self._fire_daily(rule, time))
+        self._schedule(delay, lambda: self._fire_daily(rule, time))
 
     def _fire_daily(self, rule: Rule, time: float) -> None:
         rule.fire(None)
         self._schedule_daily(rule, time)
 
     def _schedule_interval(self, rule: Rule, seconds: float) -> None:
-        self.backend.call_later(seconds, lambda: self._fire_interval(rule, seconds))
+        self._schedule(seconds, lambda: self._fire_interval(rule, seconds))
 
     def _fire_interval(self, rule: Rule, seconds: float) -> None:
         rule.fire(None)
@@ -818,7 +846,7 @@ class EventRunner:
     def _schedule_between(self, rule: Rule, start: float, stop: float) -> None:
         now = self.backend.now()
         delay = min(_next_daily(now, start), _next_daily(now, stop))
-        self.backend.call_later(delay, lambda: self._fire_between(rule, start, stop))
+        self._schedule(delay, lambda: self._fire_between(rule, start, stop))
 
     def _fire_between(self, rule: Rule, start: float, stop: float) -> None:
         rule.fire(None)
@@ -830,6 +858,17 @@ class EventRunner:
         return now >= start or now <= stop
 
     # -- event dispatch --------------------------------------------------
+    def _spawn(self, coro: Any) -> asyncio.Task | None:
+        """Schedule ``coro`` on the running loop, tracked for ``shutdown()``."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        task = loop.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
     def post(self, event: Event) -> None:
         """Dispatch an event to matching rules (in definition order).
 
@@ -844,19 +883,41 @@ class EventRunner:
         if event.event_type in (_TriggerVarEvent, "__local_var__"):
             rules = self._matching_rules(event)
             if rules:
-                asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+                self._spawn(self._dispatch(event, rules))
             return
 
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        loop.create_task(self._dispatch_event(event))
+        self._spawn(self._dispatch_event(event))
 
     async def _dispatch_event(self, event: Event) -> None:
         rules = self._matching_rules(event)
         if rules:
             await self._dispatch(event, rules)
+
+    async def shutdown(self) -> None:
+        """Stop the runner: cancel timers, unsubscribe, terminate rules, cancel tasks.
+
+        Idempotent. The embedding app (CLI or HASS integration) calls this on
+        teardown so no timers fire and no in-flight rule keeps the loop alive.
+        """
+        for handle in list(self._timers):
+            handle.cancel()
+        self._timers.clear()
+
+        for sub in list(self._backend_subs):
+            sub.unsubscribe()
+        self._backend_subs.clear()
+        self._state_changed_sub = None
+        self._event_backend_subs.clear()
+
+        for rule in self._rules:
+            rule.terminate()
+
+        for task in list(self._tasks):
+            task.cancel()
+        self._tasks.clear()
+
+        # Let in-flight cancellations unwind one tick.
+        await asyncio.sleep(0)
 
     def post_event(self, ev: Any) -> None:
         """Emit a sourceTrigger event from a rule action.
@@ -875,21 +936,21 @@ class EventRunner:
         cat = str(category).strip().lower()
         if cat == "hass":
             self._raw_log = True
-            print("[hasser] syslog: logging raw HASS events (subscribed)", flush=True)
+            logger.info("[hasser] syslog: logging raw HASS events (subscribed)")
         elif cat == "hass*":
             if not self._star_log:
                 self._star_log = True
-                self.backend.subscribe("*", self._on_raw_star)
-            print("[hasser] syslog: logging ALL HASS events (*)", flush=True)
+                self._subscribe_backend("*", self._on_raw_star)
+            logger.info("[hasser] syslog: logging ALL HASS events (*)")
         elif cat == "sourcetrigger":
             self._log_source = True
-            print("[hasser] syslog: logging sourceTriggers", flush=True)
+            logger.info("[hasser] syslog: logging sourceTriggers")
         else:
-            print(f"[hasser] syslog: unknown category {category!r}", flush=True)
+            logger.info("[hasser] syslog: unknown category %r", category)
 
     def _print_raw_event(self, event: Event) -> None:
         ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
-        print(f"{ts} [raw:{event.event_type}] {event.data}", flush=True)
+        logger.info("%s [raw:%s] %s", ts, event.event_type, event.data)
 
     def _log_raw_event(self, event: Event) -> None:
         if self._raw_log:
@@ -904,7 +965,7 @@ class EventRunner:
             return
         ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
         payload = {"type": event.event_type, **event.data}
-        print(f"{ts} [sourceTrigger] {payload}", flush=True)
+        logger.info("%s [sourceTrigger] %s", ts, payload)
 
     def _matching_rules(self, event: Event) -> list[Rule]:
         if event.event_type == _TriggerVarEvent:

@@ -7,6 +7,7 @@ the format: ``%%directives``, single- and multi-line rules, ``--`` comments).
 from __future__ import annotations
 
 import asyncio
+import logging
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
 from .model import Event
 from .runtime import EventRunner
+
+logger = logging.getLogger("hasser")
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
@@ -100,16 +103,20 @@ def _read_token(config: dict[str, Any], base: Path) -> str:
 def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     try:
         er.rule(source, **opts)
-        print(f"[hasser] rule: {source}", flush=True)
+        logger.info("[hasser] rule: %s", source)
     except parser.ParseError:
         # No ``=>`` — a bare expression/statement, evaluated in place.
         er.eval(source)
-        print(f"[hasser] expr: {source}", flush=True)
+        logger.info("[hasser] expr: %s", source)
     except Exception as exc:  # noqa: BLE001 — report and continue
-        print(f"[hasser] ERROR in rule {source!r}: {exc}", flush=True)
+        logger.info("[hasser] ERROR in rule %r: %s", source, exc)
 
 
-async def run(config_path: str | Path, offline: bool = False) -> None:
+async def run(
+    config_path: str | Path,
+    offline: bool = False,
+    stop_event: asyncio.Event | None = None,
+) -> None:
     config_path = Path(config_path)
     config = load_config(config_path)
     base = config_path.parent
@@ -126,7 +133,7 @@ async def run(config_path: str | Path, offline: bool = False) -> None:
             if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
                 backend.set_state(entity_id, "off")
         vars_file = None
-        print("[hasser] offline mode (FakeHass)", flush=True)
+        logger.info("[hasser] offline mode (FakeHass)")
     else:
         url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
         token = _read_token(config, base)
@@ -134,7 +141,7 @@ async def run(config_path: str | Path, offline: bool = False) -> None:
         vars_file = runner_cfg.get("vars_file")
         if vars_file:
             vars_file = str(base / vars_file)
-        print(f"[hasser] connecting to {url}", flush=True)
+        logger.info("[hasser] connecting to %s", url)
 
     er = EventRunner(backend, vars_file=vars_file)
     er.defvars(bindings)
@@ -156,9 +163,12 @@ async def run(config_path: str | Path, offline: bool = False) -> None:
     er.start_rules()
     er.post(Event("startup", {}))
 
-    print("[hasser] running (Ctrl-C to stop)", flush=True)
+    logger.info("[hasser] running (Ctrl-C to stop)")
+    stop = stop_event if stop_event is not None else asyncio.Event()
     try:
-        await asyncio.Event().wait()
+        await stop.wait()
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
-    print("[hasser] stopped", flush=True)
+    finally:
+        await er.shutdown()
+    logger.info("[hasser] stopped")
