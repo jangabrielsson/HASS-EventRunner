@@ -1,0 +1,90 @@
+# HASSer
+
+EventScript-style home-automation rules for Home Assistant — a Python port, "in
+the spirit of" the Fibaro HC3 framework EventRunner7 (ER7).
+
+HASSer compiles ER7-style rules to **Python** (using `asyncio`), instead of
+reimplementing ER7's continuation-passing CSP VM. The design rationale and the
+EventScript → Python mapping live in [`ER-spec.md`](ER-spec.md).
+
+> **Status:** early MVP. The rule compiler, runtime, and both HASS backends
+> (in-process emulated + live WebSocket) work end-to-end against a test HASS
+> instance. API and semantics are still settling.
+
+## What it does
+
+Write rules like this:
+
+```text
+-- rules.es
+motion:breached =>
+    light:on;
+    wait(2min);
+    light:off
+
+#my_button_pressed{button_id='$b'} => log('button %s pressed', b)
+```
+
+Rules trigger on:
+
+- entity properties (`motion:breached`, `light:value`) — mapped to HASS
+  `state_changed`, diffed per property so they fire **only on change**;
+- HASS bus events (`#my_event{...}`, with `$var` pattern binding);
+- sourceTriggers posted from rules (`post(#device{...})`), which is also the
+  bridge for ER7 compatibility;
+- time (`@HH:MM`, `@@interval`, `T1..T2`) and persistent/trigger variables
+  (`$var`, `$$var`).
+
+## Quick start
+
+```sh
+# create a venv and install in editable mode (with dev deps)
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+
+# run the tests
+.venv/bin/python -m pytest
+```
+
+## Run an example
+
+```sh
+# offline — no HASS needed (in-process FakeHass)
+.venv/bin/python -m hasser run examples/app/hasser.toml --offline
+
+# live — needs a long-lived token at .hass_token (see examples/app/README.md)
+.venv/bin/python -m hasser run examples/app/hasser.toml
+```
+
+Or inspect the generated Python for a rule file:
+
+```sh
+.venv/bin/python -m hasser compile examples/app/rules.es
+```
+
+## HASS test environment
+
+`hass_server/` is a disposable Home Assistant container (Apple `container` CLI,
+no Docker) with virtual devices to develop against. See
+[`hass_server/README.md`](hass_server/README.md).
+
+## Project layout
+
+```
+src/hasser/          the package (compiler, runtime, HASS backends, CLI)
+tests/               pytest suite (ported in spirit from ER7's tests)
+examples/app/        a runnable service config + rules
+hass_server/         HASS container test environment
+ER-spec.md           the design spec and EventScript → Python mapping
+```
+
+## CLI
+
+```
+hasser run CONFIG.toml [--offline]   start the service
+hasser compile FILE.es               print compiled Python for each rule
+```
+
+## License
+
+[MIT](LICENSE).
