@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Hasser: run test app (live HASS)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "hasser",
+      "args": ["run", "examples/app/hasser.toml"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "Hasser: run test app (offline FakeHass)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "hasser",
+      "args": ["run", "examples/app/hasser.toml", "--offline"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "Hasser: tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
+    }
+  ]
+}

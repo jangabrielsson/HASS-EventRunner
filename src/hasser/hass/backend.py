@@ -1,0 +1,62 @@
+"""The ``HassBackend`` seam: everything the runtime needs from Home Assistant.
+
+The emulated backend (``FakeHass``) and the future WebSocket backend both
+implement this, so the rule runtime never talks to HASS directly.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, Callable, Protocol
+
+from ..clock import Clock, Handle
+from ..model import Event, State
+
+Handler = Callable[[Event], None]
+
+
+class Subscription(Protocol):
+    def unsubscribe(self) -> None: ...
+
+
+class HassBackend(ABC):
+    """Minimal Home Assistant surface used by the rule runtime."""
+
+    clock: Clock
+
+    # -- state -----------------------------------------------------------
+    @abstractmethod
+    async def get_state(self, entity_id: str) -> State | None:
+        """Return the current state for ``entity_id``, or ``None``."""
+
+    @abstractmethod
+    async def get_states(self) -> dict[str, State]:
+        """Return a snapshot of all entity states."""
+
+    # -- actions ---------------------------------------------------------
+    @abstractmethod
+    async def call_service(
+        self, domain: str, service: str, data: dict[str, Any]
+    ) -> None:
+        """Invoke ``domain.service`` with ``data`` (e.g. ``light.turn_on``)."""
+
+    @abstractmethod
+    async def set_state_async(
+        self, entity_id: str, state: str, attributes: dict[str, Any] | None = None
+    ) -> None:
+        """Set an entity's state directly (used by ``obj:value = ...`` writes)."""
+
+    # -- events ----------------------------------------------------------
+    @abstractmethod
+    def subscribe(self, event_type: str, handler: Handler) -> Subscription:
+        """Register ``handler`` to be called for each ``event_type`` event."""
+
+    # -- clock (convenience delegates) ----------------------------------
+    def now(self) -> float:
+        return self.clock.now()
+
+    async def sleep(self, seconds: float) -> None:
+        await self.clock.sleep(seconds)
+
+    def call_later(self, delay: float, callback: Callable[[], Any]) -> Handle:
+        return self.clock.call_later(delay, callback)

@@ -1,0 +1,292 @@
+"""End-to-end rule tests, ported from EventRunner7's ``test/rules`` suite.
+
+First slice: trigger variables, custom events (with params, pattern binding,
+and catch-all), ``wait()``/chained waits, and ``when ... then`` sugar.
+Modifiers and device/entity triggers come later.
+"""
+
+import asyncio
+
+import pytest
+
+from hasser.runtime import EventRunner
+
+
+async def settle(er: EventRunner, seconds: float = 0.0):
+    """Let pending rule tasks start, then fast-forward the virtual clock.
+
+    Enough event-loop turns for chained dispatch (a rule that ``post``s an
+    event that re-fires other rules).
+    """
+    for _ in range(8):
+        await asyncio.sleep(0)
+    if seconds:
+        await er.backend.advance(seconds)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# --- trigger variables ------------------------------------------------------
+
+def test_trigger_var():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.t = 0
+        rule = er.rule("t == 5 => return t * 2")
+        er.triggerVars.t = 5
+        await settle(er)
+        assert rule.result == 10
+
+    run(main())
+
+
+# --- wait() ----------------------------------------------------------------
+
+def test_wait():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.a = 0
+        rule = er.rule("a == 5 => wait(5); return a * 3")
+        er.triggerVars.a = 5
+        await settle(er, 10)
+        assert rule.result == 15
+
+    run(main())
+
+
+def test_chained_wait():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.b = 0
+        rule = er.rule("b == 5 => wait(5); wait(5); return b + 10")
+        er.triggerVars.b = 5
+        await settle(er, 20)
+        assert rule.result == 15
+
+    run(main())
+
+
+# --- custom events ----------------------------------------------------------
+
+def test_event_simple():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#testEvent => return 'handled'")
+        er.sourceTrigger.post({"type": "testEvent"})
+        await settle(er)
+        assert rule.result == "handled"
+
+    run(main())
+
+
+def test_event_with_params():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#alert{level='high'} => return level")
+        er.sourceTrigger.post({"type": "alert", "level": "high"})
+        await settle(er)
+        assert rule.result == "high"
+
+    run(main())
+
+
+def test_event_pattern_binding():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#doorEvent{door='$name'} => return name")
+        er.sourceTrigger.post({"type": "doorEvent", "door": "front"})
+        await settle(er)
+        assert rule.result == "front"
+
+    run(main())
+
+
+def test_event_catch_all():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#alert => return 'any'")
+        er.sourceTrigger.post({"type": "alert", "level": "low"})
+        await settle(er)
+        assert rule.result == "any"
+
+    run(main())
+
+
+def test_event_wrong_type_does_not_fire():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#alert => return 'any'")
+        er.sourceTrigger.post({"type": "other"})
+        await settle(er)
+        assert rule.result is None
+
+    run(main())
+
+
+def test_event_from_hass_backend():
+    # A #event rule also fires on HASS bus events (not just er.sourceTrigger).
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#my_button => return 'pressed'")
+        er.backend.fire_event("my_button", {"row": 1})
+        await settle(er)
+        assert rule.result == "pressed"
+
+    run(main())
+
+
+def test_event_from_hass_backend_binds_data():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#my_button{row='$r'} => return r")
+        er.backend.fire_event("my_button", {"row": "left"})
+        await settle(er)
+        assert rule.result == "left"
+
+    run(main())
+
+
+def test_post_shorthand_event():
+    # post(#type{...}) emits a sourceTrigger event another rule catches.
+    async def main():
+        er = EventRunner()
+        result = er.rule("#alarm{level='high'} => return level")
+        er.triggerVars.go = 0
+        er.rule("go == 1 => post(#alarm{level='high'})")
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == "high"
+
+    run(main())
+
+
+def test_post_dict_event():
+    # post({type=..., ...}) is the long form of the same shorthand.
+    async def main():
+        er = EventRunner()
+        result = er.rule("#alarm{level='$lvl'} => return lvl")
+        er.triggerVars.go = 0
+        er.rule("go == 1 => post({type='alarm', level='low'})")
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == "low"
+
+    run(main())
+
+
+def test_post_nested_table_value():
+    # A nested table value in #device{...} matches structurally.
+    async def main():
+        er = EventRunner()
+        result = er.rule(
+            "#device{id=88, value={keyId=2, keyAttribute='Pressed'}} => return 'ok'"
+        )
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => post(#device{id=88, value={keyId=2, keyAttribute='Pressed'}})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == "ok"
+
+    run(main())
+
+
+def test_syslog_hass_logs_received_events(capsys):
+    # syslog('HASS') logs the raw events Hasser is subscribed to receive.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"l": "light.k"})
+        er.rule("l:isOn => return 'on'")   # subscribes state_changed
+        er.rule("#my_ev => return 'x'")    # subscribes the custom event
+        er.eval("syslog('HASS')")
+
+        er.backend.set_state("light.k", "on")
+        er.backend.fire_event("my_ev", {"a": 1})
+        await settle(er)
+
+    run(main())
+    out = capsys.readouterr().out
+    assert "[raw:state_changed]" in out
+    assert "[raw:my_ev]" in out
+
+
+def test_syslog_hass_star_logs_unsubscribed_event(capsys):
+    # syslog('HASS*') subscribes to '*' and logs events no rule subscribes to.
+    async def main():
+        er = EventRunner()
+        er.rule("#my_ev => return 'x'")
+        er.eval("syslog('HASS*')")
+        er.backend.fire_event("other_ev", {"a": 1})
+        await settle(er)
+
+    run(main())
+    out = capsys.readouterr().out
+    assert "[raw:other_ev]" in out
+
+
+def test_syslog_hass_star_logs_once(capsys):
+    # With HASS* the '*' delivery logs an event once (no double log).
+    async def main():
+        er = EventRunner()
+        er.rule("#my_ev => return 'x'")
+        er.eval("syslog('HASS*')")
+        er.backend.fire_event("my_ev", {"a": 1})
+        await settle(er)
+
+    run(main())
+    out = capsys.readouterr().out
+    assert out.count("[raw:my_ev]") == 1
+
+
+def test_syslog_source_trigger(capsys):
+    # syslog('sourceTrigger') logs the materialized #device sourceTrigger.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"l": "light.k"})
+        er.rule("l:state => return 'on'")
+        er.eval("syslog('sourceTrigger')")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er)
+
+    run(main())
+    out = capsys.readouterr().out
+    assert "[sourceTrigger]" in out
+    assert "'type': 'device'" in out
+    assert "'property': 'state'" in out
+
+
+# --- when ... then sugar ----------------------------------------------------
+
+def test_when_sugar():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.d = 0
+        rule = er.rule("when d == 1 then return 42")
+        er.triggerVars.d = 1
+        await settle(er)
+        assert rule.result == 42
+
+    run(main())
+
+
+def test_when_still_a_variable():
+    er = EventRunner()
+    assert er.eval("when = 5; return when") == 5
+
+
+def test_eval_expression_fallback():
+    er = EventRunner()
+    assert er.eval("return 3 + 4") == 7
+    assert er.eval("x = 5; return x + 1") == 6

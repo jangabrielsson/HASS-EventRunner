@@ -1,0 +1,20 @@
+# Hasser test app — config for `hasser run`.
+
+[hass]
+url = "ws://localhost:8123/api/websocket"
+# Long-lived access token (HASS → your profile → Security → Long-lived access tokens).
+token_file = "../../.hass_token"
+
+[runner]
+rules_file = "rules.es"
+vars_file = ".hasser-vars.json"   # persisted $$var store (auto-created)
+
+[bindings]
+motion = "binary_sensor.virtual_device_1"
+light  = "light.virtual_device_2"
+button = "button.virtual_device_3"
+button2 = "custom:button-card"
+
+[globals]
+# $name -> input helper entity ids, e.g.:
+# vacationMode = "input_boolean.vacation_mode"

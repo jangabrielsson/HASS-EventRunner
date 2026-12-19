@@ -1,0 +1,149 @@
+"""In-process emulated Home Assistant for development and tests."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from ..clock import Clock, VirtualClock
+from ..model import Event, State
+from .backend import Handler, HassBackend, Subscription
+
+# service -> state to write; used by the generic default handler so that
+# ``light.turn_on`` / ``switch.turn_off`` / ``cover.open_cover`` / … all work
+# without registering anything.
+_ACTION_STATE: dict[str, str] = {
+    "turn_on": "on",
+    "turn_off": "off",
+    "open": "open",
+    "open_cover": "open",
+    "close": "closed",
+    "close_cover": "closed",
+    "lock": "locked",
+    "unlock": "unlocked",
+}
+
+
+class FakeHass(HassBackend):
+    """A synchronous, in-memory Home Assistant.
+
+    State changes emit the standard ``state_changed`` event; ``call_service``
+    mutates state through a small default service table (extensible via
+    ``register_service``); custom events go through ``fire_event``. Time is
+    owned by a ``VirtualClock`` by default, so ``await advance(n)`` fast-forwards
+    deterministically.
+    """
+
+    def __init__(self, clock: Clock | None = None):
+        self.clock = clock if clock is not None else VirtualClock()
+        self._states: dict[str, State] = {}
+        self._subs: dict[str, list[Handler]] = {}
+        self._services: dict[tuple[str, str], Callable[[dict[str, Any]], None]] = {}
+
+    # -- state -----------------------------------------------------------
+    @property
+    def states(self) -> dict[str, State]:
+        """Live entity store (read-only intent; use ``set_state`` to mutate)."""
+        return self._states
+
+    def set_state(
+        self,
+        entity_id: str,
+        state: Any,
+        attributes: dict[str, Any] | None = None,
+    ) -> State:
+        """Set an entity's state, emitting ``state_changed`` only if it changed."""
+        old = self._states.get(entity_id)
+        new = State(entity_id, str(state), dict(attributes or {}))
+        changed = (
+            old is None
+            or old.state != new.state
+            or old.attributes != new.attributes
+        )
+        self._states[entity_id] = new
+        if changed:
+            self._emit(Event.state_changed(entity_id, old, new))
+        return new
+
+    def get_state_sync(self, entity_id: str) -> State | None:
+        return self._states.get(entity_id)
+
+    async def get_state(self, entity_id: str) -> State | None:
+        return self._states.get(entity_id)
+
+    async def get_states(self) -> dict[str, State]:
+        return dict(self._states)
+
+    # -- services --------------------------------------------------------
+    def register_service(
+        self,
+        domain: str,
+        service: str,
+        handler: Callable[[dict[str, Any]], None],
+    ) -> None:
+        """Register a custom service handler for ``domain.service``."""
+        self._services[(domain, service)] = handler
+
+    async def call_service(
+        self, domain: str, service: str, data: dict[str, Any]
+    ) -> None:
+        handler = self._services.get((domain, service))
+        if handler is not None:
+            handler(data)
+        else:
+            self._default_service(service, data)
+
+    async def set_state_async(
+        self, entity_id: str, state: str, attributes: dict[str, Any] | None = None
+    ) -> None:
+        self.set_state(entity_id, state, attributes)
+
+    def _default_service(self, service: str, data: dict[str, Any]) -> None:
+        target = data.get("entity_id")
+        if target is None:
+            return
+        ids = target if isinstance(target, (list, tuple)) else [target]
+        extra = {k: v for k, v in data.items() if k not in ("entity_id", "area_id")}
+        state = _ACTION_STATE.get(service)
+        for entity_id in ids:
+            if service == "toggle":
+                current = self._states.get(entity_id)
+                new_state = "off" if current is not None and current.state == "on" else "on"
+            elif state is not None:
+                new_state = state
+            else:
+                continue
+            self.set_state(entity_id, new_state, extra or None)
+
+    # -- events ----------------------------------------------------------
+    def fire_event(self, event_type: str, data: dict[str, Any] | None = None) -> None:
+        """Emit a custom event on the in-process bus."""
+        self._emit(Event(event_type, dict(data or {})))
+
+    def subscribe(self, event_type: str, handler: Handler) -> Subscription:
+        self._subs.setdefault(event_type, []).append(handler)
+        return _Subscription(self, event_type, handler)
+
+    def _emit(self, event: Event) -> None:
+        for handler in list(self._subs.get(event.event_type, ())):
+            handler(event)
+        for handler in list(self._subs.get("*", ())):
+            handler(event)
+
+    # -- clock -----------------------------------------------------------
+    async def advance(self, seconds: float) -> None:
+        """Fast-forward the virtual clock by ``seconds`` (VirtualClock only)."""
+        if not isinstance(self.clock, VirtualClock):
+            raise TypeError("advance() requires a VirtualClock")
+        await self.clock.advance(seconds)
+
+
+class _Subscription:
+    def __init__(self, hass: FakeHass, event_type: str, handler: Handler):
+        self._hass = hass
+        self._event_type = event_type
+        self._handler = handler
+
+    def unsubscribe(self) -> None:
+        subs = self._hass._subs.get(self._event_type)
+        if subs and self._handler in subs:
+            subs.remove(self._handler)

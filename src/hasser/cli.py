@@ -1,0 +1,74 @@
+"""hasser command-line interface.
+
+``hasser compile FILE`` prints the generated Python for each EventScript
+rule/expression in FILE. ``hasser run CONFIG.toml`` starts the service (connect
+to HASS, register rules, run until interrupted).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from typing import Iterator
+
+from . import app
+from .compiler import codegen, parser
+
+
+def _rules(path: str) -> Iterator[str]:
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            # ``--`` is the EventScript comment; ``#`` is the event prefix.
+            if not line or line.startswith("--"):
+                continue
+            yield line
+
+
+def _compile_src(source: str) -> str:
+    """Compile one EventScript source string (rule or expression) to Python."""
+    try:
+        rule = parser.parse_rule(source)
+    except parser.ParseError:
+        return codegen.generate(parser.parse(source))
+    return codegen.generate_rule(rule, frozenset())
+
+
+def cmd_compile(args: argparse.Namespace) -> int:
+    for source in _rules(args.file):
+        print(f"# {source}")
+        try:
+            print(_compile_src(source))
+        except Exception as exc:  # noqa: BLE001 — CLI should report and continue
+            print(f"# ERROR: {exc}")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    asyncio.run(app.run(args.config, offline=args.offline))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser_obj = argparse.ArgumentParser(
+        prog="hasser",
+        description="EventRunner-style rules for Home Assistant",
+    )
+    sub = parser_obj.add_subparsers(dest="command", required=True)
+
+    compile_parser = sub.add_parser("compile", help="compile an EventScript rule file to Python")
+    compile_parser.add_argument("file")
+    compile_parser.set_defaults(func=cmd_compile)
+
+    run_parser = sub.add_parser("run", help="run the Hasser service from a TOML config")
+    run_parser.add_argument("config", help="path to hasser.toml")
+    run_parser.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
+    run_parser.set_defaults(func=cmd_run)
+
+    args = parser_obj.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

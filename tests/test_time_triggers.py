@@ -1,0 +1,73 @@
+"""Time-trigger tests: @HH:MM daily, @@interval, and T1..T2 windows."""
+
+import asyncio
+
+import pytest
+
+from hasser.runtime import EventRunner
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_daily_trigger():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("@07:00 => return 'morning'")
+        await er.backend.advance(25200)  # 07:00
+        assert rule.result == "morning"
+
+    run(main())
+
+
+def test_daily_does_not_fire_before_time():
+    async def main():
+        er = EventRunner()
+        rule = er.rule("@07:00 => return 'morning'")
+        await er.backend.advance(25199)
+        assert rule.result is None
+
+    run(main())
+
+
+def test_interval_trigger():
+    async def main():
+        er = EventRunner()
+        results = []
+        rule = er.rule("@@2s => return 'tick'")
+        rule.on_done = results.append
+        await er.backend.advance(10)  # fires at 2,4,6,8,10
+        assert results == ["tick"] * 5
+
+    run(main())
+
+
+def test_between_window_guard():
+    # 22:00..06:00 & x == 1 fires when x changes during the night window.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.x = 0
+        rule = er.rule("22:00..06:00 & x == 1 => return 'night'")
+        await er.backend.advance(82800)  # 23:00
+        er.triggerVars.x = 1
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert rule.result == "night"
+
+    run(main())
+
+
+def test_between_window_day_guard_false():
+    # Same rule must NOT fire when x changes during the day.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.x = 0
+        rule = er.rule("22:00..06:00 & x == 1 => return 'night'")
+        await er.backend.advance(43200)  # 12:00 (daytime)
+        er.triggerVars.x = 1
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert rule.result is None
+
+    run(main())

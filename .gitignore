@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Virtualenv / tooling
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
+
+# secrets
+.hass_token
+.hasser-vars.json
+
+# Home Assistant test environment (hass_server) — runtime state, regenerated
+# on every boot. `.storage/` also holds auth tokens, so it must never be
+# committed.
+hass_server/config/.storage/
+hass_server/config/.cache/
+hass_server/config/.cloud/
+hass_server/config/.ha_run.lock
+hass_server/config/.HA_VERSION
+hass_server/config/home-assistant.log*
+hass_server/config/home-assistant_v2.db*
+hass_server/config/tts/
+
+# HACS-downloaded third-party content (reinstall via HACS after first boot).
+# Remove these two lines if you want the virtual integration / lovelace cards
+# pinned in the repo instead of reinstalled.
+hass_server/config/custom_components/
+hass_server/config/www/

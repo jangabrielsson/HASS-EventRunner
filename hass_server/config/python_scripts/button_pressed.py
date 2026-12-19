@@ -1,0 +1,1 @@
+hass.bus.fire("hasser_button_pressed", {"button_id": data.get("button_id", "")})

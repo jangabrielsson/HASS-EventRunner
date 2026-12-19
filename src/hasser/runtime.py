@@ -1,0 +1,978 @@
+"""The EventRunner runtime: rules, trigger discovery, event dispatch, async runs.
+
+This is the ``er`` object of ER7 — ``er.rule(...)``/``er.eval(...)``, the
+trigger-variable store, and the event bus (``er.sourceTrigger``). Rules compile
+to async Python functions; ``wait()`` becomes ``await``, and trigger variables
+and custom events re-fire rules through the event bus.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import json
+import re
+import time
+from typing import Any, Callable
+
+from .builtins import BREAK
+from .clock import VirtualClock
+from .compiler import ast, codegen, parser
+from .engine import Evaluator, _first_value
+from .hass.fake import FakeHass
+from .model import Event, State
+from .table import Table
+
+_TriggerVarEvent = "__trigger_var__"
+
+
+class Env:
+    """The runtime context exposed to compiled rule functions as ``env``."""
+
+    def __init__(self, runner: "EventRunner"):
+        self.runner = runner
+
+    def get_trigger(self, name: str) -> Any:
+        return self.runner.triggerVars.get(name)
+
+    async def sleep(self, seconds: float) -> None:
+        await self.runner.backend.sleep(seconds)
+
+    def match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
+        return self.runner._match_event(event, name, fields)
+
+    def post_event(self, ev: Any) -> None:
+        """Emit a sourceTrigger event from a rule (``post(#type{...})``)."""
+        self.runner.post_event(ev)
+
+    def syslog(self, category: str) -> None:
+        """Enable raw-event logging (``syslog('HASS')``)."""
+        self.runner.syslog(category)
+
+    # -- entity / property access ----------------------------------------
+    def get_prop(self, obj: str, name: str) -> Any:
+        return self.runner._get_prop(obj, name)
+
+    async def set_prop(self, obj: str, name: str, value: Any) -> None:
+        await self.runner._set_prop(obj, name, value)
+
+    async def act(self, obj: str, name: str) -> None:
+        await self.runner._act(obj, name)
+
+    # -- time ------------------------------------------------------------
+    def daily(self, times: list[Any]) -> bool:
+        return self.runner._now_secs() in times
+
+    def interval(self, seconds: Any) -> bool:
+        return True  # fires only when scheduled; the condition is always true
+
+    def between(self, start: Any, stop: Any) -> bool:
+        return self.runner._in_window(self.runner._now_secs(), start, stop)
+
+    # -- persistent variables --------------------------------------------
+    def get_global(self, name: str) -> Any:
+        return self.runner._get_global(name)
+
+    async def set_global(self, name: str, value: Any) -> None:
+        await self.runner._set_global(name, value)
+
+    def get_local_var(self, name: str) -> Any:
+        return self.runner._get_local_var(name)
+
+    def set_local_var(self, name: str, value: Any) -> None:
+        self.runner._set_local_var(name, value)
+
+
+class TriggerVars:
+    """A store whose writes post a trigger-variable event (ER7 ``er.triggerVars``)."""
+
+    def __init__(self, runner: "EventRunner"):
+        object.__setattr__(self, "_runner", runner)
+        object.__setattr__(self, "_vars", {})
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self._vars[name] = value
+        self._runner.post(Event(_TriggerVarEvent, {"name": name, "value": value}))
+
+    def __getattr__(self, name: str) -> Any:
+        return self._vars.get(name)
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        self.__setattr__(name, value)
+
+    def __getitem__(self, name: str) -> Any:
+        return self._vars[name]
+
+    def get(self, name: str) -> Any:
+        return self._vars.get(name)
+
+
+class LocalVars:
+    """Hasser-local persistent variables (``$$var`` / ``$$$var``).
+
+    Writes post a ``__local_var__`` event (so rules reading ``$$name`` re-fire)
+    and persist to the runner's ``vars_file`` if one is configured.
+    """
+
+    def __init__(self, runner: "EventRunner"):
+        object.__setattr__(self, "_runner", runner)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self._runner._set_local_var(name, value)
+
+    def __getattr__(self, name: str) -> Any:
+        return self._runner._get_local_var(name)
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        self.__setattr__(name, value)
+
+    def __getitem__(self, name: str) -> Any:
+        return self._runner._get_local_var(name)
+
+
+class SourceTrigger:
+    """ER7's ``er.sourceTrigger``: post arbitrary events onto the rule bus."""
+
+    def __init__(self, runner: "EventRunner"):
+        self.runner = runner
+
+    def post(self, ev: dict | Event, *args: Any) -> None:
+        if isinstance(ev, dict):
+            data = dict(ev)
+            event_type = data.pop("type")
+            self.runner.post(Event(event_type, data))
+        else:
+            self.runner.post(ev)
+
+
+class Rule:
+    """A compiled, registered rule — the handle returned by ``er.rule``."""
+
+    def __init__(
+        self,
+        runner: "EventRunner",
+        fn: Callable[..., Any],
+        source: str,
+        group: str | None = None,
+        verbosity: str = "normal",
+        start_at_load: bool = False,
+    ):
+        self.runner = runner
+        self.fn = fn
+        self.source = source
+        self.group = group
+        self.verbosity = verbosity
+        self.start_at_load = start_at_load
+        self.id = 0  # assigned at registration
+        self.result: Any = None
+        self.on_done: Callable[[Any], Any] | None = None
+        self.disabled = False
+        self._tasks: set[asyncio.Task] = set()
+
+    def _start_task(self, event: Event | None) -> asyncio.Task | None:
+        if self.disabled:
+            return None
+        task = asyncio.create_task(self._invoke(event))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    def fire(self, event: Event | None = None) -> asyncio.Task | None:
+        """Schedule a run (from the event bus)."""
+        return self._start_task(event)
+
+    def run(self, event: Event | None = None) -> asyncio.Task | None:
+        """Manually fire the rule (evaluates the condition)."""
+        return self._start_task(event)
+
+    def start(self, event: Event | None = None) -> asyncio.Task | None:
+        """ER7 ``start()``: fire the rule manually."""
+        return self._start_task(event)
+
+    def enable(self) -> "Rule":
+        self.disabled = False
+        return self
+
+    def disable(self) -> "Rule":
+        self.disabled = True
+        return self
+
+    def terminate(self) -> "Rule":
+        """Disable and cancel any in-flight runs."""
+        self.disabled = True
+        for task in list(self._tasks):
+            task.cancel()
+        self._tasks.clear()
+        return self
+
+    def state(self) -> str:
+        return "disabled" if self.disabled else "enabled"
+
+    def info(self) -> "Rule":
+        print(f"RULE{self.id} [{self.state()}] {self.source}", flush=True)
+        return self
+
+    async def _invoke(self, event: Event | None) -> Any:
+        result = _first_value(await self.fn(self.runner.env, event))
+        self.result = result
+        if self.on_done is not None:
+            res = self.on_done(result)
+            if asyncio.iscoroutine(res):
+                await res
+        return result
+
+
+class Entity:
+    """A typed handle to a HASS entity for use inside ``@er.when`` actions."""
+
+    def __init__(self, runner: "EventRunner", entity_id: str):
+        self._runner = runner
+        self.id = entity_id
+
+    # -- actions (awaitable) --------------------------------------------
+    async def on(self) -> None:
+        await self._runner.env.act(self.id, "on")
+
+    async def off(self) -> None:
+        await self._runner.env.act(self.id, "off")
+
+    async def toggle(self) -> None:
+        await self._runner.env.act(self.id, "toggle")
+
+    async def open(self) -> None:
+        await self._runner.env.act(self.id, "open")
+
+    async def close(self) -> None:
+        await self._runner.env.act(self.id, "close")
+
+    async def set(self, value: Any) -> None:
+        await self._runner.env.set_prop(self.id, "value", value)
+
+    # -- property reads (current value) ---------------------------------
+    @property
+    def value(self) -> Any:
+        return self._runner.env.get_prop(self.id, "value")
+
+    @property
+    def state(self) -> Any:
+        return self._runner.env.get_prop(self.id, "state")
+
+    @property
+    def is_on(self) -> bool:
+        return self._runner.env.get_prop(self.id, "isOn")
+
+    @property
+    def is_off(self) -> bool:
+        return self._runner.env.get_prop(self.id, "isOff")
+
+    @property
+    def breached(self) -> bool:
+        return self._runner.env.get_prop(self.id, "breached")
+
+    @property
+    def safe(self) -> bool:
+        return self._runner.env.get_prop(self.id, "safe")
+
+    def __repr__(self) -> str:
+        return f"Entity({self.id!r})"
+
+
+class EventRunner:
+    """The ``er`` object: evaluates expressions and registers/dispatches rules."""
+
+    def __init__(
+        self,
+        backend: Any = None,
+        builtins: dict[str, Any] | None = None,
+        globals: dict[str, str] | None = None,
+        vars_file: str | None = None,
+    ):
+        self.backend = backend if backend is not None else FakeHass()
+        self.triggerVars = TriggerVars(self)
+        self.localVars = LocalVars(self)
+        self.env = Env(self)
+        self.sourceTrigger = SourceTrigger(self)
+        self.source_trigger = self.sourceTrigger
+        self._rules: list[Rule] = []
+        self._groups: dict[str, list[Rule]] = {}
+        self._event_subs: dict[str, list[Rule]] = {}
+        self._tvar_subs: dict[str, list[Rule]] = {}
+        self._entity_subs: dict[tuple[str, str], list[Rule]] = {}
+        self._entity_props: dict[str, set[str]] = {}
+        self._global_subs: dict[str, list[Rule]] = {}
+        self._localvar_subs: dict[str, list[Rule]] = {}
+        self._bindings: dict[str, Any] = {}
+        self._globals: dict[str, str] = {}
+        if globals:
+            self._globals.update(globals)
+        self._local_vars: dict[str, Any] = {}
+        self._state_changed_sub = None
+        self._event_backend_subs: set[str] = set()
+        self._raw_log = False
+        self._star_log = False
+        self._log_source = False
+        self._vars_file = vars_file
+        self._evaluator = Evaluator(builtins)
+        if self._vars_file is not None:
+            self._load_vars()
+
+    # -- evaluation ------------------------------------------------------
+    def eval(self, source: str) -> Any:
+        """Register a rule (``cond => action``) or evaluate an expression."""
+        try:
+            return self.rule(source)
+        except parser.ParseError:
+            return self._evaluator.eval(source, self.env)
+
+    def rule(self, source: str, **opts: Any) -> Rule:
+        rule_ast = parser.parse_rule(source)
+        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        fn = self._compile(codegen.generate_rule(rule_ast, trigger_vars))
+        return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False))
+
+    def when(self, trigger: str, **opts: Any):
+        """Decorator form: register the decorated async function as a rule action.
+
+        ``trigger`` is an EventScript condition; the function is plain Python
+        (``async def fn(env[, event])``), giving editor support for the action.
+        """
+
+        def decorator(fn: Callable[..., Any]) -> Rule:
+            return self._register_python_rule(trigger, fn, opts)
+
+        return decorator
+
+    def _register_python_rule(self, trigger: str, fn: Callable[..., Any], opts: dict[str, Any]) -> Rule:
+        cond = self._parse_condition(trigger)
+        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        py_src = codegen.generate_python_action_rule(cond, trigger_vars)
+        namespace = dict(self._evaluator.builtins)
+        namespace["_action"] = _make_action(fn)
+        exec(compile(py_src, "<rule>", "exec"), namespace)
+        return self._add_rule(trigger, cond, namespace["_rule"], opts, start=opts.get("start", False))
+
+    def _parse_condition(self, source: str) -> ast.Expr:
+        stmts = parser.parse(f"return {source}")
+        return stmts[0].values[0]
+
+    def _add_rule(self, source: str, cond: ast.Expr, fn: Callable[..., Any], opts: dict[str, Any], start: bool = False) -> Rule:
+        rule = Rule(
+            self, fn, source,
+            group=opts.get("group"),
+            verbosity=opts.get("verbosity", "normal"),
+            start_at_load=start,
+        )
+        rule.id = len(self._rules) + 1
+        self._rules.append(rule)
+        if rule.group is not None:
+            self._groups.setdefault(rule.group, []).append(rule)
+        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        for kind, name in self._scan(cond, trigger_vars):
+            if kind == "event":
+                self._event_subs.setdefault(name, []).append(rule)
+                self._subscribe_event(name)
+            elif kind == "tvar":
+                self._tvar_subs.setdefault(name, []).append(rule)
+            elif kind == "entity_prop":
+                self._subscribe_entity_prop(rule, name[0], name[1])
+            elif kind == "global":
+                self._subscribe_global(rule, name)
+            elif kind == "localvar":
+                self._localvar_subs.setdefault(name, []).append(rule)
+            elif kind == "daily":
+                for t in name:
+                    value = self._const(t)
+                    if value is not None:
+                        self._schedule_daily(rule, value)
+            elif kind == "interval":
+                seconds = self._const(name)
+                if seconds is not None:
+                    self._schedule_interval(rule, seconds)
+            elif kind == "between":
+                start, stop = self._const(name[0]), self._const(name[1])
+                if start is not None and stop is not None:
+                    self._schedule_between(rule, start, stop)
+        return rule
+
+    def get_group(self, name: str) -> list[Rule]:
+        return list(self._groups.get(name, ()))
+
+    def start_rules(self) -> None:
+        """Evaluate all ``start``-flagged rules once (the ER7 ``.start()`` pattern)."""
+        for rule in self._rules:
+            if rule.start_at_load:
+                rule.start()
+
+    def enable_group(self, name: str) -> None:
+        for rule in self.get_group(name):
+            rule.enable()
+
+    def disable_group(self, name: str) -> None:
+        for rule in self.get_group(name):
+            rule.disable()
+
+    def _compile(self, py_src: str) -> Callable[..., Any]:
+        namespace = dict(self._evaluator.builtins)
+        exec(compile(py_src, "<rule>", "exec"), namespace)
+        return namespace["_rule"]
+
+    # -- trigger discovery ----------------------------------------------
+    def _scan(self, expr: ast.Expr, trigger_vars: frozenset[str]):
+        if isinstance(expr, ast.Daily):
+            yield ("daily", expr.times)
+        elif isinstance(expr, ast.Interval):
+            yield ("interval", expr.seconds)
+        elif isinstance(expr, ast.Between):
+            yield ("between", (expr.start, expr.stop))
+        elif isinstance(expr, ast.Event):
+            yield ("event", expr.name)
+        elif isinstance(expr, ast.Property):
+            name = _entity_name(expr.obj)
+            if name is not None:
+                yield ("entity_prop", (name, expr.name))
+        elif isinstance(expr, ast.GlobalVar):
+            if expr.scope == "$":
+                yield ("global", expr.name)
+            else:
+                yield ("localvar", expr.name)
+        elif isinstance(expr, ast.Name) and expr.name in trigger_vars:
+            yield ("tvar", expr.name)
+        elif isinstance(expr, ast.Binary):
+            yield from self._scan(expr.left, trigger_vars)
+            yield from self._scan(expr.right, trigger_vars)
+        elif isinstance(expr, ast.Unary):
+            yield from self._scan(expr.operand, trigger_vars)
+        elif isinstance(expr, ast.Call):
+            for arg in expr.args:
+                yield from self._scan(arg, trigger_vars)
+
+    # -- entity bindings and property access -----------------------------
+    def defvars(self, bindings: dict[str, Any]) -> None:
+        """Bind names to entity ids (or lists of entity ids), ER7's HomeTable."""
+        self._bindings.update(bindings)
+
+    def globals(self, bindings: dict[str, str]) -> None:
+        """Bind ``$name`` to HASS entity ids (input helpers, usually)."""
+        self._globals.update(bindings)
+
+    def entity(self, entity_id: str) -> "Entity":
+        """Return a typed handle to an entity, for use inside ``@er.when`` actions."""
+        return Entity(self, entity_id)
+
+    # -- persistent variables ($var / $$var) -----------------------------
+    def _get_global(self, name: str) -> Any:
+        entity_id = self._globals.get(name, name)
+        state = self.backend.get_state_sync(entity_id)
+        return _coerce_global(state.state) if state is not None else None
+
+    async def _set_global(self, name: str, value: Any) -> None:
+        entity_id = self._globals.get(name, name)
+        await self.backend.set_state_async(entity_id, _encode_state(value))
+
+    def _get_local_var(self, name: str) -> Any:
+        return self._local_vars.get(name)
+
+    def _set_local_var(self, name: str, value: Any) -> None:
+        self._local_vars[name] = value
+        self._save_vars()
+        self.post(Event("__local_var__", {"name": name, "value": value}))
+
+    def _subscribe_global(self, rule: Rule, name: str) -> None:
+        entity_id = self._globals.get(name, name)
+        self._global_subs.setdefault(entity_id, []).append(rule)
+        self._subscribe_state_changed()
+
+    def _load_vars(self) -> None:
+        try:
+            with open(self._vars_file, encoding="utf-8") as fh:
+                self._local_vars.update(json.load(fh))
+        except (FileNotFoundError, json.JSONDecodeError, TypeError):
+            pass
+
+    def _save_vars(self) -> None:
+        if self._vars_file is None:
+            return
+        with open(self._vars_file, "w", encoding="utf-8") as fh:
+            json.dump(self._local_vars, fh, indent=2)
+
+    def _resolve_entities(self, name: str) -> list[str]:
+        value = self._bindings.get(name)
+        if value is None and "." in name:
+            value = self._lookup_binding(name.split("."))
+        if value is None:
+            return [name]  # raw entity_id fallback (spec §3.1)
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        return [value]
+
+    def _lookup_binding(self, parts: list[str]) -> Any:
+        """Walk a dotted binding path (``kitchen.sensor``) through nested tables.
+
+        Returns ``None`` when the head name is not a defined binding, so the
+        caller falls back to treating the dotted path as a raw entity id
+        ("defined bindings take precedence", spec §3.1).
+        """
+        value = self._bindings.get(parts[0])
+        for part in parts[1:]:
+            if isinstance(value, dict):
+                value = value.get(part)
+            elif isinstance(value, Table):
+                value = value.hash.get(part)
+            else:
+                return None
+        return value
+
+    def _get_prop(self, obj: str, name: str) -> Any:
+        entities = self._resolve_entities(obj)
+        if len(entities) > 1:
+            raise NotImplementedError(f"list aggregate {name!r} not yet supported")
+        return self._read_prop(entities[0], name)
+
+    def _read_prop(self, entity_id: str, name: str) -> Any:
+        return self._read_state_prop(entity_id, self.backend.get_state_sync(entity_id), name)
+
+    def _read_state_prop(self, entity_id: str, state: State | None, name: str) -> Any:
+        if state is None:
+            return None
+        s = state.state
+        if name == "value":
+            return _read_value(entity_id, state)
+        if name == "state":
+            return s == "on"
+        if name == "isOn":
+            return s == "on"
+        if name == "isOff":
+            return s == "off"
+        if name == "breached":
+            return s in ("on", "open", "unlocked")
+        if name == "safe":
+            return s not in ("on", "open", "unlocked")
+        if name == "isOpen":
+            return s == "open"
+        if name == "isClosed":
+            return s == "closed"
+        if name == "temp":
+            return state.attributes.get("current_temperature", _coerce(s))
+        return state.attributes.get(name)
+
+    async def _set_prop(self, obj: str, name: str, value: Any) -> None:
+        for entity_id in self._resolve_entities(obj):
+            if name == "value":
+                await self._set_value(entity_id, value)
+            else:
+                state = self.backend.get_state_sync(entity_id)
+                current = state.state if state else ""
+                attrs = dict(state.attributes) if state else {}
+                attrs[name] = value
+                await self.backend.set_state_async(entity_id, current, attrs)
+
+    async def _set_value(self, entity_id: str, value: Any) -> None:
+        """Write ``:value``: lights map to turn_on/turn_off (+ brightness)."""
+        domain = entity_id.split(".", 1)[0]
+        if domain == "light":
+            if isinstance(value, bool):
+                service = "turn_on" if value else "turn_off"
+                await self.backend.call_service("light", service, {"entity_id": entity_id})
+                return
+            pct = _as_number(value)
+            if pct is not None:
+                if pct <= 0:
+                    await self.backend.call_service("light", "turn_off", {"entity_id": entity_id})
+                else:
+                    brightness = max(1, min(255, round(pct / 100.0 * 255)))
+                    await self.backend.call_service(
+                        "light", "turn_on", {"entity_id": entity_id, "brightness": brightness}
+                    )
+                return
+        await self.backend.set_state_async(entity_id, _encode_state(value))
+
+    async def _act(self, obj: str, name: str) -> None:
+        service = _ACTION_SERVICE.get(name, name)
+        for entity_id in self._resolve_entities(obj):
+            domain = entity_id.split(".", 1)[0]
+            await self.backend.call_service(domain, service, {"entity_id": entity_id})
+
+    def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
+        for entity_id in self._resolve_entities(binding_name):
+            self._entity_subs.setdefault((entity_id, prop), []).append(rule)
+            self._entity_props.setdefault(entity_id, set()).add(prop)
+        self._subscribe_state_changed()
+
+    def _subscribe_state_changed(self) -> None:
+        if self._state_changed_sub is None:
+            self._state_changed_sub = self.backend.subscribe("state_changed", self._on_state_changed)
+
+    def _subscribe_event(self, name: str) -> None:
+        """Subscribe to a HASS custom event type once, routing it to the bus.
+
+        ``device`` is Hasser's internal sourceTrigger type (materialized from
+        ``state_changed``), so it is not a HASS event and needs no subscription.
+        """
+        if name == "device":
+            return
+        if name in self._event_backend_subs:
+            return
+        self._event_backend_subs.add(name)
+        self.backend.subscribe(name, self._on_custom_event)
+
+    def _on_custom_event(self, event: Event) -> None:
+        self._log_raw_event(event)
+        self.post(event)
+
+    def _on_state_changed(self, event: Event) -> None:
+        self._log_raw_event(event)
+        entity_id = event.data.get("entity_id")
+
+        # ``$var`` rules: any change to the backing helper entity re-fires them.
+        rules = list(self._global_subs.get(entity_id, ()))
+
+        # ``entity:prop``: materialize one ``#device{id, property, value}``
+        # sourceTrigger per changed property (ER7's device-event model).
+        props = self._entity_props.get(entity_id)
+        if props:
+            old = _as_state(event.data.get("old_state"))
+            new = _as_state(event.data.get("new_state"))
+            for prop in props:
+                old_v = self._read_state_prop(entity_id, old, prop)
+                new_v = self._read_state_prop(entity_id, new, prop)
+                if old_v != new_v:
+                    self.post(
+                        Event("device", {"id": entity_id, "property": prop, "value": new_v})
+                    )
+
+        if rules:
+            rules.sort(key=lambda r: r.id)
+            asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+
+    # -- time scheduling -------------------------------------------------
+    def _const(self, expr: ast.Expr) -> Any:
+        return expr.value if isinstance(expr, ast.Num) else None
+
+    def _now_secs(self) -> int:
+        return int(self.backend.now()) % 86400
+
+    def _schedule_daily(self, rule: Rule, time: float) -> None:
+        delay = _next_daily(self.backend.now(), time)
+        self.backend.call_later(delay, lambda: self._fire_daily(rule, time))
+
+    def _fire_daily(self, rule: Rule, time: float) -> None:
+        rule.fire(None)
+        self._schedule_daily(rule, time)
+
+    def _schedule_interval(self, rule: Rule, seconds: float) -> None:
+        self.backend.call_later(seconds, lambda: self._fire_interval(rule, seconds))
+
+    def _fire_interval(self, rule: Rule, seconds: float) -> None:
+        rule.fire(None)
+        self._schedule_interval(rule, seconds)
+
+    def _schedule_between(self, rule: Rule, start: float, stop: float) -> None:
+        now = self.backend.now()
+        delay = min(_next_daily(now, start), _next_daily(now, stop))
+        self.backend.call_later(delay, lambda: self._fire_between(rule, start, stop))
+
+    def _fire_between(self, rule: Rule, start: float, stop: float) -> None:
+        rule.fire(None)
+        self._schedule_between(rule, start, stop)
+
+    def _in_window(self, now: int, start: float, stop: float) -> bool:
+        if start <= stop:
+            return start <= now <= stop
+        return now >= start or now <= stop
+
+    # -- event dispatch --------------------------------------------------
+    def post(self, event: Event) -> None:
+        """Dispatch an event to matching rules (in definition order)."""
+        self._log_source_trigger(event)
+        rules = self._matching_rules(event)
+        if rules:
+            asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+
+    def post_event(self, ev: Any) -> None:
+        """Emit a sourceTrigger event from a rule action.
+
+        ``#name{k=v}`` is shorthand for ``{type='name', k=v, ...}``; both forms
+        arrive as a :class:`Table` or ``dict`` carrying a ``type`` key.
+        """
+        data = _to_dict(ev)
+        if "type" not in data:
+            raise ValueError("post() event table needs a 'type' key")
+        event_type = data.pop("type")
+        self.post(Event(event_type, data))
+
+    def syslog(self, category: str) -> None:
+        """Enable diagnostic logging (``syslog('HASS'/'HASS*'/'sourceTrigger')``)."""
+        cat = str(category).strip().lower()
+        if cat == "hass":
+            self._raw_log = True
+            print("[hasser] syslog: logging raw HASS events (subscribed)", flush=True)
+        elif cat == "hass*":
+            if not self._star_log:
+                self._star_log = True
+                self.backend.subscribe("*", self._on_raw_star)
+            print("[hasser] syslog: logging ALL HASS events (*)", flush=True)
+        elif cat == "sourcetrigger":
+            self._log_source = True
+            print("[hasser] syslog: logging sourceTriggers", flush=True)
+        else:
+            print(f"[hasser] syslog: unknown category {category!r}", flush=True)
+
+    def _print_raw_event(self, event: Event) -> None:
+        ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
+        print(f"{ts} [raw:{event.event_type}] {event.data}", flush=True)
+
+    def _log_raw_event(self, event: Event) -> None:
+        if self._raw_log:
+            self._print_raw_event(event)
+
+    def _on_raw_star(self, event: Event) -> None:
+        self._print_raw_event(event)
+
+    def _log_source_trigger(self, event: Event) -> None:
+        """Log a sourceTrigger (``syslog('sourceTrigger')``), skipping internals."""
+        if not self._log_source or event.event_type in (_TriggerVarEvent, "__local_var__"):
+            return
+        ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
+        payload = {"type": event.event_type, **event.data}
+        print(f"{ts} [sourceTrigger] {payload}", flush=True)
+
+    def _matching_rules(self, event: Event) -> list[Rule]:
+        if event.event_type == _TriggerVarEvent:
+            return list(self._tvar_subs.get(event.data.get("name"), ()))
+        if event.event_type == "__local_var__":
+            return list(self._localvar_subs.get(event.data.get("name"), ()))
+        if event.event_type == "device":
+            key = (event.data.get("id"), event.data.get("property"))
+            seen: set[int] = set()
+            rules: list[Rule] = []
+            for rule in list(self._entity_subs.get(key, ())) + list(self._event_subs.get("device", ())):
+                if rule.id not in seen:
+                    seen.add(rule.id)
+                    rules.append(rule)
+            rules.sort(key=lambda r: r.id)
+            return rules
+        return list(self._event_subs.get(event.event_type, ()))
+
+    async def _dispatch(self, event: Event, rules: list[Rule]) -> None:
+        """Run matching rules in order; a rule returning ``BREAK`` stops the rest.
+
+        Each rule is stepped once (its synchronous portion). A rule that
+        suspends on ``wait``/``await`` keeps running in the background, matching
+        ER7 where BREAK only applies to synchronous actions.
+        """
+        for rule in rules:
+            task = rule._start_task(event)
+            if task is None:
+                continue  # disabled
+            await asyncio.sleep(0)
+            if task.done():
+                try:
+                    result = task.result()
+                except Exception:
+                    result = None
+                if result is BREAK:
+                    break
+
+    # -- event matching (used by compiled rules via env.match_event) -----
+    def _match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
+        if event is None or event.event_type != name:
+            return None
+        bindings: dict[str, Any] = {}
+        for key, pattern in fields:
+            if isinstance(pattern, str) and pattern.startswith("$"):
+                var, constraint = _split_pattern(pattern)
+                if key not in event.data:
+                    return None
+                value = event.data[key]
+                if constraint and not _check_constraint(value, constraint):
+                    return None
+                bindings[var] = value
+            else:
+                if key not in event.data or event.data[key] != pattern:
+                    return None
+                bindings[key] = event.data[key]
+        return bindings
+
+
+_PATTERN_RE = re.compile(r"\$([A-Za-z_]\w*)(.*)$", re.S)
+_CONSTRAINT_RE = re.compile(r"(>=|<=|~=|==|<>|>|<)\s*(.+)$", re.S)
+
+
+def _split_pattern(pattern: str) -> tuple[str, str]:
+    """``'$name'`` -> (``'name'``, ``''``); ``'$v>8'`` -> (``'v'``, ``'>8'``)."""
+    m = _PATTERN_RE.match(pattern)
+    if m is None:
+        return pattern, ""
+    return m.group(1), m.group(2).strip()
+
+
+def _check_constraint(value: Any, constraint: str) -> bool:
+    m = _CONSTRAINT_RE.match(constraint)
+    if m is None:
+        return False
+    op, rhs_text = m.group(1), m.group(2)
+    try:
+        rhs: Any = float(rhs_text)
+    except ValueError:
+        rhs = rhs_text
+    if op == ">":
+        return value > rhs
+    if op == "<":
+        return value < rhs
+    if op == ">=":
+        return value >= rhs
+    if op == "<=":
+        return value <= rhs
+    if op == "==":
+        return value == rhs
+    if op == "~=":
+        return value != rhs
+    if op == "<>":
+        return re.search(rhs_text, str(value)) is not None
+    return False
+
+
+_ACTION_SERVICE = {
+    "on": "turn_on",
+    "off": "turn_off",
+    "toggle": "toggle",
+    "open": "open_cover",
+    "close": "close_cover",
+    "start": "turn_on",
+    "kill": "turn_off",
+}
+
+
+def _read_value(entity_id: str, state: State) -> Any:
+    """ER7 ``:value``: brightness (0-100) for dimmable lights, else coerced."""
+    domain = entity_id.split(".", 1)[0]
+    if domain == "light" and "brightness" in state.attributes:
+        return _brightness_pct(state.attributes["brightness"])
+    return _coerce_value(state.state)
+
+
+def _brightness_pct(brightness: Any) -> int:
+    """Map a HASS 0-255 brightness attribute to ER7's 0-100 percent scale."""
+    try:
+        return max(0, min(100, round(float(brightness) / 255.0 * 100)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _coerce_value(s: str) -> Any:
+    """Lenient ``:value`` coercion: on/off -> bool, numeric -> float, else str."""
+    if s in ("on", "true"):
+        return True
+    if s in ("off", "false"):
+        return False
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return s
+
+
+def _coerce(s: str) -> Any:
+    """Lenient value coercion: numeric strings become floats, else stay strings."""
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return s
+
+
+def _as_number(value: Any) -> float | None:
+    """Return ``value`` as a float, or ``None`` (bools are not numbers here)."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _encode_state(value: Any) -> str:
+    """Encode a value for an entity state: booleans -> 'on'/'off', else str."""
+    if value is True:
+        return "on"
+    if value is False:
+        return "off"
+    return str(value)
+
+
+def _coerce_global(s: str) -> Any:
+    """Lenient coercion for ``$var`` reads: booleans, numbers, else the string."""
+    if s in ("on", "true", "1"):
+        return True
+    if s in ("off", "false", "0"):
+        return False
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return s
+
+
+def _next_daily(now: float, time: float) -> float:
+    """Seconds until the next occurrence of ``time`` (seconds since midnight)."""
+    day = 86400.0
+    target = now - (now % day) + time
+    if target <= now:
+        target += day
+    return target - now
+
+
+def _to_dict(ev: Any) -> dict[str, Any]:
+    """Convert a ``post(...)`` event argument (Table or dict) to a plain dict."""
+    if isinstance(ev, Table):
+        return dict(ev.hash)
+    if isinstance(ev, dict):
+        return dict(ev)
+    raise TypeError(f"post() expects a table or dict, got {type(ev).__name__}")
+
+
+def _as_state(x: Any) -> State | None:
+    """Normalize a ``state_changed`` old/new payload (State or dict) to State."""
+    if x is None:
+        return None
+    if isinstance(x, State):
+        return x
+    if isinstance(x, dict):
+        return State(
+            x.get("entity_id", ""), str(x.get("state", "")), dict(x.get("attributes") or {})
+        )
+    return None
+
+
+def _entity_name(obj: Any) -> str | None:
+    """Flatten a property object to a string entity ref.
+
+    Handles a binding name, a dotted binding path, and a quoted entity-id
+    literal (``'light.kitchen'``).
+    """
+    if isinstance(obj, ast.Name):
+        return obj.name
+    if isinstance(obj, ast.Str):
+        return obj.value
+    if isinstance(obj, ast.Attr):
+        parts: list[str] = []
+        while isinstance(obj, ast.Attr):
+            parts.append(obj.name)
+            obj = obj.obj
+        if isinstance(obj, ast.Name):
+            parts.append(obj.name)
+            return ".".join(reversed(parts))
+    return None
+
+
+def _make_action(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap a ``@er.when`` action so it accepts ``(env, event)`` but may
+    declare only ``(env)``."""
+    try:
+        nparams = len(inspect.signature(fn).parameters)
+    except (TypeError, ValueError):
+        nparams = 2
+
+    async def action(env: Any, event: Any) -> Any:
+        if nparams >= 2:
+            return await fn(env, event)
+        return await fn(env)
+
+    return action

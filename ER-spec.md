@@ -1,0 +1,403 @@
+# ER-spec — EventRunner-style rules for Home Assistant
+
+Status: **draft** — MVP scope and the core design decisions are locked (§9);
+❓ marks the few items still open.
+
+## 1. What this is
+
+Port the *spirit* of EventRunner 7 (ER7) — the rule DSL, event matching, and
+`wait`-based async actions — to Home Assistant (HASS), as a Python extension.
+
+ER7 exists as a Lua compiler + a continuation-passing (CSP) VM because the HC3's
+Lua runtime can't dynamically load Lua or use coroutines, so ER7 implements its
+own concurrency. **Python already has `asyncio`, so we don't need the CSP VM.**
+The bet that drives this whole design:
+
+> **Compile EventScript to Python source. `wait(sec)` becomes
+> `await asyncio.sleep(sec)`, and Python's task cancellation gives us `single`
+> for free. The ER "runtime" shrinks to a small host library.**
+
+We start from an **MVP**, and we run it against an **emulated HASS** (no real
+instance, no WebSocket) so development and tests are deterministic and offline.
+
+## 2. Goals / non-goals
+
+### In scope (MVP)
+
+- Rule syntax: `cond => action` and `when cond then action`.
+- Conditions: entity property reads, comparisons, `&` / `|` / `!`, time
+  windows `T1..T2`, custom events `#name{...}` with `$var` pattern binding and
+  constraints.
+- Time triggers: `@HH:MM` daily, `@@interval` interval, `@{t1,t2,...}`.
+- Actions: assignment, `if/else`, `for`, entity control (`:on`, `:off`,
+  `:toggle`, `:open`, `:close`), `log`, `post`, and `wait(sec)`.
+- Trigger variables (`er.triggerVars.x`), rule groups, `enable`/`disable`.
+- Emulated HASS backend: entity state store, services, events, **virtual
+  clock** for deterministic tests.
+- A command line: `run` (compile+run rules), `compile` (emit `.py`), `sim`
+  (emulated HASS). (Names TBD.)
+
+### Deferred (design the seam, don't build yet)
+
+- Real HASS WebSocket adapter (design the `HassBackend` interface now).
+- The long tail of EventScript: list comprehensions, arrow lambdas, `case`,
+  named scenes, HTTP helpers, templates, the `weather` object, `dim`, partition
+  and thermostat specifics.
+- Rule modifiers (`single`, `since`, `debounce`, `cooldown`, `every`,
+  `first_in`) — revisit once the core loop works.
+- `recompile()`, head-purity enforcement, fine-grained `disableOnError`,
+  `BREAK`, and `again()`.
+
+## 3. The two models and how they map
+
+| Concept | ER7 / HC3 | HASS |
+|---|---|---|
+| Addressable thing | device (numeric `id`) | entity (`domain.object_id`, e.g. `light.kitchen`) |
+| Read state | `device:property` | entity `.state` (str) + `.attributes` (dict) |
+| Change notification | source-trigger event `{type='device', id, property, value}` | `state_changed` event (`entity_id`, `old_state`, `new_state`) |
+| Control | `fibaro.call(id, action, ...)` | service call `domain.service(entity_id=..., ...)` |
+| Custom event | `#name{...}` (`{type='name', ...}`) | event bus event `name` with `data={...}` |
+| Global/trigger var | Fibaro global / `triggerVars` | runtime-internal store (see §6) |
+| Clock | HC3 `os.time()` | scheduler / `time_changed` |
+
+### 3.1 Binding names → entities
+
+ER7 binds names to devices with `defvars` (the HomeTable). The HASS equivalent
+binds dotted names to `entity_id`s:
+
+```python
+er.defvars({
+    "kitchen": {
+        "light":  "light.kitchen",
+        "motion": "binary_sensor.kitchen_motion",
+    },
+    "living": {"light": "light.living"},
+})
+rule("when kitchen.motion:breached then kitchen.light:on")
+```
+
+A name in a rule resolves at **compile/registration time** (compile-time
+binding, exactly like ER7's `scanHead`), in this order:
+
+1. **`defvars` path** — walk the dotted name through the binding table. A leaf
+   string is an `entity_id`, a leaf list is a collection, a nested table is a
+   namespace. A defined binding **always wins**.
+2. **raw `entity_id`** — if the name isn't in `defvars` and looks like a valid
+   entity id (`domain.object_id`, exactly one dot), use it as one:
+   `light.kitchen:on` is allowed.
+3. **variable** — otherwise it's a plain variable (trigger var / global /
+   local), as in ER7.
+
+This order applies when a name is the **object of a `:prop` access** (the
+thing left of `:`). A bare name not followed by `:` is an ordinary variable
+and never hits the binding table — same split ER7 makes between the HomeTable
+(device names) and script variables.
+
+HASS entity ids always have exactly one dot, so any dotted name with two or
+more segments (`kitchen.light.roof`) can only be a `defvars` path (or a compile
+error) — that kills most of the ambiguity. The only overlap is a one-dot name
+that is *both* a binding path and a real entity id; `defvars` wins there
+(ER7's HomeTable behaviour), and a quoted string (`"light.kitchen"`) is the
+escape hatch to force a raw entity id if it ever matters.
+
+### 3.2 Property vocabulary
+
+`obj:prop` reads/writes go through an adapter layer (ER7's `Props.lua` /
+`addStdProp`, in Python). The MVP ships a small table; anything unknown falls
+through to a generic rule (see below).
+
+| ER property | Read (expression) | Write/action (statement) | HASS mapping |
+|---|---|---|---|
+| `value` | light: `brightness` as 0-100 if dimmable, else coerced (on/off → bool, numeric → number, else string) | light: turn_on/turn_off (+ `brightness` 0-255); else set state (sim) | entity state / attributes |
+| `state` | `state == "on"` (bool) | set state (sim) | entity state |
+| `isOn` / `isOff` | `state == "on"` / `"off"` | — | |
+| `breached` / `safe` | "active" state (`"on"`/`"open"`/`"unlocked"`, domain-aware) | — | domain-aware predicate |
+| `isOpen` / `isClosed` | `state in ("open", ...)` / `("closed", ...)` | — | |
+| `temp` | `attributes.current_temperature` (climate) else `state` | — | |
+| `position` | `attributes.current_position` (cover) | set position | service |
+| `brightness` | `attributes.brightness` | set brightness | `light.turn_on` |
+| `on` / `off` / `toggle` | — (action only) | turn on/off/toggle | `homeassistant.turn_on/off/toggle` (generic), domain service where needed |
+| `open` / `close` | — | open/close | domain service (`cover.open_cover`, `lock.open`, …) |
+
+Value semantics are **lenient** (locked §9.3). A ``:value`` read follows the
+ER7 device model:
+- a dimmable `light` (one with a `brightness` attribute) reports the
+  brightness scaled from HASS 0-255 to **0-100**;
+- otherwise `on`/`true` → `True`, `off`/`false` → `False`, a numeric state
+  → `float`, and anything else stays a string.
+
+A ``:state`` read is the on/off boolean (`state == "on"`). Comparisons coerce
+both sides numerically when possible and fall back to string/boolean ordering;
+no explicit `tonumber` calls in rules.
+
+Fallbacks (mirrors ER7 extensibility):
+- unknown `obj:prop` read → `attributes[prop]` if present, else `None`.
+- unknown `obj:prop = v` write → generic `set_state` / domain service.
+- extensibility hooks (`add_prop`, `define_prop_class`) are design goals, not
+  MVP.
+
+This table is the **locked MVP vocabulary**; grow it as integrations appear.
+
+## 4. EventScript → Python mapping
+
+### 4.1 Core translation
+
+| EventScript | Python |
+|---|---|
+| `cond => action` / `when cond then action` | an `async def` rule + trigger subscription |
+| `wait(sec)` | `await env.sleep(sec)` |
+| `&`, `\|`, `!` | `and`, `or`, `not` |
+| `==`, `~=` / `!=`, `<`, `<=`, `>`, `>=` | same |
+| `++` (string concat) | `+` (via a `concat` helper that stringifies) |
+| `===`, `<>` (string pattern match) | `re.search` / `fnmatch` helper |
+| `??` (nil-coalesce) | `a if a is not None else b` |
+| `+=`, `-=`, `*=`, `/=` | same |
+| `x:prop` read / `x:prop = v` write / `x:on` action | `env.get_prop(x, prop)` / `env.set_prop(x, prop, v)` / `env.act(x, "on")` |
+| `{1,2,3}` / `{k=v}` | `[1,2,3]` / `{"k": v}` |
+| `#name{k=v}` (event) | `Event("name", {"k": v})` + matcher |
+| `@HH:MM`, `@@int`, `HH:MM..HH:MM` | scheduler registration / `env.in_window(...)` |
+| duration literals `5s 30sec 5min 2h 1d` | seconds int |
+| `log(fmt, ...)` | Python `log()` (keeps C-style `%` formatting — Lua and Python `%` are compatible) |
+
+### 4.2 A rule becomes one async function + one subscription
+
+ER7:
+```lua
+rule("when motion:breached then light:on; wait(2min); light:off")
+```
+
+Conceptual generated Python (the real codegen emits a function the runtime
+`exec`s; `compile` mode dumps this to a `.py`):
+
+```python
+async def rule_1(env, ev):
+    if env.get_prop("motion", "breached"):        # condition
+        await env.act("light", "on")              # action: light:on
+        await env.sleep(120)                      # wait(2min)
+        await env.act("light", "off")             # light:off
+```
+
+Registration (compile time) records the trigger as an entity *property*:
+
+```python
+register(rule_1, triggers=[("device_prop", ("binary_sensor.kitchen_motion", "breached"))])
+```
+
+At runtime a `state_changed` event is **diffed** against the previous state, and
+each changed property is materialized as a `#device` sourceTrigger:
+
+```python
+Event("device", {"id": "binary_sensor.kitchen_motion", "property": "breached", "value": True})
+```
+
+This is ER7's unified event model: `entity:prop` rules and `#device{...}` rules
+subscribe to and consume the *same* `#device{id, property, value}` events, so
+"fire only on change" falls out naturally — a `light:value` rule is not run when
+only `light:color` moved. The rule's condition then re-reads the current value
+of the property.
+
+### 4.3 Event matching (`#name{...}`)
+
+ER7:
+```lua
+rule("#myEvent{x='$v>8'} => log('x is %s', v)")
+```
+
+Compiles to a subscription on `myEvent` plus a matcher/guard that:
+1. requires `data["x"]` to exist,
+2. binds local `v = data["x"]`,
+3. requires `v > 8`.
+
+```python
+@subscribe("myEvent")
+async def rule_2(env, ev):
+    v = ev.data.get("x")                  # bind
+    if v is not None and v > 8:           # constraint
+        log("x is %s", v)
+```
+
+### 4.3.1 Posting events (`post(...)`)
+
+A rule action can emit a sourceTrigger event with `post(...)`. `#name{k=v}` is
+shorthand for the table `{type='name', k=v, ...}` — both spellings compile to
+the same dict, so they are interchangeable:
+
+```text
+button:value => post(#device{id=88, property='centralSceneEvent', value={keyId=1}})
+button:value => post({type='device', id=88, property='centralSceneEvent', value={keyId=1}})
+```
+
+`post` dispatches a `device` event with that data, re-firing any rule written
+against `#device{...}`. This is the primitive for ER7-compatibility shims: a
+Hasser-native event is mapped to the ER7 `#device` shape by a transformation
+rule, then the (ported) ER7 rules listen for it unchanged.
+
+### 4.3.2 Raw-event logging (`syslog(...)`)
+
+`syslog` turns on diagnostic logging of the raw events Hasser receives:
+
+```text
+#startup => syslog('HASS')          -- log the events Hasser is subscribed to
+#startup => syslog('HASS*')         -- additionally subscribe to '*' and log everything
+#startup => syslog('sourceTrigger') -- log every sourceTrigger (unified event model)
+```
+
+- `syslog('HASS')` logs each `state_changed` and each subscribed custom event
+  as `[YY-MM-DD][HH:MM:SS] [raw:<type>] <data>`.
+- `syslog('HASS*')` subscribes to the HASS `*` stream (all events, including
+  ones no rule references, e.g. `call_service`) and logs them once each. The
+  `*` handler only logs — it never re-fires rules, so no double dispatch.
+- `syslog('sourceTrigger')` logs the unified sourceTrigger stream as
+  `[YY-MM-DD][HH:MM:SS] [sourceTrigger] {type=..., ...}` — i.e. every
+  `#device{...}` (materialized from entity changes) and `#name{...}` event that
+  reaches the rule bus. Internal triggers (trigger vars, local vars) are
+  excluded; time triggers stay on the scheduler and emit no event.
+
+### 4.4 Rule modifiers (deferred)
+
+All rule modifiers (`single`, `since`, `debounce`, `cooldown`, `every`,
+`first_in`) are **out of the MVP** (locked §9.6). When they come back they'll
+be small gates around the generated function — `single` maps naturally to
+cancelling the rule's previous `asyncio.Task`, and `since` / `debounce` /
+`cooldown` to `env.sleep` timers — but we're not building them until the core
+loop works. `wait(sec)` is *not* a modifier and stays in scope.
+
+### 4.5 Variables and scope
+
+- `local x = ...` → Python locals inside the generated function.
+- bare assignment to an unknown name → a shared rule-store (ER7 "global
+  EventScript variable").
+- trigger variables (`er.triggerVars.x`) → a store whose writes post an internal
+  event, which re-fires any rule whose condition reads `x` (ER7 parity).
+
+## 5. HASS integration
+
+The runtime talks to HASS only through a narrow `HassBackend` interface, so the
+emulator and the (future) real client are interchangeable.
+
+```python
+class HassBackend(Protocol):
+    async def get_states(self) -> dict[str, State]: ...
+    async def call_service(self, domain, service, data) -> None: ...
+    def subscribe(self, event_type, handler) -> None: ...   # handler(Event)
+    # clock (see §6)
+    def time(self) -> float: ...
+    async def sleep(self, sec) -> None: ...
+    def call_later(self, delay, cb) -> Handle: ...
+```
+
+- **Real backend (deferred):** `websocket-client` speaking the HASS WebSocket
+  API — `get_states`, `subscribe_events` (`state_changed`, custom events),
+  `call_service`. Translates `state_changed` → internal entity events.
+- **Emulated backend (now):** see §6.
+
+Trigger discovery is done at compile time on the condition AST (ER7's
+`scanHead`): entity property reads → `entity:<id>` subscription; `#name` →
+`name` subscription; `@`/`@@`/`..` → scheduler; trigger vars → trigger-var
+subscription.
+
+## 6. Emulation (no real HASS)
+
+`FakeHass` implements `HassBackend` in-process:
+
+- `states: dict[str, State]` — the entity store.
+- `set_state(entity_id, state, attributes)` — updates and emits `state_changed`.
+- `call_service` — mutates `states` (so `light:on` flips the stored state and
+  re-fires rules), defaulting to a per-domain service table.
+- `fire_event(event_type, data)` — pushes a custom event through the bus.
+- a **virtual clock**: `sleep`/`call_later` fast-forward in tests, exactly like
+  flua's `--step` (deadline-ordered fast-forward), so `@07:00` + `since 2min`
+  tests run in milliseconds and are fully deterministic.
+
+```python
+hass = FakeHass()
+hass.set_state("binary_sensor.kitchen_motion", "off")
+hass.set_state("light.kitchen", "off")
+
+er = EventRunner(hass)
+er.defvars({"kitchen": {"motion": "binary_sensor.kitchen_motion",
+                        "light":  "light.kitchen"}})
+er.eval("when kitchen.motion:breached then kitchen.light:on")
+
+hass.set_state("binary_sensor.kitchen_motion", "on")   # rule fires
+assert hass.states["light.kitchen"].state == "on"
+```
+
+Time-travel helper for tests:
+
+```python
+await hass.advance(120)   # virtual clock +120s, drains timers deterministically
+```
+
+The virtual clock is the test clock; the CLI drives the same `HassBackend`
+clock seam with real `asyncio` time. One seam, two clocks (locked §9.4).
+
+## 7. Proposed package layout
+
+```
+HASSer/
+  pyproject.toml
+  src/hasser/
+    __init__.py
+    cli.py                    # run / compile / sim
+    runtime.py                # rule registry, dispatch, env
+    compiler/
+      tokenizer.py
+      parser.py               # EventScript -> AST
+      codegen.py              # AST -> Python source / code object
+    model.py                  # Event, State, Entity
+    hass/
+      backend.py              # HassBackend protocol
+      fake.py                 # emulated HASS + virtual clock
+      ws.py                   # (later) real WebSocket client
+    props.py                  # property vocabulary / entity adapters
+    builtins.py               # log, fmt, math, table fns, post, cancel
+    triggers.py               # daily/interval/window scheduling
+  tests/
+    test_rules.py             # pytest + FakeHass + virtual clock
+  test/                       # existing HASS container env (integration, later)
+  ER-spec.md
+```
+
+The compiler is the reuse point between the two entry modes:
+`hasser compile rules.es` writes `.py`; `hasser run/sim` compiles to a code
+object and executes it — both go through the same `parser → codegen`.
+
+## 8. Milestones (MVP order)
+
+1. **Backend seam + fake HASS** (`model`, `hass/backend`, `hass/fake`, virtual
+   clock) — no DSL yet.
+2. **Tokenizer + parser** for the MVP grammar subset.
+3. **Codegen** (`wait` → `await`, property ops, events, `log`).
+4. **Runtime** (registry, trigger discovery, dispatch, trigger vars).
+5. **CLI** (`run`, `compile`, `sim`) + a handful of ported ER7 example rules
+   as tests (motion-lights, door-alert, morning-routine).
+6. **Real WebSocket backend** (stretch, once the seam is proven).
+
+## 9. Decisions
+
+Locked 2026-12-18:
+
+1. **Package name** — `hasser`.
+2. **Binding** — both `defvars` paths and raw `entity_id`s; `defvars` takes
+   precedence (§3.1).
+3. **Value semantics** — lenient: coerce to numbers where possible, else the
+   raw string; comparisons coerce too (§3.2).
+4. **Time** — runtime-owned scheduler (not HASS `time_changed`); virtual clock
+   for tests, real clock in the CLI (§6).
+5. **Compile target** — one codegen, two entry points: AOT `compile` emits
+   `.py`, runtime `run`/`eval` compiles in memory (§7).
+6. **Modifiers** — deferred; not in the MVP (§2, §4.4).
+
+Still open (small):
+
+- **Which ER7 examples/tests to port first** as the acceptance set. Proposal:
+  `motion-lights`, `door-alert`, `morning-routine` (clean HASS mapping; cover
+  event, time, and `wait` paths).
+- **Action-language breadth** — proposal stands at `if/else` + `for` +
+  assignment; `while` / `case` / lambdas deferred.
+
+---
+*Next: skeleton `src/hasser` (§7) — `HassBackend` + `FakeHass` + virtual clock,
+then the tokenizer/parser for the MVP subset. I'll proceed with the two
+still-open proposals above unless you redirect.*

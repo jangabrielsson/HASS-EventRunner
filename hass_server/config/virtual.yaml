@@ -1,0 +1,18 @@
+version: 1
+devices:
+  Virtual Device 1:
+    - platform: binary_sensor
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+  Virtual Device 2:
+    - platform: light
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      support_brightness: true
+  Virtual Device 3:
+    - platform: button
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true

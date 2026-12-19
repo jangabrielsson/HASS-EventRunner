@@ -1,0 +1,78 @@
+"""``%%directive`` rules.es format + start-flag tests."""
+
+import asyncio
+
+import pytest
+
+pytest.importorskip("websockets")
+
+from hasser.app import read_rules
+from hasser.runtime import EventRunner
+
+
+async def drain(n: int = 5):
+    for _ in range(n):
+        await asyncio.sleep(0)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_read_rules_directives_and_multiline(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "%%start\n"
+        "%%group lights\n"
+        "motion:breached =>\n"
+        "    light:on;\n"
+        "    wait(15sec);\n"
+        "    light:off\n"
+        "\n"
+        "door:isOpen => alarm:on\n"
+    )
+    rules = read_rules(f)
+    assert rules == [
+        ("motion:breached => light:on; wait(15sec); light:off", {"start": True, "group": "lights"}),
+        ("door:isOpen => alarm:on", {}),
+    ]
+
+
+def test_read_rules_verbosity(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")
+    rules = read_rules(f)
+    assert rules[0][1] == {"verbosity": "verbose"}
+    assert rules[1][1] == {"verbosity": "silent"}
+
+
+def test_start_evaluates_condition_at_load():
+    async def main():
+        er = EventRunner()
+        er.defvars({"sw": "switch.sw", "light": "light.kitchen"})
+        er.backend.set_state("switch.sw", "on")
+        er.backend.set_state("light.kitchen", "off")
+
+        rule = er.rule("sw:isOn => light:on", start=True)
+        assert rule.start_at_load is True
+
+        er.start_rules()
+        await drain()
+        assert er.backend.get_state_sync("light.kitchen").state == "on"
+
+    run(main())
+
+
+def test_without_start_does_not_fire_at_load():
+    async def main():
+        er = EventRunner()
+        er.defvars({"sw": "switch.sw", "light": "light.kitchen"})
+        er.backend.set_state("switch.sw", "on")
+        er.backend.set_state("light.kitchen", "off")
+
+        er.rule("sw:isOn => light:on")
+        er.start_rules()
+        await drain()
+        assert er.backend.get_state_sync("light.kitchen").state == "off"
+
+    run(main())
