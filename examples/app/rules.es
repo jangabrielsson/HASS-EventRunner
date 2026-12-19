@@ -36,5 +36,9 @@ button:value => motion:value = true
 -- "Subroutine rules": #fact{...} heads pattern-match like Erlang/Prolog clauses.
 -- post(#fact{n=5,v=1}) computes 5! by recursion — each post(#fact{...}) is a call,
 -- and the $n>0 constraint is the guard that selects the recursive clause.
+
+post(#fact{n=5,v=1})
 #fact{n=0,v='$v'} => log('fact received: %s', v)
 #fact{n='$n>0',v='$v'} => post(#fact{n=n-1,v=n*v})
+
+log.red('Hello')

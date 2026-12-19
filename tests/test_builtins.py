@@ -39,6 +39,26 @@ def test_log_line_has_timestamp(capsys):
     assert re.search(r"\[\d\d-\d\d-\d\d\]\[\d\d:\d\d:\d\d\]: hello 42", out)
 
 
+def test_log_colored(capsys):
+    er = Evaluator()
+    assert er.eval("return log.red('hello')") == "hello"  # return stays clean
+    out = capsys.readouterr().out
+    assert "\033[31m" in out  # red ANSI
+
+
+def test_log_colored_bright(capsys):
+    er = Evaluator()
+    assert er.eval("return log.bright_green('ok')") == "ok"
+    assert "\033[92m" in capsys.readouterr().out
+
+
+def test_log_colored_bare_statement(capsys):
+    # log.red('hi') as a bare statement (no return) parses and runs.
+    er = Evaluator()
+    er.eval("log.red('hi')")
+    assert "\033[31m" in capsys.readouterr().out
+
+
 def test_json_encode(er):
     assert er.eval("return json.encode('hello')") == '"hello"'
 

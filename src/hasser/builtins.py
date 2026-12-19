@@ -38,11 +38,44 @@ def size(t: Any) -> int:
     return len(t)
 
 
-def log(format_str: str, *args: Any) -> str:
-    """Format (C-style ``%``), log with a timestamp, and return the message."""
-    message = format_str % args if args else format_str
-    print(f"{_timestamp()}: {message}", flush=True)
-    return message
+_ANSI_COLORS = {
+    "black": "30", "red": "31", "green": "32", "yellow": "33",
+    "blue": "34", "magenta": "35", "cyan": "36", "white": "37",
+    "gray": "90", "grey": "90",
+    "bright_black": "90", "bright_red": "91", "bright_green": "92",
+    "bright_yellow": "93", "bright_blue": "94", "bright_magenta": "95",
+    "bright_cyan": "96", "bright_white": "97",
+}
+_RESET = "\033[0m"
+
+
+class _Log:
+    """Callable ``log`` object: ``log(...)`` plain, ``log.<color>(...)`` colored."""
+
+    def __call__(self, format_str: str, *args: Any) -> str:
+        return self._emit(None, format_str, *args)
+
+    def __getattr__(self, name: str):
+        code = _ANSI_COLORS.get(name)
+        if code is None:
+            raise AttributeError(name)
+
+        def colored(format_str: str, *args: Any) -> str:
+            return self._emit(code, format_str, *args)
+
+        return colored
+
+    def _emit(self, code: str | None, format_str: str, *args: Any) -> str:
+        message = format_str % args if args else format_str
+        ts = _timestamp()
+        if code is None:
+            print(f"{ts}: {message}", flush=True)
+        else:
+            print(f"{ts}: \033[{code}m{message}{_RESET}", flush=True)
+        return message
+
+
+log = _Log()
 
 
 def _timestamp() -> str:

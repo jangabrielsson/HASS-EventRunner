@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from hasser.app import read_rules
+from hasser.app import _register, read_rules
 from hasser.runtime import EventRunner
 
 
@@ -76,3 +76,24 @@ def test_without_start_does_not_fire_at_load():
         assert er.backend.get_state_sync("light.kitchen").state == "off"
 
     run(main())
+
+
+def test_register_bare_expression(capsys):
+    # Expressions run top-to-bottom (log markers in order), and a post before
+    # its rules still reaches them because user-event matching is deferred.
+    async def main():
+        er = EventRunner()
+        for source, opts in [
+            ("log('before')", {}),
+            ("post(#fact{n=5,v=1})", {}),  # BEFORE the rules
+            ("#fact{n=0,v='$v'} => $$result = v", {}),
+            ("#fact{n='$n>0',v='$v'} => post(#fact{n=n-1,v=n*v})", {}),
+            ("log('after')", {}),
+        ]:
+            _register(er, source, opts)
+        await drain(30)
+        assert er.localVars.result == 120
+
+    run(main())
+    out = capsys.readouterr().out
+    assert out.index("before") < out.index("after")

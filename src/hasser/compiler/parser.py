@@ -635,6 +635,8 @@ class _Parser:
 
         if nxt is not None and nxt.type in {"dot", "lsqb"}:
             target = self.parse_name_or_call()
+            if isinstance(target, ast.Call):
+                return ast.ExprStmt(target)
             nxt = self.stream.peek()
             if nxt is not None and nxt.type == "assign":
                 self.stream.next()  # '='

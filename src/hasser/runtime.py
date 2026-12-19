@@ -831,13 +831,32 @@ class EventRunner:
 
     # -- event dispatch --------------------------------------------------
     def post(self, event: Event) -> None:
-        """Dispatch an event to matching rules (in definition order)."""
+        """Dispatch an event to matching rules (in definition order).
+
+        Internal re-fire events (trigger/local vars) match immediately. User
+        events match at dispatch time, so a load-time ``post()`` reaches rules
+        defined later in the file (ER7's synchronous loader order).
+        """
         self._log_source_trigger(event)
         if event.event_type == "device":
             self._last_event[(event.data.get("id"), event.data.get("property"))] = event.data.get("value")
+
+        if event.event_type in (_TriggerVarEvent, "__local_var__"):
+            rules = self._matching_rules(event)
+            if rules:
+                asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+            return
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(self._dispatch_event(event))
+
+    async def _dispatch_event(self, event: Event) -> None:
         rules = self._matching_rules(event)
         if rules:
-            asyncio.get_running_loop().create_task(self._dispatch(event, rules))
+            await self._dispatch(event, rules)
 
     def post_event(self, ev: Any) -> None:
         """Emit a sourceTrigger event from a rule action.

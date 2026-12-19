@@ -11,6 +11,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from .compiler import parser
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
 from .model import Event
@@ -100,6 +101,10 @@ def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     try:
         er.rule(source, **opts)
         print(f"[hasser] rule: {source}", flush=True)
+    except parser.ParseError:
+        # No ``=>`` — a bare expression/statement, evaluated in place.
+        er.eval(source)
+        print(f"[hasser] expr: {source}", flush=True)
     except Exception as exc:  # noqa: BLE001 — report and continue
         print(f"[hasser] ERROR in rule {source!r}: {exc}", flush=True)
 
