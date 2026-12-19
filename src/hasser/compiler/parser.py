@@ -497,6 +497,8 @@ class _Parser:
             return self.parse_assignment_or_call()
         if t == "string":
             return self.parse_prop_stmt()
+        if t == "lbra":
+            return self.parse_prop_stmt()
 
         if t in _UNSUPPORTED_LEADING:
             self._err(_UNSUPPORTED_LEADING[t], tok)  # type: ignore[arg-type]

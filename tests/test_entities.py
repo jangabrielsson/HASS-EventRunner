@@ -359,6 +359,73 @@ def test_device_rule_fires_on_entity_change():
     run(main())
 
 
+def test_list_property_reduce():
+    # {s1,s2}:isOn is any-on; {s1,s2}:isOff is all-off.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("sensor.sw1", "off")
+        er.backend.set_state("sensor.sw2", "off")
+        er.defvars({"s1": "sensor.sw1", "s2": "sensor.sw2"})
+
+        assert er.eval("return {s1,s2}:isOn") is False
+        assert er.eval("return {s1,s2}:isOff") is True
+
+        er.backend.set_state("sensor.sw2", "on")
+        assert er.eval("return {s1,s2}:isOn") is True
+        assert er.eval("return {s1,s2}:isOff") is False
+
+    run(main())
+
+
+def test_list_property_triggers():
+    # {s1,s2}:isOn fires when any list member changes.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("sensor.sw1", "off")
+        er.backend.set_state("sensor.sw2", "off")
+        er.defvars({"s1": "sensor.sw1", "s2": "sensor.sw2"})
+        rule = er.rule("{s1,s2}:isOn => return 'ok'")
+
+        er.backend.set_state("sensor.sw2", "on")
+        await settle(er)
+        assert rule.result == "ok"
+
+    run(main())
+
+
+def test_list_property_maps_to_list():
+    # A non-boolean property maps over the list -> a 1-based list of values.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("sensor.sw1", "off")
+        er.backend.set_state("sensor.sw2", "on")
+        er.defvars({"s1": "sensor.sw1", "s2": "sensor.sw2"})
+
+        vals = er.eval("return {s1,s2}:value")
+        assert vals[1] is False
+        assert vals[2] is True
+
+    run(main())
+
+
+def test_list_action():
+    # {la,lb}:on acts on every member.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.a", "off")
+        er.backend.set_state("light.b", "off")
+        er.defvars({"la": "light.a", "lb": "light.b"})
+        er.triggerVars.go = 0
+        er.rule("go == 1 => {la,lb}:on")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.backend.get_state_sync("light.a").state == "on"
+        assert er.backend.get_state_sync("light.b").state == "on"
+
+    run(main())
+
+
 def test_device_registry_association():
     # Entities on the same HASS device group together; orphans stand alone.
     async def main():

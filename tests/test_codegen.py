@@ -450,7 +450,7 @@ def test_property_non_name_object_not_implemented():
     import pytest
 
     with pytest.raises(
-        NotImplementedError, match="property object must be a name, dotted path, or string literal"
+        NotImplementedError, match="property object must be a name, dotted path, string literal, or list"
     ):
         generate([ast.Return([ast.Property(ast.Index(ast.Name("x"), ast.Num(0)), "p")])])
 

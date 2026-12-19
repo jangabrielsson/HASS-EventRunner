@@ -68,7 +68,10 @@ def _prop_obj(obj: ast.Expr) -> str:
         return _dq(_dotted_path(obj))
     if isinstance(obj, ast.Str):
         return _dq(obj.value)
-    raise NotImplementedError("property object must be a name, dotted path, or string literal")
+    if isinstance(obj, ast.Table):
+        items = [_prop_obj(v) for key, v in obj.fields if key is None]
+        return "[" + ", ".join(items) + "]"
+    raise NotImplementedError("property object must be a name, dotted path, string literal, or list")
 
 
 def _dotted_path(obj: ast.Expr) -> str:

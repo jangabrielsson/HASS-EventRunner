@@ -130,6 +130,12 @@ A ``:state`` read is the on/off boolean (`state == "on"`). Comparisons coerce
 both sides numerically when possible and fall back to string/boolean ordering;
 no explicit `tonumber` calls in rules.
 
+**Lists** (`{a,b}:prop`) map the property over the members and reduce: `mapOr`
+(any) for `isOn`/`breached`/`isOpen`, `mapAnd` (all) for
+`isOff`/`safe`/`isClosed`. Every other property maps to a 1-based list of
+values (`{a,b}:value` → `{a:value, b:value}`). Actions and writes apply to
+every member (`{a,b}:on`).
+
 Fallbacks (mirrors ER7 extensibility):
 - unknown `obj:prop` read → `attributes[prop]` if present, else `None`.
 - unknown `obj:prop = v` write → generic `set_state` / domain service.

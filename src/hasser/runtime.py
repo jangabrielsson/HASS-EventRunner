@@ -437,12 +437,19 @@ class EventRunner:
         elif isinstance(expr, ast.Event):
             yield ("event", expr.name)
         elif isinstance(expr, ast.Property):
-            name = _entity_name(expr.obj)
-            if name is not None:
-                if expr.name in ("central", "centralSceneEvent"):
-                    yield ("central", name)
-                else:
-                    yield ("entity_prop", (name, expr.name))
+            if isinstance(expr.obj, ast.Table):
+                for key, value in expr.obj.fields:
+                    if key is None:
+                        sub = _entity_name(value)
+                        if sub is not None:
+                            yield ("entity_prop", (sub, expr.name))
+            else:
+                name = _entity_name(expr.obj)
+                if name is not None:
+                    if expr.name in ("central", "centralSceneEvent"):
+                        yield ("central", name)
+                    else:
+                        yield ("entity_prop", (name, expr.name))
         elif isinstance(expr, ast.GlobalVar):
             if expr.scope == "$":
                 yield ("global", expr.name)
@@ -600,6 +607,11 @@ class EventRunner:
 
     def _target_entities(self, obj: str, prop: str | None = None) -> list[str]:
         """Resolve a rule object to concrete entity ids (device or entity binding)."""
+        if isinstance(obj, (list, tuple)):
+            entities: list[str] = []
+            for item in obj:
+                entities.extend(self._target_entities(item, prop))
+            return entities
         device = self._resolve_device(obj)
         if device is not None:
             entity = device.facet_entity(prop) if prop else None
@@ -615,7 +627,24 @@ class EventRunner:
         value = self._bindings.get(obj)
         return value if isinstance(value, str) else obj
 
+    def _reduce_list(self, names: list[str], name: str) -> Any:
+        """Read a property across a list of entities with ER7's reduce semantics.
+
+        ``mapAnd``/``mapOr`` props reduce to a bool; anything else maps to a
+        1-based list of per-entity values.
+        """
+        entities: list[str] = []
+        for item in names:
+            entities.extend(self._resolve_entities(item))
+        if name in _LIST_ANY:
+            return any(self._read_prop(e, name) for e in entities)
+        if name in _LIST_ALL:
+            return all(self._read_prop(e, name) for e in entities)
+        return Table([self._read_prop(e, name) for e in entities], {})
+
     def _get_prop(self, obj: str, name: str) -> Any:
+        if isinstance(obj, (list, tuple)):
+            return self._reduce_list(obj, name)
         if name in ("central", "centralSceneEvent"):
             return self._last_event.get((self._event_id(obj), "centralSceneEvent"))
         device = self._resolve_device(obj)
@@ -627,7 +656,7 @@ class EventRunner:
             return self._read_prop(entity, name) if entity else None
         entities = self._resolve_entities(obj)
         if len(entities) > 1:
-            raise NotImplementedError(f"list aggregate {name!r} not yet supported")
+            raise NotImplementedError(f"list aggregate {name!r} not supported")
         return self._read_prop(entities[0], name)
 
     def _read_prop(self, entity_id: str, name: str) -> Any:
@@ -1147,6 +1176,10 @@ def _as_state(x: Any) -> State | None:
 
 
 _STATE_PROPS = frozenset({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
+
+# list reduce: 'any' for existentially-true props, 'all' for universally-true ones.
+_LIST_ANY = frozenset({"isOn", "breached", "isOpen", "isAnyOff"})
+_LIST_ALL = frozenset({"isOff", "safe", "isClosed", "isAllOn", "isDead"})
 
 
 def _property_field(entity_id: str, prop: str, state: State | None) -> str:
