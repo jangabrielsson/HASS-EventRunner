@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,8 +67,10 @@ def read_rules(path: str | Path) -> RulesFile:
             continue
         if stripped.startswith("%%"):
             directive = stripped[2:].strip()
+            # A trailing EventScript comment is not part of the directive value.
+            directive = directive.split("--", 1)[0].rstrip()
             emit()  # a directive ends any previous rule
-            name = directive.partition(" ")[0].strip()
+            name, _ = _split_directive(directive)
             if name in _FILE_DIRECTIVES:
                 _apply_file_directive(settings, directive)
             else:
@@ -93,20 +96,30 @@ _DIRECTIVES = {
 
 _FILE_DIRECTIVES = {"clock", "speed"}
 
+_DIRECTIVE_RE = re.compile(r"^([^\s:]+)\s*:?\s*(.*)$")
+
+
+def _split_directive(directive: str) -> tuple[str, str]:
+    """Split a ``%%`` directive into ``(name, value)``.
+
+    Accepts both ``%%name value`` and ``%%name:value``; the separator is
+    optional when there is no value (``%%start``, ``%%verbose``).
+    """
+    match = _DIRECTIVE_RE.match(directive)
+    if match is None:
+        return directive.strip(), ""
+    return match.group(1), match.group(2).strip()
+
 
 def _apply_file_directive(settings: dict[str, Any], directive: str) -> None:
-    name, _, value = directive.partition(" ")
-    name = name.strip()
-    value = value.strip()
+    name, value = _split_directive(directive)
     if not value:
         raise ValueError(f"directive %%{name} requires a value")
     settings[name] = value
 
 
 def _apply_directive(opts: dict[str, Any], directive: str) -> None:
-    name, _, value = directive.partition(" ")
-    name = name.strip()
-    value = value.strip()
+    name, value = _split_directive(directive)
     if name == "group":
         if not value:
             raise ValueError("directive %%group requires a name")

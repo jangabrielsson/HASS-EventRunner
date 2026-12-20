@@ -59,6 +59,18 @@ def test_read_rules_file_level_settings(tmp_path):
     assert parsed.rules == [("#startup => log('ok')", {})]
 
 
+def test_read_rules_directive_colon_and_comment(tmp_path):
+    # %%name:value is accepted, and a trailing -- comment is ignored.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "%%clock:2027-12-20T07:00:00   -- pin time-of-day\n"
+        "%%speed:60\n"
+        "#startup => log('ok')\n"
+    )
+    parsed = read_rules(f)
+    assert parsed.settings == {"clock": "2027-12-20T07:00:00", "speed": "60"}
+
+
 def test_start_evaluates_condition_at_load():
     async def main():
         er = EventRunner()
