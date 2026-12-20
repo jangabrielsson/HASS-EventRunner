@@ -16,6 +16,7 @@ from .compiler import parser
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
 from .model import Event
+from .props import load_overrides
 from .runtime import EventRunner
 
 logger = logging.getLogger("hasser")
@@ -125,6 +126,13 @@ async def run(
     runner_cfg = config.get("runner", {})
     bindings = dict(config.get("bindings", {}))
     globals_ = dict(config.get("globals", {}))
+
+    # Optional user override of the :prop -> HASS mapping (see props.py).
+    props_file = runner_cfg.get("props_file")
+    if props_file:
+        overrides = load_config(base / props_file)
+        load_overrides(overrides)
+        logger.info("[hasser] loaded props overrides from %s", props_file)
 
     if offline:
         backend = FakeHass()

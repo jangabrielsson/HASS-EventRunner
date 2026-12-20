@@ -91,11 +91,11 @@ TRANSFORMS: dict[str, Any] = {
 
 
 # -- boolean/state predicates and list reduce ----------------------------
-STATE_PROPS = frozenset({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
+STATE_PROPS = set({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
 
 # list reduce: 'any' for existentially-true props, 'all' for universally-true.
-LIST_ANY = frozenset({"isOn", "breached", "isOpen", "isAnyOff"})
-LIST_ALL = frozenset({"isOff", "safe", "isClosed", "isAllOn", "isDead"})
+LIST_ANY = set({"isOn", "breached", "isOpen", "isAnyOff"})
+LIST_ALL = set({"isOff", "safe", "isClosed", "isAllOn", "isDead"})
 
 
 # -- prop -> HASS attribute ----------------------------------------------
@@ -212,3 +212,83 @@ def facet_for(domain: str, device_class: str | None) -> str | None:
 def facet_property(facet: str) -> str:
     """Return the Hasser property a facet reads (defaults to ``value``)."""
     return FACET_PROPERTY.get(facet, "value")
+
+
+# -- user overrides ------------------------------------------------------
+# A user config file (TOML) can merge over these tables. The mapping is data,
+# so it is mutated in place; the runtime imports these same objects, so it sees
+# the overrides without a restart-time re-import.
+
+_OVERRIDE_KEYS = {
+    "prop_attribute": PROP_ATTRIBUTE,
+    "action_service": ACTION_SERVICE,
+    "action_service_by_domain": ACTION_SERVICE_BY_DOMAIN,
+    "facet_table": FACET_TABLE,
+    "domain_facet": DOMAIN_FACET,
+    "facet_property": FACET_PROPERTY,
+    "state_props": STATE_PROPS,
+    "list_any": LIST_ANY,
+    "list_all": LIST_ALL,
+}
+
+
+def _merge_str_dict(target: dict[str, str], source: Any, *, name: str) -> None:
+    if source is None:
+        return
+    if not isinstance(source, dict):
+        raise ValueError(f"[{name}] must be a table")
+    for key, value in source.items():
+        if not isinstance(value, str):
+            raise ValueError(f"[{name}] values must be strings, got {key!r} = {value!r}")
+    target.update(source)
+
+
+def _merge_str_set(target: set[str], source: Any, *, name: str) -> None:
+    if source is None:
+        return
+    if not isinstance(source, (list, tuple)):
+        raise ValueError(f"[{name}] must be an array of strings")
+    if not all(isinstance(x, str) for x in source):
+        raise ValueError(f"[{name}] must be an array of strings")
+    target.update(source)
+
+
+def load_overrides(overrides: dict[str, Any]) -> None:
+    """Merge a user override mapping over the built-in tables, in place.
+
+    ``overrides`` is the parsed TOML (or an equivalent dict) with top-level keys
+    ``prop_attribute``, ``action_service``, ``action_service_by_domain``,
+    ``facet_table``, ``domain_facet``, ``facet_property``, ``state_props``,
+    ``list_any``, ``list_all``. Dict tables merge (existing keys win to the
+    override); set tables extend.
+    """
+    if not overrides:
+        return
+    unknown = set(overrides) - set(_OVERRIDE_KEYS)
+    if unknown:
+        raise ValueError(f"unknown props override section(s): {sorted(unknown)}")
+
+    _merge_str_dict(PROP_ATTRIBUTE, overrides.get("prop_attribute"), name="prop_attribute")
+    _merge_str_dict(ACTION_SERVICE, overrides.get("action_service"), name="action_service")
+    _merge_str_dict(FACET_TABLE, overrides.get("facet_table"), name="facet_table")
+    _merge_str_dict(DOMAIN_FACET, overrides.get("domain_facet"), name="domain_facet")
+    _merge_str_dict(FACET_PROPERTY, overrides.get("facet_property"), name="facet_property")
+
+    by_domain = overrides.get("action_service_by_domain")
+    if by_domain is not None:
+        if not isinstance(by_domain, dict):
+            raise ValueError("[action_service_by_domain] must be a table of tables")
+        for domain, verbs in by_domain.items():
+            if not isinstance(verbs, dict):
+                raise ValueError(
+                    f"[action_service_by_domain.{domain}] must be a table"
+                )
+            _merge_str_dict(
+                ACTION_SERVICE_BY_DOMAIN.setdefault(domain, {}),
+                verbs,
+                name=f"action_service_by_domain.{domain}",
+            )
+
+    _merge_str_set(STATE_PROPS, overrides.get("state_props"), name="state_props")
+    _merge_str_set(LIST_ANY, overrides.get("list_any"), name="list_any")
+    _merge_str_set(LIST_ALL, overrides.get("list_all"), name="list_all")

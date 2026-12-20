@@ -1,0 +1,49 @@
+# props.toml — override/extend the built-in :prop -> HASS mapping.
+#
+# This file is OPTIONAL. Point hasser.toml at it with:
+#
+#   [runner]
+#   props_file = "props.toml"
+#
+# Each section merges over the defaults in src/hasser/props.py:
+#   - dict tables merge (your value replaces the built-in one for that key)
+#   - list tables extend (your names are added to the built-in set)
+#
+# All values must be strings (or arrays of strings). Unknown sections are an
+# error, so a typo fails loudly at startup rather than silently.
+
+# prop -> the HASS attribute it reads/writes/triggers on.
+[prop_attribute]
+# brightness = "brightness"
+# color      = "rgb_color"
+# volume     = "volume_level"
+# "my_hass_prop" = "some_integration_attribute"   # add a brand-new prop
+
+# action verb -> HASS service (near-universal verbs).
+[action_service]
+# on = "turn_on"
+# off = "turn_off"
+
+# domain -> verb -> HASS service (domain-scoped verbs).
+[action_service_by_domain.media_player]
+# play = "media_play"
+# stop = "media_stop"
+
+# type ("<domain>_<device_class>") -> facet name.
+[facet_table]
+# sensor_temperature = "temp"
+# sensor_battery     = "bat"
+
+# domain (no device_class) -> default facet.
+[domain_facet]
+# light = "value"
+# cover = "position"
+
+# facet -> the property it reads.
+[facet_property]
+# temp = "temp"
+
+# extra boolean/state predicates, and list-reduce classes (extend-only).
+state_props = []   # e.g. ["isPlaying", "isLocked"]
+list_any = []      # props that reduce with "any" over a list
+list_all = []      # props that reduce with "all" over a list

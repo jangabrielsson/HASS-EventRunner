@@ -146,6 +146,12 @@ name where one exists: a dimmable light's `:value` ≡ `:brightness` (both
 The explicit names (`brightness`, `temp`, `position`) read/write the same value
 and exist for rule readability, mirroring ER7's property aliases.
 
+The whole vocabulary (facets, attribute names, action verbs) lives in
+`src/hasser/props.py`. A user can override or extend it without editing source
+by pointing `hasser.toml` at a props file (`[runner] props_file = "props.toml"`);
+the file merges over the built-in tables — see `examples/app/props.toml` for the
+schema. Transforms (scaling/coercion) stay in code and are referenced by name.
+
 Value semantics are **lenient** (locked §9.3). A ``:value`` read follows the
 ER7 device model:
 - a dimmable `light` (one with a `brightness` attribute) reports the

@@ -708,14 +708,16 @@ class EventRunner:
             return s == "closed"
         if name == "brightness":
             # ER7 :brightness is 0-100 — the same as :value, not HASS's 0-255.
+            attr = _PROP_ATTRIBUTE.get("brightness", "brightness")
             if domain == "light":
-                return _brightness_pct(state.attributes.get("brightness", 0))
-            return state.attributes.get("brightness")
+                return _brightness_pct(state.attributes.get(attr, 0))
+            return state.attributes.get(attr)
         if name == "volume":
             # ER7 :volume is 0-100, scaled from HASS's 0-1 volume_level.
+            attr = _PROP_ATTRIBUTE.get("volume", "volume_level")
             if domain == "media_player":
-                return _level_pct(state.attributes.get("volume_level", 0))
-            return state.attributes.get("volume_level")
+                return _level_pct(state.attributes.get(attr, 0))
+            return state.attributes.get(attr)
         if name == "value":
             # No alias matched (switch, sensor, climate, …): the coerced state.
             return _coerce_value(s)
