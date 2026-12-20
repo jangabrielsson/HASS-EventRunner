@@ -13,6 +13,13 @@ vars_file = ".eventrunner-vars.json"   # persisted $var store (auto-created)
 #                                   #   offline: absolute virtual start
 #                                   #   online:  translated to a +/- offset
 # speed = 60                        # offline: run the virtual clock 60x real time
+# speed = "instant"                  # offline: jump straight to each timer's deadline
+
+[location]
+# Coordinates for solar constants (sunrise/sunset/dawn/dusk).
+# Online, zone.home is the fallback when [location] is absent.
+latitude = 59.3293
+longitude = 18.0686
 
 [bindings]
 # Bind names to devices by auto-name (derived from the HASS device name).

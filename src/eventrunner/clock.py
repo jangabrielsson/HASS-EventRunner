@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import datetime as _datetime
 import heapq
+import re as _re
 import time as _time
 from abc import ABC, abstractmethod
 from typing import Any, Callable
@@ -86,6 +87,23 @@ def offset_for(value: Any) -> float:
     used, so a future/past date shifts the clock by the whole difference.
     """
     return parse_clock(str(value)) - real_local_epoch()
+
+
+_DURATION_UNITS = {"s": 1, "m": 60, "min": 60, "h": 3600, "hr": 3600, "d": 86400}
+
+
+def parse_duration(text: str) -> float:
+    """Parse a duration into seconds: ``'42'`` (hours), ``'42h'``, ``'90m'``, ``'30s'``."""
+    s = str(text).strip()
+    m = _re.fullmatch(r"(\d+(?:\.\d+)?)\s*([a-zA-Z]*)", s)
+    if not m:
+        raise ValueError(f"invalid duration {text!r}")
+    value = float(m.group(1))
+    unit = m.group(2).lower() or "h"
+    mult = _DURATION_UNITS.get(unit)
+    if mult is None:
+        raise ValueError(f"unknown duration unit {unit!r}")
+    return value * mult
 
 
 class Handle:

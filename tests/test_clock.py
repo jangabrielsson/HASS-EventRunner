@@ -94,6 +94,16 @@ def test_hhmm_hhmmss_follow_clock():
     run(main())
 
 
+def test_parse_duration():
+    from eventrunner.clock import parse_duration
+
+    assert parse_duration("42") == 42 * 3600      # bare = hours
+    assert parse_duration("42h") == 42 * 3600
+    assert parse_duration("90m") == 90 * 60
+    assert parse_duration("30s") == 30
+    assert parse_duration("2d") == 2 * 86400
+
+
 def test_run_at_advances_and_resolves_wait():
     # run_at auto-advances the virtual clock, so sleep()/wait() resolve in
     # scaled real time rather than needing a manual advance().

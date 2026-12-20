@@ -28,7 +28,8 @@ instance, no WebSocket) so development and tests are deterministic and offline.
 - Conditions: entity property reads, comparisons, `&` / `|` / `!`, time
   windows `T1..T2`, custom events `#name{...}` with `$var` pattern binding and
   constraints.
-- Time triggers: `@HH:MM` daily, `@@interval` interval, `@{t1,t2,...}`.
+- Time triggers: `@HH:MM` daily, `@@interval` interval, `@{t1,t2,...}`, and
+  solar `@sunrise` / `@sunset` / `@dawn` / `@dusk` (with `+HH:MM` offsets).
 - Actions: assignment, `if/else`, `for`, entity control (`:on`, `:off`,
   `:toggle`, `:open`, `:close`), `log`, `post`, and `wait(sec)`.
 - Trigger variables (`er.triggerVars.x`), rule groups, `enable`/`disable`.
@@ -351,6 +352,14 @@ Time and introspection helpers (available as bare calls):
   `"light"`, `"sensor_temperature"`), or `nil` if unknown.
 - `parent(entity)` → the `device_id=…` the entity belongs to, or `nil` if the
   entity is orphaned or not an entity.
+- `date("min hour day month wday")` → a cron guard (ER7 `dateTest`): boolean
+  test on the current time. Conveniences `day(s)`, `month(s)`, `wday(s)` fill
+  the leading `*` fields. Fields support `*`, ranges (`8-17`, wrapping
+  `10-2`), lists (`1,3,5`), steps (`10/2`, `10-20/3`), names (`fri`, `jan`),
+  and `last`/`lastw` on the day field. Used as guards: `motion:breached &
+  wday('fri-sat') => …`.
+- `exit(code)` → stop the run with the given exit code (default `0`), so a rule
+  can terminate the process (useful for shell test scripts).
 
 ### 4.2 A rule becomes one async function + one subscription
 
@@ -562,6 +571,18 @@ fixed rate it jumps straight to each timer's next deadline and fires it, so a
 finite week-long schedule runs in milliseconds. Because daily/interval triggers
 re-schedule themselves, the queue never empties with repeating timers — instant
 mode then keeps going until Ctrl-C (or until the queue truly drains).
+
+`exit = "42"` (or a rules-file `%%exit 42` header) bounds an offline run: the
+virtual clock schedules a stop after `42` hours (a bare number is hours; `90m`,
+`30s`, `2d` suffixes are accepted). It pairs with `speed`/`instant` so a week
+of schedules runs fast and then exits.
+
+**Solar constants** — `sunrise`, `sunset`, `dawn`, `dusk` are integer
+seconds-since-midnight (the ER7 `sunCalc` NOAA port), recomputed at midnight.
+They work both as values (`sunset - HHMM()`) and as daily triggers (`@sunset`,
+`@sunset+00:10`). Coordinates come from `[location]` in `eventrunner.toml`
+(`latitude`, `longitude`); online, `zone.home` is the fallback. Without a
+location the constants are `nil` and `@sunset` triggers never schedule.
 
 ## 7. Proposed package layout
 

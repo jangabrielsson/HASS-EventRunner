@@ -45,6 +45,66 @@ def test_daily_does_not_fire_before_time():
     run(main())
 
 
+def test_sunset_trigger():
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2024-06-21T12:00:00"))))
+        er.set_location(59.33, 18.07)
+        rule = er.rule("@sunset => return 'sunset'")
+        now_secs = int(er.backend.now()) % 86400
+        await er.backend.advance(er._solar["sunset"] - now_secs + 5)
+        assert rule.result == "sunset"
+
+    run(main())
+
+
+def test_sunset_offset_trigger():
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2024-06-21T12:00:00"))))
+        er.set_location(59.33, 18.07)
+        rule = er.rule("@sunset+00:10 => return 'sunset+10'")
+        target = er._solar["sunset"] + 600
+        now_secs = int(er.backend.now()) % 86400
+        await er.backend.advance(target - now_secs + 5)
+        assert rule.result == "sunset+10"
+
+    run(main())
+
+
+def test_solar_constants_as_values():
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2024-06-21T12:00:00"))))
+        er.set_location(59.33, 18.07)
+        assert er.eval("return sunset") == er._solar["sunset"]
+        assert er.eval("return sunrise") == er._solar["sunrise"]
+
+    run(main())
+
+
+def test_sunset_with_guard():
+    # @sunset & wday('mon') -> the & stays outside the trigger; guard gates the body.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2024-06-24T12:00:00"))))  # Monday
+        er.set_location(59.33, 18.07)
+        rule = er.rule("@sunset & wday('mon') => return 'monday sunset'")
+        now_secs = int(er.backend.now()) % 86400
+        await er.backend.advance(er._solar["sunset"] - now_secs + 5)
+        assert rule.result == "monday sunset"
+
+    run(main())
+
+
 def test_interval_trigger():
     async def main():
         er = EventRunner()

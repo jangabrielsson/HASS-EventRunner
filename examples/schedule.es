@@ -1,4 +1,6 @@
 %%clock:2027-12-20T07:00:00 
-%%speed:1000
+%%speed:instant
 
-@15:00 => log("Hello, world!")
+log("sunset %s", sunset)
+@sunset & wday("mon") => log("Hello, world!")
+

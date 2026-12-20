@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .clock import RealClock, VirtualClock, offset_for, parse_clock
+from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration
 from .compiler import parser
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
@@ -94,7 +94,7 @@ _DIRECTIVES = {
     "normal": ("verbosity", "normal"),
 }
 
-_FILE_DIRECTIVES = {"clock", "speed"}
+_FILE_DIRECTIVES = {"clock", "speed", "exit"}
 
 _DIRECTIVE_RE = re.compile(r"^([^\s:]+)\s*:?\s*(.*)$")
 
@@ -172,6 +172,7 @@ async def run(
     hass_cfg = dict(config.get("hass", {}))
     runner_cfg = dict(config.get("runner", {}))
     bindings = dict(config.get("bindings", {}))
+    location = dict(config.get("location", {}))
 
     # CLI flags override the config file.
     if url is not None:
@@ -204,6 +205,7 @@ async def run(
     speed_value = speed if speed is not None else (
         parsed.settings.get("speed") or runner_cfg.get("speed")
     )
+    exit_value = parsed.settings.get("exit") or runner_cfg.get("exit")
     instant = isinstance(speed_value, str) and speed_value.strip().lower() == "instant"
     scale = None if instant else (float(speed_value) if speed_value is not None else None)
     stop = stop_event if stop_event is not None else asyncio.Event()
@@ -216,6 +218,9 @@ async def run(
             else VirtualClock()
         )
         backend = FakeHass(clock=clock_obj)
+        # ``%%exit N``: stop after N virtual hours (or 'N h/m/s' suffix).
+        if exit_value is not None:
+            clock_obj.call_later(parse_duration(str(exit_value)), stop.set)
         # Seed bound entities so rules can read them immediately.
         for entity_id in list(bindings.values()):
             if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
@@ -243,11 +248,23 @@ async def run(
 
     er = EventRunner(backend, vars_file=vars_file)
     er.defvars(bindings)
+    er._exit_handler = stop.set  # exit(n) stops the run with that code
 
     # Fetch initial state + registries so entity/device reads resolve first.
     if not offline:
         await backend.get_states()
     await er.refresh_registry()
+
+    # Solar location: [location] config wins; online falls back to HASS zone.home.
+    lat = location.get("latitude")
+    lon = location.get("longitude")
+    if (lat is None or lon is None) and not offline:
+        home = backend.get_state_sync("zone.home")
+        if home is not None:
+            lat = lat if lat is not None else home.attributes.get("latitude")
+            lon = lon if lon is not None else home.attributes.get("longitude")
+    if lat is not None and lon is not None:
+        er.set_location(float(lat), float(lon))
 
     for source, opts in parsed.rules:
         _register(er, source, opts)
@@ -276,3 +293,4 @@ async def run(
             ticker.cancel()
         await er.shutdown()
     logger.info("[eventrunner] stopped")
+    return er.exit_code

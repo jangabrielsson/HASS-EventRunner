@@ -50,7 +50,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # The standalone entry point owns logging: bare messages to stdout so the
     # service reads naturally; an embedding app (HASS) configures its own.
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-    asyncio.run(
+    return asyncio.run(
         app.run(
             args.config,
             offline=args.offline,
@@ -62,7 +62,6 @@ def cmd_run(args: argparse.Namespace) -> int:
             speed=args.speed,
         )
     )
-    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

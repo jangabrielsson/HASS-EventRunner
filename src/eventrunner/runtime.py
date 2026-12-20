@@ -13,6 +13,7 @@ import inspect
 import json
 import logging
 import re
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from .builtins import BREAK
@@ -22,6 +23,7 @@ from .device import Device, DeviceTable, device_id, facet_property
 from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
+from .solar import sun_times
 from .props import (
     ACTION_SERVICE as _ACTION_SERVICE,
     ACTION_SERVICE_BY_DOMAIN as _ACTION_SERVICE_BY_DOMAIN,
@@ -43,15 +45,31 @@ logger = logging.getLogger("eventrunner")
 
 _TriggerVarEvent = "__trigger_var__"
 
+_SOLAR_NAMES = ("sunrise", "sunset", "dawn", "dusk")
+
+# Function names whose calls are side-effecting and therefore disallowed in a
+# rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
+# size, …) are fine as guards.
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep"})
+
+
+def _call_is_side_effect(node: ast.Call) -> bool:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.name in _SIDE_EFFECT_FUNCS
+    if isinstance(func, ast.Attr) and isinstance(func.obj, ast.Name):
+        return func.obj.name in _SIDE_EFFECT_FUNCS  # e.g. log.red(...)
+    return False
+
 
 def _head_has_call(node: Any) -> bool:
-    """Return True if a function call appears anywhere in a head expression.
+    """Return True if a side-effecting function call appears in a head.
 
-    ER7's ``scanHead`` whitelists the head: it may be evaluated at compile
-    time, so it must be side-effect-free (no function calls).
+    ER7's ``scanHead`` whitelists the head against side effects, but pure
+    boolean tests (``wday('fri-sat')``, ``math.floor(...)``) may act as guards.
     """
     if isinstance(node, ast.Call):
-        return True
+        return _call_is_side_effect(node)
     if isinstance(node, ast.Unary):
         return _head_has_call(node.operand)
     if isinstance(node, ast.Binary):
@@ -95,6 +113,8 @@ class Env:
 
     def __getattr__(self, name: str) -> Any:
         value = self.runner._script_vars.get(name)
+        if value is None and name in _SOLAR_NAMES:
+            value = self.runner._solar.get(name)
         if value is None:
             value = self.runner._evaluator.builtins.get(name)
         return value
@@ -151,6 +171,10 @@ class Env:
     def parent(self, entity: Any) -> str | None:
         """The ``device_id=…`` of an entity's device, or ``nil`` if orphaned."""
         return self.runner._parent(entity)
+
+    def exit(self, code: int = 0) -> None:
+        """Terminate the run with an exit code (``exit(0)`` / ``exit(1)``)."""
+        self.runner.request_exit(code)
 
 
 class TriggerVars:
@@ -355,6 +379,7 @@ class EventRunner:
         backend: Any = None,
         builtins: dict[str, Any] | None = None,
         vars_file: str | None = None,
+        location: tuple[float, float] | None = None,
     ):
         self.backend = backend if backend is not None else FakeHass()
         set_display_now(self.backend.now)  # log timestamps follow this clock
@@ -389,6 +414,13 @@ class EventRunner:
         self._timers: list[Any] = []
         self._backend_subs: list[Any] = []
         self._evaluator = Evaluator(builtins)
+        self._lat: float | None = None
+        self._lon: float | None = None
+        self._solar: dict[str, int] = {}
+        self._exit_code: int = 0
+        self._exit_handler: Callable[[], None] | None = None
+        if location is not None:
+            self.set_location(*location)
         if self._vars_file is not None:
             self._load_vars()
 
@@ -466,9 +498,7 @@ class EventRunner:
                 self._central_subs.setdefault((event_id, "centralSceneEvent"), []).append(rule)
             elif kind == "daily":
                 for t in name:
-                    value = self._const(t)
-                    if value is not None:
-                        self._schedule_daily(rule, value)
+                    self._schedule_daily_expr(rule, t)
             elif kind == "interval":
                 seconds = self._const(name)
                 if seconds is not None:
@@ -978,6 +1008,53 @@ class EventRunner:
     def _now_secs(self) -> int:
         return int(self.backend.now()) % 86400
 
+    def _date_of(self, now: float) -> date:
+        return date(1970, 1, 1) + timedelta(days=int(now) // 86400)
+
+    def _midnight(self, now: float) -> float:
+        return now - (now % 86400.0)
+
+    # -- solar (sunrise/sunset/dawn/dusk) --------------------------------
+    def set_location(self, lat: float, lon: float) -> None:
+        """Set the coordinates for solar constants; recompute immediately."""
+        self._lat = float(lat)
+        self._lon = float(lon)
+        self._refresh_solar()
+        self._start_midnight_refresh()
+
+    def request_exit(self, code: int = 0) -> None:
+        """Ask the embedding app to stop, recording an exit code (``exit(n)``)."""
+        self._exit_code = int(code)
+        if self._exit_handler is not None:
+            self._exit_handler()
+
+    @property
+    def exit_code(self) -> int:
+        """The exit code requested via ``exit(n)`` (default ``0``)."""
+        return self._exit_code
+
+    def _refresh_solar(self) -> None:
+        if self._lat is None or self._lon is None:
+            self._solar = {}
+            return
+        times = sun_times(self._lat, self._lon, self._date_of(self.backend.now()))
+        self._solar = {k: v for k, v in times.items() if v is not None}
+
+    def _start_midnight_refresh(self) -> None:
+        if self._lat is None or self._lon is None:
+            return
+        delay = _next_daily(self.backend.now(), 0)
+        self._schedule(delay, self._on_midnight)
+
+    def _on_midnight(self) -> None:
+        self._refresh_solar()
+        self._start_midnight_refresh()
+
+    def _solar_for(self, name: str, d: date) -> int | None:
+        if self._lat is None or self._lon is None:
+            return None
+        return sun_times(self._lat, self._lon, d).get(name)
+
     def _schedule(self, delay: float, callback: Callable[[], None]) -> Any:
         """Schedule a time callback, tracked (and self-removing) for shutdown."""
         holder: list[Any] = []
@@ -992,13 +1069,49 @@ class EventRunner:
         self._timers.append(handle)
         return handle
 
-    def _schedule_daily(self, rule: Rule, time: float) -> None:
-        delay = _next_daily(self.backend.now(), time)
-        self._schedule(delay, lambda: self._fire_daily(rule, time))
+    def _schedule_daily_expr(self, rule: Rule, expr: ast.Expr) -> None:
+        deadline = self._daily_deadline(expr, self.backend.now())
+        if deadline is None:
+            return
+        self._schedule(
+            deadline - self.backend.now(),
+            lambda: self._fire_daily_expr(rule, expr),
+        )
 
-    def _fire_daily(self, rule: Rule, time: float) -> None:
+    def _fire_daily_expr(self, rule: Rule, expr: ast.Expr) -> None:
         rule.fire(None)
-        self._schedule_daily(rule, time)
+        self._schedule_daily_expr(rule, expr)
+
+    def _daily_deadline(self, expr: ast.Expr, now: float) -> float | None:
+        """Absolute clock time of the next occurrence of a ``@`` time expression."""
+        if isinstance(expr, ast.Num):
+            return now + _next_daily(now, expr.value)
+        today = self._date_of(now)
+        for offset in (0, 1, 2):
+            secs = self._eval_daily_expr(expr, today + timedelta(days=offset))
+            if secs is None:
+                continue
+            target = self._midnight(now) + offset * 86400.0 + secs
+            if target > now:
+                return target
+        return None  # never occurs (polar day/night)
+
+    def _eval_daily_expr(self, expr: ast.Expr, d: date) -> float | None:
+        """Resolve a daily time expression to seconds-of-day for date ``d``."""
+        if isinstance(expr, ast.Num):
+            return expr.value
+        if isinstance(expr, ast.Name):
+            return self._solar_for(expr.name, d) if expr.name in _SOLAR_NAMES else None
+        if isinstance(expr, ast.Binary):
+            left = self._eval_daily_expr(expr.left, d)
+            right = self._eval_daily_expr(expr.right, d)
+            if left is None or right is None:
+                return None
+            if expr.op == "add":
+                return left + right
+            if expr.op == "sub":
+                return left - right
+        return None
 
     def _schedule_interval(self, rule: Rule, seconds: float) -> None:
         self._schedule(seconds, lambda: self._fire_interval(rule, seconds))

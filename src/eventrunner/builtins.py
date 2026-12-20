@@ -14,6 +14,7 @@ import random as _random
 from typing import Any
 
 from .clock import display_now, format_now
+from .cron import date_test as _date_test
 from .table import Table
 
 logger = logging.getLogger("eventrunner")
@@ -109,6 +110,26 @@ def HHMMSS() -> str:
     """Current time-of-day as ``"HH:MM:SS"`` (from the runner's display clock)."""
     h, m, s = _time_of_day()
     return f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def date(spec: str) -> bool:
+    """Cron guard: ``date("min hour day month wday")`` matches the current time."""
+    return _date_test(spec)(display_now())
+
+
+def day(spec: str) -> bool:
+    """Cron guard on the day-of-month field (``day('1,3,5')``)."""
+    return _date_test("* * " + spec)(display_now())
+
+
+def month(spec: str) -> bool:
+    """Cron guard on the month field (``month('jan-feb')``)."""
+    return _date_test("* * * " + spec)(display_now())
+
+
+def wday(spec: str) -> bool:
+    """Cron guard on the weekday field (``wday('fri-sat')``, 1=Sun..7=Sat)."""
+    return _date_test("* * * * " + spec)(display_now())
 
 
 def rnd(a: int, b: int) -> int:

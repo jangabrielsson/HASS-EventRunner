@@ -274,7 +274,9 @@ class _Parser:
                 times = self.parse_daily_times()
                 self._expect_type("rbra")
                 return ast.Daily(times)
-            return ast.Daily([self.parse_or()])
+            # additive level so ``@sunset & guard`` keeps the ``&`` outside the
+            # trigger (``(@sunset) & guard``), while ``@sunset+00:10`` still binds.
+            return ast.Daily([self.parse_add()])
         if t == "interv":
             self.stream.next()
             if (
@@ -283,7 +285,7 @@ class _Parser:
                 and self.stream.peek().value == "minus"
             ):
                 self.stream.next()
-            return ast.Interval(self.parse_or())
+            return ast.Interval(self.parse_add())
         if t == "gv":
             self.stream.next()
             return ast.GlobalVar(self._expect_name(), "$")

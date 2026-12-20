@@ -43,6 +43,37 @@ def test_trigger_var():
     run(main())
 
 
+def test_cron_guard_in_head():
+    # A pure cron function is allowed in the head as a guard (scanHead whitelist).
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2024-06-21T12:00:00"))))
+        er.triggerVars.go = 0
+        rule = er.rule("go == 1 & wday('fri') => return 'friday'")
+        er.triggerVars.go = 1
+        await settle(er)
+        assert rule.result == "friday"
+
+    run(main())
+
+
+def test_exit_requests_exit_code():
+    async def main():
+        er = EventRunner()
+        fired = []
+        er._exit_handler = lambda: fired.append(True)
+        er.triggerVars.go = 0
+        er.rule("go == 1 => exit(3)")
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.exit_code == 3
+        assert fired == [True]
+
+    run(main())
+
+
 # --- wait() ----------------------------------------------------------------
 
 def test_wait():

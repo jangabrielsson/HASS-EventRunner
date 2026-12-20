@@ -71,6 +71,14 @@ def test_read_rules_directive_colon_and_comment(tmp_path):
     assert parsed.settings == {"clock": "2027-12-20T07:00:00", "speed": "60"}
 
 
+def test_read_rules_exit_directive(tmp_path):
+    # %%exit N is a file-level duration bound (hours by default).
+    f = tmp_path / "rules.es"
+    f.write_text("%%speed:instant\n%%exit:42\n#startup => log('ok')\n")
+    parsed = read_rules(f)
+    assert parsed.settings == {"speed": "instant", "exit": "42"}
+
+
 def test_start_evaluates_condition_at_load():
     async def main():
         er = EventRunner()
