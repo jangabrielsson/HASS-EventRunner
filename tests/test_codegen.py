@@ -20,10 +20,28 @@ NS = {
 }
 
 
+class _Env:
+    """Variable store for codegen tests: bare names resolve here (then to NS)."""
+
+    def __init__(self):
+        object.__setattr__(self, "_v", {})
+
+    def __setattr__(self, name, value):
+        self._v[name] = value
+
+    def __getattr__(self, name):
+        value = self._v.get(name)
+        if value is None:
+            value = NS.get(name)
+        return value
+
+
 def run(stmts, env=None):
     src = generate(stmts)
     ns = dict(NS)
     exec(compile(src, "<t>", "exec"), ns)
+    if env is None:
+        env = _Env()
     return ns["_script"](env)
 
 
@@ -132,19 +150,23 @@ def test_call_index():
             ]
         )
     ]
-    assert run(stmts) == ("a",)
+    env = _Env()
+    env.list = list
+    assert run(stmts, env) == ("a",)
 
 
 def test_attr():
     class Thing:
         value = 7
 
-    ns = dict(NS, Thing=Thing)
+    env = _Env()
+    env.Thing = Thing
     src = generate(
         [ast.Return([ast.Attr(ast.Name("Thing"), "value")])]
     )
+    ns = dict(NS)
     exec(compile(src, "<t>", "exec"), ns)
-    assert ns["_script"](None) == (7,)
+    assert ns["_script"](env) == (7,)
 
 
 # --- statements --------------------------------------------------------------
@@ -359,7 +381,7 @@ def test_table_generated_source():
 
 def test_assign_attr_generated_source():
     src = generate([ast.Assign(ast.Attr(ast.Name("t"), "x"), ast.Num(5))])
-    assert "(t.x) = 5" in src
+    assert "(env.t.x) = 5" in src
 
 
 # --- rules --------------------------------------------------------------------

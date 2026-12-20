@@ -448,9 +448,15 @@ loop works. `wait(sec)` is *not* a modifier and stays in scope.
 
 - `local x = ...` → Python locals inside the generated function.
 - bare assignment to an unknown name → a shared rule-store (ER7 "global
-  EventScript variable").
+  EventScript variable"), written through ``env``; a bare name in an expression
+  or as the object of `:prop` resolves to it (`btn = 'device_id=…'` then
+  `btn:central`).
 - trigger variables (`er.triggerVars.x`) → a store whose writes post an internal
   event, which re-fires any rule whose condition reads `x` (ER7 parity).
+
+A rule **head** is side-effect-free (scanHead whitelist): it may contain names,
+property reads, events, comparisons and time atoms, but **not function calls**;
+`post(...) => …` is rejected at registration.
 
 ## 5. HASS integration
 

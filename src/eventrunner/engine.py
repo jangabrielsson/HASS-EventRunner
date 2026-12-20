@@ -30,12 +30,33 @@ def _first_value(result: Any) -> Any:
     return result
 
 
+class _SimpleEnv:
+    """Variable store for standalone expression evaluation (no HASS backend).
+
+    Bare-name reads check the script-variable store first, then fall back to
+    the injected builtins (``log``, ``math``, …).
+    """
+
+    def __init__(self, builtins: dict[str, Any]):
+        object.__setattr__(self, "_vars", {})
+        object.__setattr__(self, "_builtins", builtins)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self._vars[name] = value
+
+    def __getattr__(self, name: str) -> Any:
+        value = self._vars.get(name)
+        if value is None:
+            value = self._builtins.get(name)
+        return value
+
+
 class Evaluator:
     """Compiles and runs EventScript snippets.
 
-    ``eval("return 3 + 4")`` returns 7. Each call compiles to a fresh function,
-    so variable scope is per-call (MVP: no persistent EventScript globals yet —
-    a known deviation from ER7's shared global store, documented in ER-spec).
+    ``eval("return 3 + 4")`` returns 7. Bare names resolve through a per-call
+    variable store (``env``), so ``x = 5; return x`` works; ``local`` names are
+    Python locals within the snippet.
     """
 
     def __init__(self, builtins: dict[str, Any] | None = None):
@@ -49,6 +70,8 @@ class Evaluator:
         namespace = dict(self.builtins)
         exec(compile(py_src, "<event-script>", "exec"), namespace)
         fn = namespace["_script"]
+        if env is None:
+            env = _SimpleEnv(self.builtins)
         return _first_value(fn(env))
 
     def compile_to_python(self, source: str) -> str:

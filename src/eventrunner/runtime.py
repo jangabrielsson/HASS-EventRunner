@@ -44,11 +44,60 @@ logger = logging.getLogger("eventrunner")
 _TriggerVarEvent = "__trigger_var__"
 
 
+def _head_has_call(node: Any) -> bool:
+    """Return True if a function call appears anywhere in a head expression.
+
+    ER7's ``scanHead`` whitelists the head: it may be evaluated at compile
+    time, so it must be side-effect-free (no function calls).
+    """
+    if isinstance(node, ast.Call):
+        return True
+    if isinstance(node, ast.Unary):
+        return _head_has_call(node.operand)
+    if isinstance(node, ast.Binary):
+        return _head_has_call(node.left) or _head_has_call(node.right)
+    if isinstance(node, ast.Index):
+        return _head_has_call(node.obj) or _head_has_call(node.index)
+    if isinstance(node, ast.Attr):
+        return _head_has_call(node.obj)
+    if isinstance(node, ast.Property):
+        return _head_has_call(node.obj)
+    if isinstance(node, ast.Event):
+        return any(_head_has_call(v) for _, v in node.fields)
+    if isinstance(node, ast.Table):
+        for key, value in node.fields:
+            if key is not None and _head_has_call(key):
+                return True
+            if _head_has_call(value):
+                return True
+        return False
+    if isinstance(node, ast.Daily):
+        return any(_head_has_call(t) for t in node.times)
+    if isinstance(node, ast.Interval):
+        return _head_has_call(node.seconds)
+    if isinstance(node, ast.Between):
+        return _head_has_call(node.start) or _head_has_call(node.stop)
+    return False
+
+
 class Env:
-    """The runtime context exposed to compiled rule functions as ``env``."""
+    """The runtime context exposed to compiled rule functions as ``env``.
+
+    Bare-name reads/writes go through this object, backed by the runner's ER7
+    global variable store (``_script_vars``).
+    """
 
     def __init__(self, runner: "EventRunner"):
-        self.runner = runner
+        object.__setattr__(self, "runner", runner)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self.runner._script_vars[name] = value
+
+    def __getattr__(self, name: str) -> Any:
+        value = self.runner._script_vars.get(name)
+        if value is None:
+            value = self.runner._evaluator.builtins.get(name)
+        return value
 
     def get_trigger(self, name: str) -> Any:
         return self.runner.triggerVars.get(name)
@@ -347,34 +396,22 @@ class EventRunner:
 
     # -- evaluation ------------------------------------------------------
     def eval(self, source: str) -> Any:
-        """Register a rule (``cond => action``) or evaluate an expression."""
+        """Register a rule (``cond => action``) or evaluate an expression.
+
+        Top-level ``name = value`` assignments write through ``env`` into the
+        script-variable store, so later ``:prop`` objects can resolve to them.
+        """
         try:
             return self.rule(source)
         except parser.ParseError:
-            result = self._evaluator.eval(source, self.env)
-            self._collect_script_vars(source)
-            return result
-
-    def _collect_script_vars(self, source: str) -> None:
-        """Record top-level ``name = value`` assignments as script variables.
-
-        ER7's ``scanHead`` evaluates the object of ``:prop`` as an expression;
-        a bare name assigned earlier resolves to its value here (e.g.
-        ``HueButton = 'device_id=…'``), which the resolution helpers consult.
-        """
-        for stmt in parser.parse(source):
-            if isinstance(stmt, ast.Assign) and isinstance(stmt.target, ast.Name):
-                self._script_vars[stmt.target.name] = self._eval_expr(stmt.value)
-
-    def _eval_expr(self, expr: ast.Expr) -> Any:
-        """Evaluate an expression AST against the runtime ``env``."""
-        src = codegen.generate([ast.Return([expr])])
-        namespace = dict(self._evaluator.builtins)
-        exec(compile(src, "<expr>", "exec"), namespace)
-        return _first_value(namespace["_script"](self.env))
+            return self._evaluator.eval(source, self.env)
 
     def rule(self, source: str, **opts: Any) -> Rule:
         rule_ast = parser.parse_rule(source)
+        if _head_has_call(rule_ast.cond):
+            raise ValueError(
+                "function calls are not allowed in a rule head (scanHead whitelist)"
+            )
         trigger_vars = frozenset(self.triggerVars._vars.keys())
         fn = self._compile(codegen.generate_rule(rule_ast, trigger_vars))
         return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False))

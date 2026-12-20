@@ -207,3 +207,13 @@ def test_script_variable_resolves_like_binding():
         assert rule.result == 2
 
     run(main())
+
+
+def test_script_globals_persist():
+    # Bare top-level assignments are ER7 global variables, readable later.
+    async def main():
+        er = EventRunner()
+        er.eval("x = 5")
+        assert er.eval("return x + 1") == 6
+
+    run(main())

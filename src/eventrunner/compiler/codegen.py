@@ -85,13 +85,17 @@ def _dotted_path(obj: ast.Expr) -> str:
     return ".".join(reversed(parts))
 
 
-def _expr(node: ast.Expr, tvars: frozenset[str] = frozenset(), async_mode: bool = False) -> str:
+def _expr(
+    node: ast.Expr,
+    tvars: frozenset[str] = frozenset(),
+    async_mode: bool = False,
+    locals: frozenset[str] = frozenset(),
+) -> str:
     """Return the Python source string for an expression node.
 
-    ``tvars`` names trigger variables, which are rendered as
-    ``env.get_trigger("name")``.  ``async_mode`` is threaded through so nested
-    expressions keep their context, though the ``wait`` -> ``env.sleep``
-    translation itself is handled at the statement level.
+    ``tvars`` names trigger variables, rendered as ``env.get_trigger(name)``.
+    ``locals`` names ``local``/loop/event-bound variables, rendered as plain
+    Python locals. Any other bare name is an ER7 global, rendered as ``env.name``.
     """
     if isinstance(node, ast.Num):
         return repr(node.value)
@@ -104,21 +108,23 @@ def _expr(node: ast.Expr, tvars: frozenset[str] = frozenset(), async_mode: bool 
     if isinstance(node, ast.Name):
         if node.name in tvars:
             return f"env.get_trigger({_dq(node.name)})"
-        return node.name
+        if node.name in locals:
+            return node.name
+        return f"env.{node.name}"
     if isinstance(node, ast.Event):
         # ``#name{k=v}`` is shorthand for ``{type='name', k=v, ...}``.
         parts = [f"'type': {_dq(node.name)}"]
-        parts.extend(f"{key!r}: {_expr(value, tvars, async_mode)}" for key, value in node.fields)
+        parts.extend(f"{key!r}: {_expr(value, tvars, async_mode, locals)}" for key, value in node.fields)
         return f"table([], {{{', '.join(parts)}}})"
     if isinstance(node, ast.Unary):
         if node.op == "neg":
-            return "(-" + _expr(node.operand, tvars, async_mode) + ")"
+            return "(-" + _expr(node.operand, tvars, async_mode, locals) + ")"
         if node.op == "not":
-            return "(not " + _expr(node.operand, tvars, async_mode) + ")"
+            return "(not " + _expr(node.operand, tvars, async_mode, locals) + ")"
         raise NotImplementedError(f"Unary operator {node.op!r} not supported")
     if isinstance(node, ast.Binary):
-        left = _expr(node.left, tvars, async_mode)
-        right = _expr(node.right, tvars, async_mode)
+        left = _expr(node.left, tvars, async_mode, locals)
+        right = _expr(node.right, tvars, async_mode, locals)
         if node.op == "concat":
             return f"concat({left}, {right})"
         if node.op == "nilco":
@@ -128,110 +134,110 @@ def _expr(node: ast.Expr, tvars: frozenset[str] = frozenset(), async_mode: bool 
             raise NotImplementedError(f"Binary operator {node.op!r} not supported")
         return f"({left} {sym} {right})"
     if isinstance(node, ast.Call):
-        args = ", ".join(_expr(a, tvars, async_mode) for a in node.args)
+        args = ", ".join(_expr(a, tvars, async_mode, locals) for a in node.args)
         if isinstance(node.func, ast.Name) and node.func.name in _ENV_BUILTINS:
             return f"env.{_ENV_BUILTINS[node.func.name]}({args})"
-        return f"{_expr(node.func, tvars, async_mode)}({args})"
+        return f"{_expr(node.func, tvars, async_mode, locals)}({args})"
     if isinstance(node, ast.Index):
-        return f"({_expr(node.obj, tvars, async_mode)}[{_expr(node.index, tvars, async_mode)}])"
+        return f"({_expr(node.obj, tvars, async_mode, locals)}[{_expr(node.index, tvars, async_mode, locals)}])"
     if isinstance(node, ast.Attr):
-        return f"({_expr(node.obj, tvars, async_mode)}.{node.name})"
+        return f"({_expr(node.obj, tvars, async_mode, locals)}.{node.name})"
     if isinstance(node, ast.Property):
         return f"env.get_prop({_prop_obj(node.obj)}, {_dq(node.name)})"
     if isinstance(node, ast.GlobalVar):
         method = "get_global" if node.scope == "$" else "get_local_var"
         return f"env.{method}({_dq(node.name)})"
     if isinstance(node, ast.Daily):
-        times = ", ".join(_expr(t, tvars, async_mode) for t in node.times)
+        times = ", ".join(_expr(t, tvars, async_mode, locals) for t in node.times)
         return f"env.daily([{times}])"
     if isinstance(node, ast.Interval):
-        return f"env.interval({_expr(node.seconds, tvars, async_mode)})"
+        return f"env.interval({_expr(node.seconds, tvars, async_mode, locals)})"
     if isinstance(node, ast.Between):
         return (
-            f"env.between({_expr(node.start, tvars, async_mode)}, "
-            f"{_expr(node.stop, tvars, async_mode)})"
+            f"env.between({_expr(node.start, tvars, async_mode, locals)}, "
+            f"{_expr(node.stop, tvars, async_mode, locals)})"
         )
     if isinstance(node, ast.Table):
         array_parts = []
         hash_parts = []
         for key, value in node.fields:
             if key is None:
-                array_parts.append(_expr(value, tvars, async_mode))
+                array_parts.append(_expr(value, tvars, async_mode, locals))
             elif isinstance(key, ast.Str):
-                hash_parts.append(f"{key.value!r}: {_expr(value, tvars, async_mode)}")
+                hash_parts.append(f"{key.value!r}: {_expr(value, tvars, async_mode, locals)}")
             else:
                 raise NotImplementedError("computed table keys not yet supported")
         return f"table([{', '.join(array_parts)}], {{{', '.join(hash_parts)}}})"
     raise NotImplementedError(f"Unknown expression node {type(node).__name__}")
 
 
-def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False) -> list[str]:
+def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset()) -> list[str]:
     """Return the indented Python lines for one statement."""
     pad = "    " * indent
 
     if isinstance(node, ast.Return):
         if not node.values:
             return [pad + "return ()"]
-        values = [_expr(v, tvars, async_mode) for v in node.values]
+        values = [_expr(v, tvars, async_mode, locals) for v in node.values]
         if len(values) == 1:
             return [pad + f"return ({values[0]},)"]
         return [pad + "return (" + ", ".join(values) + ")"]
 
     if isinstance(node, ast.Assign):
-        return [pad + f"{_expr(node.target, tvars, async_mode)} = {_expr(node.value, tvars, async_mode)}"]
+        return [pad + f"{_expr(node.target, tvars, async_mode, locals)} = {_expr(node.value, tvars, async_mode, locals)}"]
 
     if isinstance(node, ast.Local):
         if node.values is None:
             return [pad + f"{name} = None" for name in node.names]
         names = ", ".join(node.names)
-        values = ", ".join(_expr(v, tvars, async_mode) for v in node.values)
+        values = ", ".join(_expr(v, tvars, async_mode, locals) for v in node.values)
         return [pad + f"{names} = {values}"]
 
     if isinstance(node, ast.Compound):
         op_sym = _COMPOUND_OPS.get(node.op)
         if op_sym is None:
             raise NotImplementedError(f"Compound operator {node.op!r} not supported")
-        return [pad + f"{_expr(node.target, tvars, async_mode)} {op_sym} {_expr(node.value, tvars, async_mode)}"]
+        return [pad + f"{_expr(node.target, tvars, async_mode, locals)} {op_sym} {_expr(node.value, tvars, async_mode, locals)}"]
 
     if isinstance(node, ast.If):
-        lines = [pad + f"if {_expr(node.cond, tvars, async_mode)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode))
+        lines = [pad + f"if {_expr(node.cond, tvars, async_mode, locals)}:"]
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
         for cond, body in node.else_ifs:
-            lines.append(pad + f"elif {_expr(cond, tvars, async_mode)}:")
-            lines.extend(_block(body, indent + 1, tvars, async_mode))
+            lines.append(pad + f"elif {_expr(cond, tvars, async_mode, locals)}:")
+            lines.extend(_block(body, indent + 1, tvars, async_mode, locals))
         if node.else_body is not None:
             lines.append(pad + "else:")
-            lines.extend(_block(node.else_body, indent + 1, tvars, async_mode))
+            lines.extend(_block(node.else_body, indent + 1, tvars, async_mode, locals))
         return lines
 
     if isinstance(node, ast.ForNumeric):
-        stop = f"({_expr(node.stop, tvars, async_mode)} + 1)"
+        stop = f"({_expr(node.stop, tvars, async_mode, locals)} + 1)"
         if node.step is None:
-            header = f"for {node.name} in range({_expr(node.start, tvars, async_mode)}, {stop}):"
+            header = f"for {node.name} in range({_expr(node.start, tvars, async_mode, locals)}, {stop}):"
         else:
             header = (
-                f"for {node.name} in range({_expr(node.start, tvars, async_mode)}, {stop}, "
-                f"{_expr(node.step, tvars, async_mode)}):"
+                f"for {node.name} in range({_expr(node.start, tvars, async_mode, locals)}, {stop}, "
+                f"{_expr(node.step, tvars, async_mode, locals)}):"
             )
         lines = [pad + header]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
         return lines
 
     if isinstance(node, ast.ForIn):
         names = ", ".join(node.names)
-        lines = [pad + f"for {names} in {_expr(node.iter, tvars, async_mode)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode))
+        lines = [pad + f"for {names} in {_expr(node.iter, tvars, async_mode, locals)}:"]
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
         return lines
 
     if isinstance(node, ast.While):
-        lines = [pad + f"while {_expr(node.cond, tvars, async_mode)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode))
+        lines = [pad + f"while {_expr(node.cond, tvars, async_mode, locals)}:"]
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
         return lines
 
     if isinstance(node, ast.Repeat):
         lines = [pad + "while True:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode))
-        lines.append(pad + f"    if {_expr(node.cond, tvars, async_mode)}:")
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.append(pad + f"    if {_expr(node.cond, tvars, async_mode, locals)}:")
         lines.append(pad + "        break")
         return lines
 
@@ -240,7 +246,7 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         return [
             pad
             + f"{await_kw}env.set_prop({_prop_obj(node.obj)}, {_dq(node.name)}, "
-            + f"{_expr(node.value, tvars, async_mode)})"
+            + f"{_expr(node.value, tvars, async_mode, locals)})"
         ]
 
     if isinstance(node, ast.SetVar):
@@ -249,10 +255,10 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
             return [
                 pad
                 + f"{await_kw}env.set_global({_dq(node.name)}, "
-                + f"{_expr(node.value, tvars, async_mode)})"
+                + f"{_expr(node.value, tvars, async_mode, locals)})"
             ]
         return [
-            pad + f"env.set_local_var({_dq(node.name)}, {_expr(node.value, tvars, async_mode)})"
+            pad + f"env.set_local_var({_dq(node.name)}, {_expr(node.value, tvars, async_mode, locals)})"
         ]
 
     if isinstance(node, ast.ExprStmt):
@@ -269,24 +275,62 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
             and node.expr.func.name == "wait"
             and len(node.expr.args) == 1
         ):
-            return [pad + f"await env.sleep({_expr(node.expr.args[0], tvars, async_mode)})"]
-        return [pad + _expr(node.expr, tvars, async_mode)]
+            return [pad + f"await env.sleep({_expr(node.expr.args[0], tvars, async_mode, locals)})"]
+        return [pad + _expr(node.expr, tvars, async_mode, locals)]
 
     raise NotImplementedError(f"Unknown statement node {type(node).__name__}")
 
 
-def _block(stmts: list[ast.Stmt], indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False) -> list[str]:
+def _block(stmts: list[ast.Stmt], indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset()) -> list[str]:
     """Return the indented Python lines for a list of statements."""
     lines: list[str] = []
     for stmt in stmts:
-        lines.extend(_stmt(stmt, indent, tvars, async_mode))
+        lines.extend(_stmt(stmt, indent, tvars, async_mode, locals))
     return lines
+
+
+def _collect_locals(stmts: list[ast.Stmt]) -> frozenset[str]:
+    """Collect ``local`` and loop-variable names declared in *stmts*."""
+    names: set[str] = set()
+    stack = list(stmts)
+    while stack:
+        stmt = stack.pop()
+        if isinstance(stmt, ast.Local):
+            names.update(stmt.names)
+        elif isinstance(stmt, ast.ForNumeric):
+            names.add(stmt.name)
+            stack.extend(stmt.body)
+        elif isinstance(stmt, ast.ForIn):
+            names.update(stmt.names)
+            stack.extend(stmt.body)
+        elif isinstance(stmt, ast.If):
+            stack.extend(stmt.body)
+            for _, body in stmt.else_ifs:
+                stack.extend(body)
+            if stmt.else_body is not None:
+                stack.extend(stmt.else_body)
+        elif isinstance(stmt, ast.While):
+            stack.extend(stmt.body)
+        elif isinstance(stmt, ast.Repeat):
+            stack.extend(stmt.body)
+    return frozenset(names)
+
+
+def _event_binding_names(event: ast.Event) -> frozenset[str]:
+    """Collect the ``$var`` names an event head binds (Python locals)."""
+    names: set[str] = set()
+    for key, value in event.fields:
+        names.add(_binding_name(key, value))
+        if isinstance(value, ast.Table):
+            names.update(_table_bindings(value))
+    return frozenset(names)
 
 
 def generate(stmts: list[ast.Stmt]) -> str:
     """Return Python source implementing ``stmts`` as ``_script(env)``."""
+    locals = _collect_locals(stmts)
     lines = ["def _script(env):"]
-    lines.extend(_block(stmts, 1))
+    lines.extend(_block(stmts, 1, locals=locals))
     return "\n".join(lines) + "\n"
 
 
@@ -335,12 +379,12 @@ def _binding_name(key: str, value: ast.Expr) -> str:
     return key
 
 
-def _event_bindings(event: ast.Event, tvars: frozenset[str], indent: int) -> list[str]:
+def _event_bindings(event: ast.Event, tvars: frozenset[str], indent: int, locals: frozenset[str] = frozenset()) -> list[str]:
     """Emit the ``env.match_event`` prologue for one event atom."""
     pad = "    " * indent
     inner = "    " * (indent + 1)
     patterns = ", ".join(
-        f"({_dq(key)}, {_expr(value, tvars, True)})" for key, value in event.fields
+        f"({_dq(key)}, {_expr(value, tvars, True, locals)})" for key, value in event.fields
     )
     lines = [pad + f"_bind = env.match_event(event, {_dq(event.name)}, [{patterns}])"]
     lines.append(pad + "if _bind is None:")
@@ -383,17 +427,20 @@ def _strip_outer_parens(src: str) -> str:
 def generate_rule(rule: ast.Rule, trigger_vars: frozenset[str]) -> str:
     """Return Python source implementing ``rule`` as ``async def _rule(env, event)``."""
     tvars = frozenset(trigger_vars)
-    lines = ["async def _rule(env, event):"]
-
+    locals = _collect_locals(rule.action)
     for event in _event_atoms(rule.cond):
-        lines.extend(_event_bindings(event, tvars, 1))
+        locals = locals | _event_binding_names(event)
 
-    cond = _strip_outer_parens(_expr(rule.cond, tvars, True))
+    lines = ["async def _rule(env, event):"]
+    for event in _event_atoms(rule.cond):
+        lines.extend(_event_bindings(event, tvars, 1, locals))
+
+    cond = _strip_outer_parens(_expr(rule.cond, tvars, True, locals))
     if cond == "True":
-        lines.extend(_block(rule.action, 1, tvars, True))
+        lines.extend(_block(rule.action, 1, tvars, True, locals))
     else:
         lines.append(f"    if {cond}:")
-        lines.extend(_block(rule.action, 2, tvars, True))
+        lines.extend(_block(rule.action, 2, tvars, True, locals))
 
     lines.append("    return None")
     return "\n".join(lines) + "\n"
@@ -405,12 +452,15 @@ def generate_python_action_rule(
     """Generate ``async def _rule(env, event)`` whose action calls a Python
     function ``_action(env, event)`` (the ``@er.when`` decorator form)."""
     tvars = frozenset(trigger_vars)
-    lines = ["async def _rule(env, event):"]
-
+    locals = frozenset()
     for event in _event_atoms(cond):
-        lines.extend(_event_bindings(event, tvars, 1))
+        locals = locals | _event_binding_names(event)
 
-    cond_src = _strip_outer_parens(_expr(cond, tvars, True))
+    lines = ["async def _rule(env, event):"]
+    for event in _event_atoms(cond):
+        lines.extend(_event_bindings(event, tvars, 1, locals))
+
+    cond_src = _strip_outer_parens(_expr(cond, tvars, True, locals))
     action = f"return (await {action_name}(env, event),)"
     if cond_src == "True":
         lines.append("    " + action)

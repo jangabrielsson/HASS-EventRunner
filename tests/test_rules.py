@@ -353,3 +353,10 @@ def test_eval_expression_fallback():
     er = EventRunner()
     assert er.eval("return 3 + 4") == 7
     assert er.eval("x = 5; return x + 1") == 6
+
+
+def test_head_rejects_function_calls():
+    # scanHead whitelist: a rule head must be side-effect-free (no calls).
+    er = EventRunner()
+    with pytest.raises(ValueError, match="scanHead"):
+        er.rule("post(#x{}) => log('x')")
