@@ -149,6 +149,20 @@ def test_event_from_hass_backend_binds_data():
     run(main())
 
 
+def test_event_variable_bound():
+    # ``event`` in the action body is the triggering event (ER7 sourceTrigger).
+    async def main():
+        er = EventRunner()
+        rule = er.rule("#my_button{row='$r'} => return event")
+        er.backend.fire_event("my_button", {"row": "left"})
+        await settle(er)
+        assert rule.result is not None
+        assert rule.result.event_type == "my_button"
+        assert rule.result.data == {"row": "left"}
+
+    run(main())
+
+
 def test_post_shorthand_event():
     # post(#type{...}) emits a sourceTrigger event another rule catches.
     async def main():
@@ -255,6 +269,24 @@ def test_central_is_a_trigger():
         await settle(er)
 
         assert result.result == 9
+
+    run(main())
+
+
+def test_key_prop():
+    # obj:key is "keyId:keyAttr" of the last centralSceneEvent (ER7 :key).
+    async def main():
+        er = EventRunner()
+        result = er.rule("b1:key == '9:Pressed' => return b1:key")
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=9, keyAttr='Pressed'}})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+
+        assert result.result == "9:Pressed"
 
     run(main())
 

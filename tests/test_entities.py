@@ -379,6 +379,40 @@ def test_list_of_script_vars():
     run(main())
 
 
+def test_trigger_property_fires_on_any_change():
+    # obj:prop:trigger fires on change regardless of the value (both edges).
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.star", "off")
+        er.eval("star = 'light.star'")
+        rule = er.rule("star:state:trigger => return star:state & 'on' | 'off'")
+
+        er.backend.set_state("light.star", "on")
+        await settle(er)
+        assert rule.result == "on"
+
+        er.backend.set_state("light.star", "off")
+        await settle(er)
+        assert rule.result == "off"
+
+    run(main())
+
+
+def test_trigger_shorthand_is_value():
+    # bare obj:trigger is ER7 shorthand for obj:value:trigger.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.star", "off")
+        er.eval("star = 'light.star'")
+        rule = er.rule("star:trigger => return 1")
+
+        er.backend.set_state("light.star", "on")
+        await settle(er)
+        assert rule.result == 1
+
+    run(main())
+
+
 def test_set_prop_boolean_encodes_to_on():
     # sens:value = true breaches a binary sensor (state -> "on").
     async def main():

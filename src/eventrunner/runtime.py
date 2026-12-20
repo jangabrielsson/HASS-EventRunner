@@ -503,7 +503,16 @@ class EventRunner:
         elif isinstance(expr, ast.Event):
             yield ("event", expr.name)
         elif isinstance(expr, ast.Property):
-            if isinstance(expr.obj, ast.Table):
+            if expr.name == "trigger":
+                # ``obj:prop:trigger`` — subscribe to ``prop``, fire on any value.
+                inner = expr.obj
+                if isinstance(inner, ast.Property):
+                    yield from self._scan(inner, trigger_vars)
+                else:
+                    name = _entity_name(inner)
+                    if name is not None:
+                        yield ("entity_prop", (name, "value"))
+            elif isinstance(expr.obj, ast.Table):
                 for key, value in expr.obj.fields:
                     if key is None:
                         sub = _entity_name(value)
@@ -512,7 +521,7 @@ class EventRunner:
             else:
                 name = _entity_name(expr.obj)
                 if name is not None:
-                    if expr.name in ("central", "centralSceneEvent"):
+                    if expr.name in ("central", "centralSceneEvent", "key"):
                         yield ("central", name)
                     else:
                         yield ("entity_prop", (name, expr.name))
@@ -700,6 +709,10 @@ class EventRunner:
     def _get_prop(self, obj: str, name: str) -> Any:
         if isinstance(obj, (list, tuple)):
             return self._reduce_list(obj, name)
+        if name == "key":
+            # ER7 :key — the centralSceneEvent's ``"keyId:keyAttr"`` string.
+            value = self._last_event.get((self._event_id(obj), "centralSceneEvent"))
+            return _format_key(value)
         if name in ("central", "centralSceneEvent"):
             return self._last_event.get((self._event_id(obj), "centralSceneEvent"))
         device = self._resolve_device(obj)
@@ -1120,6 +1133,7 @@ class EventRunner:
                     result = task.result()
                 except Exception:
                     result = None
+                    logger.exception("rule %d failed: %s", rule.id, rule.source)
                 if result is BREAK:
                     break
 
@@ -1358,6 +1372,20 @@ def _entity_name(obj: Any) -> str | None:
             parts.append(obj.name)
             return ".".join(reversed(parts))
     return None
+
+
+def _format_key(value: Any) -> str | None:
+    """Format a centralSceneEvent value as ``"keyId:keyAttr"`` (ER7 ``:key``).
+
+    Accepts both spellings of the attribute field (``keyAttribute``, ER7's
+    canonical name, and ``keyAttr`` used in older examples).
+    """
+    d = value.hash if isinstance(value, Table) else value
+    if not isinstance(d, dict):
+        return None
+    key_id = d.get("keyId")
+    key_attr = d.get("keyAttribute", d.get("keyAttr"))
+    return f"{key_id}:{key_attr}"
 
 
 def _make_action(fn: Callable[..., Any]) -> Callable[..., Any]:

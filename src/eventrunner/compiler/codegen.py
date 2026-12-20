@@ -143,6 +143,9 @@ def _expr(
     if isinstance(node, ast.Attr):
         return f"({_expr(node.obj, tvars, async_mode, locals)}.{node.name})"
     if isinstance(node, ast.Property):
+        if node.name == "trigger":
+            # ``obj:prop:trigger`` fires on any value event, whatever the value.
+            return "True"
         return f"env.get_prop({_prop_obj(node.obj)}, {_dq(node.name)})"
     if isinstance(node, ast.GlobalVar):
         return f"env.get_var({_dq(node.name)})"
@@ -420,7 +423,7 @@ def _strip_outer_parens(src: str) -> str:
 def generate_rule(rule: ast.Rule, trigger_vars: frozenset[str]) -> str:
     """Return Python source implementing ``rule`` as ``async def _rule(env, event)``."""
     tvars = frozenset(trigger_vars)
-    locals = _collect_locals(rule.action)
+    locals = _collect_locals(rule.action) | {"event"}
     for event in _event_atoms(rule.cond):
         locals = locals | _event_binding_names(event)
 
@@ -445,7 +448,7 @@ def generate_python_action_rule(
     """Generate ``async def _rule(env, event)`` whose action calls a Python
     function ``_action(env, event)`` (the ``@er.when`` decorator form)."""
     tvars = frozenset(trigger_vars)
-    locals = frozenset()
+    locals = frozenset({"event"})
     for event in _event_atoms(cond):
         locals = locals | _event_binding_names(event)
 
