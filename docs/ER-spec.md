@@ -88,7 +88,9 @@ binding, exactly like ER7's `scanHead`), in this order:
 3. **script variable** — otherwise, if a bare ``name = '…'`` assignment ran
    earlier in the file, the name evaluates to its value (ER7 `scanHead`
    evaluates the object expression): ``btn = 'device_id=…'`` then
-   `btn:central` triggers on that device.
+   `btn:central` triggers on that device. The value may also be a nested table,
+   so ``kitchen = {light = 'light.kitchen'}`` then `kitchen.light:on` walks the
+   dotted path through it (same walk as step 1, falling back to script vars).
 4. **variable** — otherwise it's a plain variable (trigger var / global /
    local), as in ER7.
 

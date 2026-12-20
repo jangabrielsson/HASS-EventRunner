@@ -623,13 +623,15 @@ class EventRunner:
         return [value]
 
     def _lookup_binding(self, parts: list[str]) -> Any:
-        """Walk a dotted binding path (``kitchen.sensor``) through nested tables.
+        """Walk a dotted path (``kitchen.sensor``) through nested tables.
 
-        Returns ``None`` when the head name is not a defined binding, so the
-        caller falls back to treating the dotted path as a raw entity id
-        ("defined bindings take precedence", spec §3.1).
+        The head may be a ``[bindings]`` entry or a bare-assigned script var
+        holding a dict/Table. Returns ``None`` when the head is undefined, so
+        the caller falls back to treating the dotted path as a raw entity id.
         """
         value = self._bindings.get(parts[0])
+        if value is None:
+            value = self._script_vars.get(parts[0])  # bare name assigned earlier
         for part in parts[1:]:
             if isinstance(value, dict):
                 value = value.get(part)
@@ -644,6 +646,8 @@ class EventRunner:
         if isinstance(name, str) and name.startswith("device_id="):
             return self._device_table.by_id(name)
         value = self._bindings.get(name)
+        if value is None and isinstance(name, str) and "." in name:
+            value = self._lookup_binding(name.split("."))
         if value is None:
             value = self._script_vars.get(name)  # bare name assigned earlier
         if isinstance(value, str):

@@ -345,6 +345,40 @@ def test_nested_binding():
     run(main())
 
 
+def test_nested_script_var_binding():
+    # A bare assignment holding a nested table resolves dotted paths too.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.myLight", "off")
+        er.eval("kitchen = {light = 'light.myLight'}")
+        rule = er.rule("kitchen.light:isOn => return 'on'")
+
+        er.backend.set_state("light.myLight", "on")
+        await settle(er)
+
+        assert rule.result == "on"
+
+    run(main())
+
+
+def test_list_of_script_vars():
+    # {s1,s2}:isOn maps over each script-var element (any-on for :isOn).
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("mySensor1", "off")
+        er.backend.set_state("mySensor2", "off")
+        er.eval("s1 = 'mySensor1'")
+        er.eval("s2 = 'mySensor2'")
+        rule = er.rule("{s1,s2}:isOn => return 'on'")
+
+        er.backend.set_state("mySensor2", "on")
+        await settle(er)
+
+        assert rule.result == "on"
+
+    run(main())
+
+
 def test_set_prop_boolean_encodes_to_on():
     # sens:value = true breaches a binary sensor (state -> "on").
     async def main():
