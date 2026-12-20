@@ -85,7 +85,11 @@ binding, exactly like ER7's `scanHead`), in this order:
 2. **raw `entity_id`** — if the name isn't in `defvars` and looks like a valid
    entity id (`domain.object_id`, exactly one dot), use it as one:
    `light.kitchen:on` is allowed.
-3. **variable** — otherwise it's a plain variable (trigger var / global /
+3. **script variable** — otherwise, if a bare ``name = '…'`` assignment ran
+   earlier in the file, the name evaluates to its value (ER7 `scanHead`
+   evaluates the object expression): ``btn = 'device_id=…'`` then
+   `btn:central` triggers on that device.
+4. **variable** — otherwise it's a plain variable (trigger var / global /
    local), as in ER7.
 
 This order applies when a name is the **object of a `:prop` access** (the

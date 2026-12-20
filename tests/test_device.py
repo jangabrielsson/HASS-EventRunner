@@ -3,7 +3,9 @@
 import asyncio
 
 from eventrunner.device import device_id, entity_type, facet_for, to_identifier
+from eventrunner.model import Event
 from eventrunner.runtime import EventRunner
+from eventrunner.table import Table
 
 
 def run(coro):
@@ -174,5 +176,34 @@ def test_facetless_button_device_triggers():
         b.set_state("button.doorbell", "2026-01-01T00:00:05")
         await settle(er)
         assert rule.result == "pressed"
+
+    run(main())
+
+
+def test_script_variable_resolves_like_binding():
+    # A bare ``name = '...'`` assignment makes ``name:prop`` resolve like a binding.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("light.kitchen", device_id="dev1")
+        b.register_device("dev1", name="Kitchen light")
+        b.set_state("light.kitchen", "on")
+        await er.refresh_registry()
+
+        # entity id via a script variable
+        er.eval("k = 'light.kitchen'")
+        assert er.eval("return k:isOn") is True
+
+        # device via a script variable -> centralSceneEvent trigger
+        er.eval("btn = 'device_id=dev1'")
+        rule = er.rule("btn:central.keyId => return btn:central.keyId")
+        er.post(
+            Event(
+                "device",
+                {"id": "device_id=dev1", "property": "centralSceneEvent", "value": Table([], {"keyId": 2})},
+            )
+        )
+        await settle(er)
+        assert rule.result == 2
 
     run(main())

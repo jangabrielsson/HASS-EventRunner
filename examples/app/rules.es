@@ -31,6 +31,7 @@ button:value => motion:value = true
 
 #eventrunner_button_pressed{button_id='$b'} => post(#device{id='b1',property='centralSceneEvent',value={keyId=b,keyAttr='Pressed'}})
 
+'b1':central.keyId => log('keyId: %s', 'b1':central.keyId)
 'b1':central.keyId == 1 => log('start');post(#fact{n=5,v=1})
 
 -- "Subroutine rules": #fact{...} heads pattern-match like Erlang/Prolog clauses.
@@ -48,5 +49,3 @@ switch:isOff => log('switch is off')
 player:volume => log('player volume: %s', player:volume)
 'b1':central.keyId == 2 => player:toggle
 'b1':central.keyId == 3 => player:volume = 60
-
-@@00:00:05 => log('5-second heartbeat')

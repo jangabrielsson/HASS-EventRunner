@@ -326,6 +326,7 @@ class EventRunner:
         if globals:
             self._globals.update(globals)
         self._local_vars: dict[str, Any] = {}
+        self._script_vars: dict[str, Any] = {}  # ER7 "global EventScript variable" store
         self._entity_device: dict[str, str | None] = {}
         self._device_entities: dict[str, list[str]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
@@ -350,7 +351,27 @@ class EventRunner:
         try:
             return self.rule(source)
         except parser.ParseError:
-            return self._evaluator.eval(source, self.env)
+            result = self._evaluator.eval(source, self.env)
+            self._collect_script_vars(source)
+            return result
+
+    def _collect_script_vars(self, source: str) -> None:
+        """Record top-level ``name = value`` assignments as script variables.
+
+        ER7's ``scanHead`` evaluates the object of ``:prop`` as an expression;
+        a bare name assigned earlier resolves to its value here (e.g.
+        ``HueButton = 'device_id=…'``), which the resolution helpers consult.
+        """
+        for stmt in parser.parse(source):
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.target, ast.Name):
+                self._script_vars[stmt.target.name] = self._eval_expr(stmt.value)
+
+    def _eval_expr(self, expr: ast.Expr) -> Any:
+        """Evaluate an expression AST against the runtime ``env``."""
+        src = codegen.generate([ast.Return([expr])])
+        namespace = dict(self._evaluator.builtins)
+        exec(compile(src, "<expr>", "exec"), namespace)
+        return _first_value(namespace["_script"](self.env))
 
     def rule(self, source: str, **opts: Any) -> Rule:
         rule_ast = parser.parse_rule(source)
@@ -591,6 +612,8 @@ class EventRunner:
         if value is None and "." in name:
             value = self._lookup_binding(name.split("."))
         if value is None:
+            value = self._script_vars.get(name)  # bare name assigned earlier
+        if value is None:
             return [name]  # raw entity_id fallback (spec §3.1)
         if isinstance(value, (list, tuple)):
             return list(value)
@@ -618,6 +641,8 @@ class EventRunner:
         if isinstance(name, str) and name.startswith("device_id="):
             return self._device_table.by_id(name)
         value = self._bindings.get(name)
+        if value is None:
+            value = self._script_vars.get(name)  # bare name assigned earlier
         if isinstance(value, str):
             if value.startswith("device_id="):
                 return self._device_table.by_id(value)
@@ -646,6 +671,8 @@ class EventRunner:
         if device is not None:
             return device.id
         value = self._bindings.get(obj)
+        if value is None:
+            value = self._script_vars.get(obj)  # bare name assigned earlier
         return value if isinstance(value, str) else obj
 
     def _reduce_list(self, names: list[str], name: str) -> Any:
