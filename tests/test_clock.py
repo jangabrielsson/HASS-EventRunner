@@ -79,6 +79,21 @@ def test_log_timestamp_follows_clock(caplog):
     assert "[27-12-20][07:00:00]" in caplog.text
 
 
+def test_hhmm_hhmmss_follow_clock():
+    # HHMM()/HHMMSS() read the runtime's clock, not the wall clock.
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
+
+    async def main():
+        er = EventRunner(
+            backend=FakeHass(clock=VirtualClock(start=parse_clock("07:30:45")))
+        )
+        assert er.eval("return HHMM()") == "07:30"
+        assert er.eval("return HHMMSS()") == "07:30:45"
+
+    run(main())
+
+
 def test_run_at_advances_and_resolves_wait():
     # run_at auto-advances the virtual clock, so sleep()/wait() resolve in
     # scaled real time rather than needing a manual advance().

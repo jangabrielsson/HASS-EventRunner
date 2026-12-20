@@ -67,6 +67,47 @@ def test_device_table_build_and_lookup():
     run(main())
 
 
+def test_device_class_and_parent():
+    # deviceClass(dev) -> primary entity type; parent(entity) -> device_id (or nil).
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("light.kitchen", device_id="dev2")
+        b.register_entity("sensor.outdoor_temperature", device_id="dev1", device_class="temperature")
+        b.register_device("dev1", name="Outdoor sensor")
+        b.register_device("dev2", name="Kitchen light")
+        await er.refresh_registry()
+
+        assert er.eval("return deviceClass('device_id=dev2')") == "light"
+        assert er.eval("return deviceClass('Kitchen light')") == "light"
+        assert er.eval("return deviceClass('nope')") is None
+
+        assert er.eval("return parent('light.kitchen')") == "device_id=dev2"
+        assert er.eval("return parent('sensor.orphan')") is None
+        assert er.eval("return parent('device_id=dev2')") is None  # a device, not an entity
+
+    run(main())
+
+
+def test_device_class_from_state_attributes():
+    # Some integrations (Hue) put device_class on the state, not the registry.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("sensor.remote_battery", device_id="dev1")  # no registry device_class
+        b.register_device("dev1", name="Remote")
+        b.set_state("sensor.remote_battery", "100", {"device_class": "battery"})
+        await er.refresh_registry()
+
+        remote = er.device("remote")
+        assert remote is not None
+        assert remote.facet_entity("bat") == "sensor.remote_battery"
+        assert er.eval("return deviceClass('device_id=dev1')") == "sensor_battery"
+        assert er.eval("return remote:bat") == 100
+
+    run(main())
+
+
 def test_device_facet_read_and_trigger():
     # sensor:temp / sensor:bat resolve to sibling entities and fire on change.
     async def main():

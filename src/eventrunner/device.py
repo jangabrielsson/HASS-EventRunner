@@ -93,7 +93,10 @@ class DeviceTable:
         cls,
         entity_registry: dict[str, dict[str, Any]],
         device_registry: dict[str, dict[str, Any]],
+        device_class_fallback: dict[str, str] | None = None,
     ) -> "DeviceTable":
+        """Build the table; ``device_class_fallback`` supplies state-attributed
+        device classes when the registry entry omits one (e.g. Hue battery)."""
         by_device: dict[str, list[EntityInfo]] = {}
         for entity_id, entry in entity_registry.items():
             device_id_ = entry.get("device_id")
@@ -101,6 +104,8 @@ class DeviceTable:
                 continue
             domain = entity_id.split(".", 1)[0]
             device_class = entry.get("device_class")
+            if not device_class and device_class_fallback:
+                device_class = device_class_fallback.get(entity_id)
             type_ = entity_type(domain, device_class)
             by_device.setdefault(device_id_, []).append(
                 EntityInfo(entity_id, domain, type_, facet_for(domain, device_class))

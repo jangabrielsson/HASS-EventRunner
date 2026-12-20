@@ -18,7 +18,7 @@ from typing import Any, Callable
 from .builtins import BREAK
 from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
-from .device import Device, DeviceTable, facet_property
+from .device import Device, DeviceTable, device_id, facet_property
 from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
@@ -142,6 +142,15 @@ class Env:
 
     def set_var(self, name: str, value: Any) -> None:
         self.runner._set_local_var(name, value)
+
+    # -- device / entity introspection -----------------------------------
+    def deviceClass(self, device: Any) -> str | None:
+        """The device's class string (primary entity type, e.g. ``light``)."""
+        return self.runner._device_class(device)
+
+    def parent(self, entity: Any) -> str | None:
+        """The ``device_id=…`` of an entity's device, or ``nil`` if orphaned."""
+        return self.runner._parent(entity)
 
 
 class TriggerVars:
@@ -572,7 +581,15 @@ class EventRunner:
                 inverted.setdefault(device_id, []).append(entity_id)
         self._device_entities = inverted
         self._devices = await self.backend.get_device_registry()
-        self._device_table = DeviceTable.from_registries(entries, self._devices)
+        # Some integrations (Hue) put ``device_class`` on the state attributes
+        # rather than the registry entry; fall back so facets classify correctly.
+        fallback: dict[str, str] = {}
+        for entity_id in entries:
+            state = self.backend.get_state_sync(entity_id)
+            dc = state.attributes.get("device_class") if state else None
+            if dc:
+                fallback[entity_id] = dc
+        self._device_table = DeviceTable.from_registries(entries, self._devices, fallback)
 
     def device_of(self, entity_id: str) -> str | None:
         """Return the ``device_id`` an entity belongs to, or ``None``."""
@@ -666,6 +683,26 @@ class EventRunner:
         if value is None:
             return self._device_table.by_name(name)
         return None
+
+    def _device_class(self, device: Any) -> str | None:
+        """The device's class string: its primary entity's ``type``."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        if dev is None:
+            return None
+        entity = dev.primary_entity()
+        if entity is None:
+            return None
+        for info in dev.entities:
+            if info.entity_id == entity:
+                return info.type
+        return None
+
+    def _parent(self, entity: Any) -> str | None:
+        """The ``device_id=…`` of an entity's device, or ``None`` if orphaned."""
+        if not isinstance(entity, str):
+            return None
+        did = self._entity_device.get(entity)
+        return device_id(did) if did else None
 
     def _target_entities(self, obj: str, prop: str | None = None) -> list[str]:
         """Resolve a rule object to concrete entity ids (device or entity binding)."""

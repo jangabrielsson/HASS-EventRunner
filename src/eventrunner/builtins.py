@@ -91,6 +91,26 @@ def fmt(format_str: str, *args: Any) -> str:
     return format_str % args if args else format_str
 
 
+def _time_of_day() -> tuple[int, int, int]:
+    """Current (display-clock) time-of-day as ``(hour, minute, second)``."""
+    secs = int(display_now()) % 86400
+    h, rem = divmod(secs, 3600)
+    m, s = divmod(rem, 60)
+    return h, m, s
+
+
+def HHMM() -> str:
+    """Current time-of-day as ``"HH:MM"`` (from the runner's display clock)."""
+    h, m, _ = _time_of_day()
+    return f"{h:02d}:{m:02d}"
+
+
+def HHMMSS() -> str:
+    """Current time-of-day as ``"HH:MM:SS"`` (from the runner's display clock)."""
+    h, m, s = _time_of_day()
+    return f"{h:02d}:{m:02d}:{s:02d}"
+
+
 def rnd(a: int, b: int) -> int:
     """Random integer in ``[a, b]`` (inclusive)."""
     return _random.randint(int(a), int(b))
