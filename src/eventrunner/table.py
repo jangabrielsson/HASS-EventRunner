@@ -58,4 +58,8 @@ class Table:
         return NotImplemented
 
     def __repr__(self) -> str:
-        return f"Table(array={self.array!r}, hash={self.hash!r})"
+        # Lua-style literal, e.g. ``{1, 2, key='value'}`` — much cleaner in logs
+        # than ``Table(array=..., hash=...)``.
+        parts = [repr(v) for v in self.array]
+        parts += [f"{k}={v!r}" for k, v in self.hash.items()]
+        return "{" + ", ".join(parts) + "}"
