@@ -23,6 +23,21 @@ from .device import Device, DeviceTable, facet_property
 from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
+from .props import (
+    ACTION_SERVICE as _ACTION_SERVICE,
+    ACTION_SERVICE_BY_DOMAIN as _ACTION_SERVICE_BY_DOMAIN,
+    LIST_ALL as _LIST_ALL,
+    LIST_ANY as _LIST_ANY,
+    PROP_ATTRIBUTE as _PROP_ATTRIBUTE,
+    STATE_PROPS as _STATE_PROPS,
+    as_number as _as_number,
+    brightness_pct as _brightness_pct,
+    coerce as _coerce,
+    coerce_value as _coerce_value,
+    level_pct as _level_pct,
+    pct_to_255 as _pct_to_255,
+    pct_to_level as _pct_to_level,
+)
 from .table import Table
 
 logger = logging.getLogger("hasser")
@@ -671,9 +686,12 @@ class EventRunner:
     def _read_state_prop(self, entity_id: str, state: State | None, name: str) -> Any:
         if state is None:
             return None
+        domain = entity_id.split(".", 1)[0]
         s = state.state
+        # ``:value`` is the ER7 "main value": an alias for the domain's real
+        # property (brightness for a dimmable light, position for a cover).
         if name == "value":
-            return _read_value(entity_id, state)
+            name = _value_prop_name(domain, state)
         if name == "state":
             return s == "on"
         if name == "isOn":
@@ -688,23 +706,76 @@ class EventRunner:
             return s == "open"
         if name == "isClosed":
             return s == "closed"
-        if name == "temp":
-            return state.attributes.get("current_temperature", _coerce(s))
-        return state.attributes.get(name)
+        if name == "brightness":
+            # ER7 :brightness is 0-100 — the same as :value, not HASS's 0-255.
+            if domain == "light":
+                return _brightness_pct(state.attributes.get("brightness", 0))
+            return state.attributes.get("brightness")
+        if name == "volume":
+            # ER7 :volume is 0-100, scaled from HASS's 0-1 volume_level.
+            if domain == "media_player":
+                return _level_pct(state.attributes.get("volume_level", 0))
+            return state.attributes.get("volume_level")
+        if name == "value":
+            # No alias matched (switch, sensor, climate, …): the coerced state.
+            return _coerce_value(s)
+        # Attribute-backed props (temp/position/color/…) read their raw HASS
+        # field; a state-backed field is coerced, an attribute is not.
+        field = _property_field(entity_id, name, state)
+        raw = _raw_field_value(state, field)
+        return _coerce(raw) if field == "state" else raw
 
     async def _set_prop(self, obj: str, name: str, value: Any) -> None:
         for entity_id in self._target_entities(obj, name):
-            if name == "value":
-                await self._set_value(entity_id, value)
-            else:
-                state = self.backend.get_state_sync(entity_id)
-                current = state.state if state else ""
-                attrs = dict(state.attributes) if state else {}
-                attrs[name] = value
-                await self.backend.set_state_async(entity_id, current, attrs)
+            await self._write_prop(entity_id, name, value)
+
+    async def _write_prop(self, entity_id: str, name: str, value: Any) -> None:
+        """Write one entity property, mapping domain-specific props to services."""
+        domain = entity_id.split(".", 1)[0]
+        if name == "value":
+            await self._set_value(entity_id, value)
+            return
+        if name == "position" and domain == "cover":
+            await self.backend.call_service(
+                "cover", "set_cover_position", {"entity_id": entity_id, "position": value}
+            )
+            return
+        if name == "brightness" and domain == "light":
+            await self.backend.call_service(
+                "light", "turn_on", {"entity_id": entity_id, "brightness": _pct_to_255(value)}
+            )
+            return
+        if name == "temp" and domain == "climate":
+            await self.backend.call_service(
+                "climate", "set_temperature", {"entity_id": entity_id, "temperature": value}
+            )
+            return
+        if name == "color" and domain == "light":
+            await self.backend.call_service(
+                "light", "turn_on", {"entity_id": entity_id, "rgb_color": value}
+            )
+            return
+        if name == "temperature" and domain == "light":
+            await self.backend.call_service(
+                "light", "turn_on", {"entity_id": entity_id, "color_temp": value}
+            )
+            return
+        if name == "volume" and domain == "media_player":
+            await self.backend.call_service(
+                "media_player", "volume_set",
+                {"entity_id": entity_id, "volume_level": _pct_to_level(value)},
+            )
+            return
+        # Generic attribute write (attribute name may differ from the prop name).
+        attr = _PROP_ATTRIBUTE.get(name, name)
+        state = self.backend.get_state_sync(entity_id)
+        current = state.state if state else ""
+        attrs = dict(state.attributes) if state else {}
+        attrs[attr] = value
+        await self.backend.set_state_async(entity_id, current, attrs)
 
     async def _set_value(self, entity_id: str, value: Any) -> None:
-        """Write ``:value``: lights map to turn_on/turn_off (+ brightness)."""
+        """Write ``:value``: domain-aware (light/cover), else set the state."""
         domain = entity_id.split(".", 1)[0]
         if domain == "light":
             if isinstance(value, bool):
@@ -716,17 +787,31 @@ class EventRunner:
                 if pct <= 0:
                     await self.backend.call_service("light", "turn_off", {"entity_id": entity_id})
                 else:
-                    brightness = max(1, min(255, round(pct / 100.0 * 255)))
                     await self.backend.call_service(
-                        "light", "turn_on", {"entity_id": entity_id, "brightness": brightness}
+                        "light", "turn_on", {"entity_id": entity_id, "brightness": _pct_to_255(pct)}
                     )
+                return
+        if domain == "cover":
+            if isinstance(value, bool):
+                service = "open_cover" if value else "close_cover"
+                await self.backend.call_service("cover", service, {"entity_id": entity_id})
+                return
+            pct = _as_number(value)
+            if pct is not None:
+                await self.backend.call_service(
+                    "cover", "set_cover_position",
+                    {"entity_id": entity_id, "position": max(0, min(100, pct))},
+                )
                 return
         await self.backend.set_state_async(entity_id, _encode_state(value))
 
     async def _act(self, obj: str, name: str) -> None:
-        service = _ACTION_SERVICE.get(name, name)
         for entity_id in self._target_entities(obj):
             domain = entity_id.split(".", 1)[0]
+            service = (
+                _ACTION_SERVICE_BY_DOMAIN.get(domain, {}).get(name)
+                or _ACTION_SERVICE.get(name, name)
+            )
             await self.backend.call_service(domain, service, {"entity_id": entity_id})
 
     def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
@@ -1146,61 +1231,13 @@ def _check_constraint(value: Any, constraint: str) -> bool:
     return False
 
 
-_ACTION_SERVICE = {
-    "on": "turn_on",
-    "off": "turn_off",
-    "toggle": "toggle",
-    "open": "open_cover",
-    "close": "close_cover",
-    "start": "turn_on",
-    "kill": "turn_off",
-}
-
-
-def _read_value(entity_id: str, state: State) -> Any:
-    """ER7 ``:value``: brightness (0-100) for dimmable lights, else coerced."""
-    domain = entity_id.split(".", 1)[0]
-    if domain == "light" and "brightness" in state.attributes:
-        return _brightness_pct(state.attributes["brightness"])
-    return _coerce_value(state.state)
-
-
-def _brightness_pct(brightness: Any) -> int:
-    """Map a HASS 0-255 brightness attribute to ER7's 0-100 percent scale."""
-    try:
-        return max(0, min(100, round(float(brightness) / 255.0 * 100)))
-    except (TypeError, ValueError):
-        return 0
-
-
-def _coerce_value(s: str) -> Any:
-    """Lenient ``:value`` coercion: on/off -> bool, numeric -> float, else str."""
-    if s in ("on", "true"):
-        return True
-    if s in ("off", "false"):
-        return False
-    try:
-        return float(s)
-    except (TypeError, ValueError):
-        return s
-
-
-def _coerce(s: str) -> Any:
-    """Lenient value coercion: numeric strings become floats, else stay strings."""
-    try:
-        return float(s)
-    except (TypeError, ValueError):
-        return s
-
-
-def _as_number(value: Any) -> float | None:
-    """Return ``value`` as a float, or ``None`` (bools are not numbers here)."""
-    if isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+def _value_prop_name(domain: str, state: State | None) -> str:
+    """The real property name ``:value`` aliases (ER7 main-value legacy)."""
+    if domain == "light" and state is not None and "brightness" in state.attributes:
+        return "brightness"
+    if domain == "cover":
+        return "position"
+    return "value"
 
 
 def _encode_state(value: Any) -> str:
@@ -1255,13 +1292,6 @@ def _as_state(x: Any) -> State | None:
     return None
 
 
-_STATE_PROPS = frozenset({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
-
-# list reduce: 'any' for existentially-true props, 'all' for universally-true ones.
-_LIST_ANY = frozenset({"isOn", "breached", "isOpen", "isAnyOff"})
-_LIST_ALL = frozenset({"isOff", "safe", "isClosed", "isAllOn", "isDead"})
-
-
 def _property_field(entity_id: str, prop: str, state: State | None) -> str:
     """The raw HASS field (``state`` or an attribute) a property reads from."""
     domain = entity_id.split(".", 1)[0]
@@ -1270,12 +1300,17 @@ def _property_field(entity_id: str, prop: str, state: State | None) -> str:
     if prop == "value":
         if domain == "light" and state is not None and "brightness" in state.attributes:
             return "brightness"
+        if domain == "cover":
+            return "current_position"
         return "state"
     if prop == "temp":
+        if domain == "climate":
+            return "current_temperature"
         if state is not None and "current_temperature" in state.attributes:
             return "current_temperature"
         return "state"
-    return prop
+    attr = _PROP_ATTRIBUTE.get(prop)
+    return attr if attr is not None else prop
 
 
 def _raw_field_value(state: State | None, field: str) -> Any:

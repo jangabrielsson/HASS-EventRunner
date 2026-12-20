@@ -108,16 +108,43 @@ through to a generic rule (see below).
 
 | ER property | Read (expression) | Write/action (statement) | HASS mapping |
 |---|---|---|---|
-| `value` | light: `brightness` as 0-100 if dimmable, else coerced (on/off → bool, numeric → number, else string) | light: turn_on/turn_off (+ `brightness` 0-255); else set state (sim) | entity state / attributes |
+| `value` | light: `brightness` as 0-100 if dimmable, else coerced (on/off → bool, numeric → number, else string); cover: `current_position` | light: turn_on/turn_off (+ `brightness` 0-255); cover: set_cover_position; else set state (sim) | entity state / attributes |
 | `state` | `state == "on"` (bool) | set state (sim) | entity state |
 | `isOn` / `isOff` | `state == "on"` / `"off"` | — | |
 | `breached` / `safe` | "active" state (`"on"`/`"open"`/`"unlocked"`, domain-aware) | — | domain-aware predicate |
 | `isOpen` / `isClosed` | `state in ("open", ...)` / `("closed", ...)` | — | |
-| `temp` | `attributes.current_temperature` (climate) else `state` | — | |
-| `position` | `attributes.current_position` (cover) | set position | service |
-| `brightness` | `attributes.brightness` | set brightness | `light.turn_on` |
-| `on` / `off` / `toggle` | — (action only) | turn on/off/toggle | `homeassistant.turn_on/off/toggle` (generic), domain service where needed |
-| `open` / `close` | — | open/close | domain service (`cover.open_cover`, `lock.open`, …) |
+| `temp` | `current_temperature` (climate) else state | `climate.set_temperature` | attribute / state |
+| `position` | `current_position` (cover) | `cover.set_cover_position` | attribute |
+| `brightness` | `brightness` (light) | `light.turn_on` + `brightness` 0-255 | attribute |
+| `color` | `rgb_color` (light) | `light.turn_on` + `rgb_color` | attribute |
+| `temperature` | `color_temp` (light) | `light.turn_on` + `color_temp` | attribute |
+| `volume` | `volume_level` scaled 0-100 (media_player) | `media_player.volume_set` (0-1) | attribute |
+| `on` / `off` / `toggle` | — (action only) | turn on/off/toggle | `turn_on`/`turn_off`/`toggle` (near-universal) |
+| `open` / `close` / `stop` | — (action only) | open/close/stop | domain-aware (`cover.*_cover`, `valve.*_valve`, `lock.lock/unlock`) |
+| `play` / `pause` / `next` / `previous` | — (action only) | media transport | `media_player.media_*` |
+
+Actions resolve per entity **domain** (not device class): a verb is looked up in
+a domain table first, then falls back to the generic map. That is how `stop`
+means `cover.stop_cover`, `valve.stop_valve`, and `media_player.media_stop`
+respectively, and `open`/`close` mean the right service on cover vs lock vs
+valve. The table grows as integrations appear (ER7's per-device-type action
+classes, flattened to the HASS domain axis).
+
+Reads and writes are likewise domain-aware. Attribute-backed props read from
+the HASS attribute name (`temp`→`current_temperature`, `position`→
+`current_position`, `color`→`rgb_color`, `temperature`→`color_temp`), and a
+write maps to the domain's service (`cover.set_cover_position`,
+`climate.set_temperature`, `light.turn_on` + `brightness`/`rgb_color`). The
+`temp` facet on a *climate* reads the attribute, while on a temperature *sensor*
+it reads the entity state — the facet layer has already picked the right entity.
+
+`:value` is the ER7 **main value** and is an *alias* for the real property
+name where one exists: a dimmable light's `:value` ≡ `:brightness` (both
+0-100), a cover's `:value` ≡ `:position`. Where no more-specific name exists
+(switch, sensor, binary sensor, climate), `:value` is the coerced state.
+`brightness` is therefore reported on ER7's 0-100 scale, not HASS's raw 0-255.
+The explicit names (`brightness`, `temp`, `position`) read/write the same value
+and exist for rule readability, mirroring ER7's property aliases.
 
 Value semantics are **lenient** (locked §9.3). A ``:value`` read follows the
 ER7 device model:

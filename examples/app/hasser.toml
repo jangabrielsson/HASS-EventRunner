@@ -16,6 +16,8 @@ vars_file = ".hasser-vars.json"   # persisted $$var store (auto-created)
 motion = "MySensor"
 light  = "MyLight"
 button = "MyButton"
+switch = "MySwitch"
+player = "MyPlayer"
 
 [globals]
 # $name -> input helper entity ids, e.g.:

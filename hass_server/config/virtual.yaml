@@ -11,8 +11,54 @@ devices:
       persistent: true
       initial_availability: true
       support_brightness: true
+      initial_brightness: 255
   MyButton:
     - platform: button
       initial_value: 'off'
       persistent: true
       initial_availability: true
+  MyLight2:
+    - platform: light
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      support_brightness: true
+      support_color: true
+      support_color_temp: true
+      support_effect: true
+  MyPlayer:
+    - platform: media_player
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      initial_volume: 0
+  MyShades:
+    - platform: cover
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      open_close_duration: 10
+      open_close_tick: 1
+  MyLock:
+    - platform: lock
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+  MySwitch:
+    - platform: switch
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+  MyThermostat:
+    - platform: climate
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      initial_current_temperature: 20
+  MyAlarmPanel:
+    - platform: alarm_control_panel
+      initial_value: 'off'
+      persistent: true
+      initial_availability: true
+      arming_time: 5
+      trigger_time: 5

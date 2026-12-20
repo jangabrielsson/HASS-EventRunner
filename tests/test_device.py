@@ -114,6 +114,22 @@ def test_device_facet_auto_name():
     run(main())
 
 
+def test_climate_device_temp_facet():
+    # a climate device's temp facet reads current_temperature, not the state
+    # (the climate state is the HVAC mode, e.g. "heat").
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("climate.living", device_id="dev1")
+        b.register_device("dev1", name="Living thermostat")
+        b.set_state("climate.living", "heat", {"current_temperature": 21.5})
+        await er.refresh_registry()
+
+        assert er.eval("return livingThermostat:temp") == 21.5
+
+    run(main())
+
+
 def test_device_action_and_write():
     # light:on / motion:value = true act on the device's entities.
     async def main():

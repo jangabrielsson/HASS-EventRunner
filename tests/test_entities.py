@@ -154,6 +154,181 @@ def test_quoted_entity_id_action():
     run(main())
 
 
+def test_media_player_action_mapping():
+    # player:play/:stop map to HASS media_player.media_play / media_stop
+    # (media_player services are prefixed ``media_``).
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("media_player.p", "idle")
+        er.defvars({"player": "media_player.p"})
+        er.triggerVars.go = 0
+        calls: list[tuple[str, dict]] = []
+        er.backend.register_service("media_player", "media_play", lambda d: calls.append(("media_play", d)))
+        er.backend.register_service("media_player", "media_stop", lambda d: calls.append(("media_stop", d)))
+
+        er.rule("go == 1 => player:play")
+        er.rule("go == 2 => player:stop")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [("media_play", {"entity_id": "media_player.p"})]
+
+        calls.clear()
+        er.triggerVars.go = 2
+        await settle(er)
+        assert calls == [("media_stop", {"entity_id": "media_player.p"})]
+
+    run(main())
+
+
+def test_domain_aware_positional_actions():
+    # open/close/stop resolve per domain, not to a single global service.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("cover.sh", "closed")
+        er.backend.set_state("lock.door", "locked")
+        er.backend.set_state("valve.water", "closed")
+        er.defvars({"shade": "cover.sh", "door": "lock.door", "water": "valve.water"})
+        er.triggerVars.go = 0
+        calls: list[tuple[str, str]] = []
+        er.backend.register_service("cover", "stop_cover", lambda d: calls.append(("cover", "stop_cover")))
+        er.backend.register_service("lock", "unlock", lambda d: calls.append(("lock", "unlock")))
+        er.backend.register_service("valve", "open_valve", lambda d: calls.append(("valve", "open_valve")))
+
+        er.rule("go == 1 => shade:stop")
+        er.rule("go == 2 => door:open")
+        er.rule("go == 3 => water:open")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [("cover", "stop_cover")]
+
+        calls.clear()
+        er.triggerVars.go = 2
+        await settle(er)
+        assert calls == [("lock", "unlock")]
+
+        calls.clear()
+        er.triggerVars.go = 3
+        await settle(er)
+        assert calls == [("valve", "open_valve")]
+
+    run(main())
+
+
+def test_cover_position_read():
+    # cover:position reads the current_position attribute (not "position").
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("cover.blind", "open", {"current_position": 40})
+        er.defvars({"blind": "cover.blind"})
+        assert er.eval("return blind:position") == 40
+
+    run(main())
+
+
+def test_cover_position_write():
+    # cover:position = 40 calls cover.set_cover_position.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("cover.blind", "open")
+        er.defvars({"blind": "cover.blind"})
+        er.triggerVars.go = 0
+        calls: list[dict] = []
+        er.backend.register_service("cover", "set_cover_position", lambda d: calls.append(d))
+        er.rule("go == 1 => blind:position = 40")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [{"entity_id": "cover.blind", "position": 40}]
+
+    run(main())
+
+
+def test_climate_temp_read_and_write():
+    # climate:temp reads current_temperature; climate:temp = 22 sets it.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("climate.living", "heat", {"current_temperature": 21.5})
+        er.defvars({"thermo": "climate.living"})
+        assert er.eval("return thermo:temp") == 21.5
+
+        er.triggerVars.go = 0
+        calls: list[dict] = []
+        er.backend.register_service("climate", "set_temperature", lambda d: calls.append(d))
+        er.rule("go == 1 => thermo:temp = 22")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [{"entity_id": "climate.living", "temperature": 22}]
+
+    run(main())
+
+
+def test_light_color_read():
+    # light:color reads rgb_color (HASS uses rgb_color, not "color").
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.dim", "on", {"rgb_color": [255, 0, 0]})
+        er.defvars({"dim": "light.dim"})
+        assert er.eval("return dim:color") == [255, 0, 0]
+
+    run(main())
+
+
+def test_value_aliases_real_prop():
+    # :value is the ER7 "main value": brightness (dimmable light), position
+    # (cover). The real prop names read the same thing.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.dim", "on", {"brightness": 128})
+        er.backend.set_state("cover.blind", "open", {"current_position": 40})
+        er.defvars({"dim": "light.dim", "blind": "cover.blind"})
+
+        assert er.eval("return dim:value") == 50
+        assert er.eval("return dim:brightness") == 50
+        assert er.eval("return blind:value") == 40
+        assert er.eval("return blind:position") == 40
+
+    run(main())
+
+
+def test_media_player_volume():
+    # player:volume is 0-100 (scaled from volume_level 0-1); writing it calls
+    # media_player.volume_set with a 0-1 fraction.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("media_player.p", "playing", {"volume_level": 0.4})
+        er.defvars({"player": "media_player.p"})
+        assert er.eval("return player:volume") == 40
+
+        er.triggerVars.go = 0
+        calls: list[dict] = []
+        er.backend.register_service("media_player", "volume_set", lambda d: calls.append(d))
+        er.rule("go == 1 => player:volume = 70")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [{"entity_id": "media_player.p", "volume_level": 0.7}]
+
+    run(main())
+
+
+def test_media_player_volume_trigger():
+    # player:volume > 50 fires when the volume_level attribute crosses 50%.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("media_player.p", "playing", {"volume_level": 0.2})
+        er.defvars({"player": "media_player.p"})
+        rule = er.rule("player:volume > 50 => return player:volume")
+
+        er.backend.set_state("media_player.p", "playing", {"volume_level": 0.6})
+        await settle(er)
+        assert rule.result == 60
+
+    run(main())
+
+
 def test_nested_binding():
     # kitchen.sensor walks a nested HomeTable; defvars wins over a raw id.
     async def main():

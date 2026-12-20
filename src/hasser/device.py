@@ -12,6 +12,15 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .props import (
+    DOMAIN_FACET,
+    FACET_PROPERTY,
+    FACET_TABLE,
+    entity_type,
+    facet_for,
+    facet_property,
+)
+
 
 def device_id(uuid: str) -> str:
     """The canonical Hasser device identity string."""
@@ -36,70 +45,6 @@ def _unique(identifier: str, used: set[str]) -> str:
     candidate = f"{identifier}_{i}"
     used.add(candidate)
     return candidate
-
-
-# type (`<domain>_<device_class>`) -> ER7 facet name.
-# A starting table, to be grown/aligned against ER7's class props (§3.4.3).
-FACET_TABLE: dict[str, str] = {
-    "sensor_temperature": "temp",
-    "sensor_battery": "bat",
-    "sensor_illuminance": "lux",
-    "sensor_humidity": "hum",
-    "sensor_power": "power",
-    "sensor_energy": "energy",
-    "binary_sensor_motion": "breached",
-    "binary_sensor_occupancy": "breached",
-    "binary_sensor_presence": "breached",
-    "binary_sensor_door": "breached",
-    "binary_sensor_window": "breached",
-    "binary_sensor_opening": "breached",
-}
-
-# fallback facet by domain when there is no device_class
-DOMAIN_FACET: dict[str, str] = {
-    "light": "value",
-    "switch": "value",
-    "fan": "value",
-    "lock": "value",
-    "cover": "position",
-    "climate": "temp",
-    "sensor": "value",
-    "binary_sensor": "breached",
-}
-
-
-def entity_type(domain: str, device_class: str | None) -> str:
-    """Return the entity's type string (``<domain>_<device_class>`` or domain)."""
-    if device_class:
-        return f"{domain}_{device_class}"
-    return domain
-
-
-def facet_for(domain: str, device_class: str | None) -> str | None:
-    """Return the ER7 facet name for an entity, or ``None``."""
-    if device_class:
-        typed = f"{domain}_{device_class}"
-        if typed in FACET_TABLE:
-            return FACET_TABLE[typed]
-    return DOMAIN_FACET.get(domain)
-
-
-# facet -> the Hasser property to read from the facet's entity.
-# Most facets are aliases for the entity's primary value; a few are derived.
-FACET_PROPERTY: dict[str, str] = {
-    "value": "value",
-    "state": "state",
-    "isOn": "isOn",
-    "isOff": "isOff",
-    "breached": "breached",
-    "safe": "safe",
-    "position": "position",
-}
-
-
-def facet_property(facet: str) -> str:
-    """Return the Hasser property a facet reads (defaults to ``value``)."""
-    return FACET_PROPERTY.get(facet, "value")
 
 
 @dataclass(frozen=True)

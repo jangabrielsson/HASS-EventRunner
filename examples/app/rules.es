@@ -25,20 +25,26 @@ button:value => log('button pressed: %s', button:value)
 button:value => motion:value = true
 
 -- Heartbeat every minute.
-@@00:00:30 => log('hasser heartbeat')
+@@00:00:30 => log.yellow('hasser heartbeat')
 
 --#hasser_button_pressed{button_id='$b'} => log('button %s pressed', b)
 
 #hasser_button_pressed{button_id='$b'} => post(#device{id='b1',property='centralSceneEvent',value={keyId=b,keyAttr='Pressed'}})
 
-'b1':central.keyId => log('start');post(#fact{n=5,v=1})
+'b1':central.keyId == 1 => log('start');post(#fact{n=5,v=1})
 
 -- "Subroutine rules": #fact{...} heads pattern-match like Erlang/Prolog clauses.
 -- post(#fact{n=5,v=1}) computes 5! by recursion — each post(#fact{...}) is a call,
 -- and the $n>0 constraint is the guard that selects the recursive clause.
 
-post(#fact{n=5,v=1})
 #fact{n=0,v='$v'} => log('fact received: %s', v)
 #fact{n='$n>0',v='$v'} => post(#fact{n=n-1,v=n*v})
 
-log.red('Hello')
+log.red('Rudolph the Red-Nosed Reindeer')
+
+switch:isOn => log('switch is on'); wait(3sec); switch:off
+switch:isOff => log('switch is off')
+
+player:volume => log('player volume: %s', player:volume)
+'b1':central.keyId == 2 => player:toggle
+'b1':central.keyId == 3 => player:volume = 60
