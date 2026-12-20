@@ -34,6 +34,15 @@ Rules trigger on:
   bridge for ER7 compatibility;
 - time (`@HH:MM`, `@@interval`, `T1..T2`) and a persistent `$var` file store.
 
+## Documentation
+
+- **[es-tutorial.md](docs/es-tutorial.md)** — a step-by-step introduction, no
+  ER7 background assumed.
+- **[es-reference.md](docs/es-reference.md)** — the EventScript language and
+  property reference.
+- **[ER-spec.md](docs/ER-spec.md)** — the design spec and EventScript → Python
+  mapping (for maintainers).
+
 ## Quick start
 
 ```sh

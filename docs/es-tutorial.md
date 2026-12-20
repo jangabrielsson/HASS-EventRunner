@@ -1,0 +1,208 @@
+# EventScript Tutorial
+
+This tutorial builds a small set of home-automation rules step by step. It
+assumes you've never seen EventScript before — only that you have a Home
+Assistant instance (or are happy to run against the built-in fake one).
+
+You'll need the EventRunner service running, described in the root `README.md`.
+For the examples here you can run **offline** (no HASS needed) with:
+
+```sh
+eventrunner run examples/app/eventrunner.toml --offline
+```
+
+or against a real HASS by pointing the config at it (see the
+[reference](es-reference.md) §13).
+
+---
+
+## 1. The shape of a rule
+
+Every rule is **`condition => action`**: when the condition fires, the action
+runs.
+
+```text
+-- rules.es
+log("rules loaded")
+```
+
+That first line has no `=>`, so it's just evaluated once at load — it prints
+`rules loaded`. Now a real rule:
+
+```text
+@@00:00:05 => log("tick")
+```
+
+`@@interval` is a repeating timer, so this logs `tick` every five seconds. Run
+it and press Ctrl-C when you're bored.
+
+---
+
+## 2. Turning a light on with a motion sensor
+
+Say you have a motion sensor and a light. When the sensor **breaches** (detects
+motion), turn the light on:
+
+```text
+motion:breached => light:on
+```
+
+`motion` and `light` are the names you gave the devices. A `:prop` condition
+like `motion:breached` fires **when that property changes** — in this case when
+the sensor goes from safe to breached.
+
+Names resolve against the Home Assistant device name turned into `camelCase`
+(`"Kitchen light"` → `kitchenLight`), a `device_id=<uuid>` literal, or a
+`[bindings]` entry you define in `eventrunner.toml`:
+
+```toml
+[bindings]
+motion = "Hallway motion"
+light  = "Hallway light"
+```
+
+---
+
+## 3. Turning it off again after a delay
+
+Add a pause, then turn it off:
+
+```text
+motion:breached =>
+  light:on;
+  wait(2min);
+  light:off
+```
+
+`wait(2min)` pauses **this rule** for two (virtual) minutes, then continues.
+`5s`, `30sec`, `2min`, `1h`, `2d` all work.
+
+---
+
+## 4. Time-of-day triggers
+
+`@HH:MM` fires once a day at that time:
+
+```text
+@22:00 => light:off
+```
+
+`22:00..06:00` is a time window (true between the two times):
+
+```text
+22:00..06:00 & motion:breached => log("night motion")
+```
+
+The `&` joins a trigger with a **guard** — the rule only logs when the motion
+event happens *and* it's between 22:00 and 06:00.
+
+---
+
+## 5. Reacting to a button
+
+Buttons arrive as Home Assistant **events**, matched with `#name{...}`:
+
+```text
+#my_button{button_id='$b'} => log('button %s pressed', b)
+```
+
+`'$b'` binds the event's `button_id` field to a local `b` you can use in the
+action. You can also constrain a binding:
+
+```text
+#sensor{value='$v>100'} => log('high: %s', v)
+```
+
+The full button/remote story is in the [reference](es-reference.md) §12 — it
+ends with `btn:key == '1:initial_press'` style rules.
+
+---
+
+## 6. Remembering things with `$variables`
+
+Rules are short-lived, so to remember state across runs use a `$var`. It's
+written to a file and survives a restart:
+
+```text
+#sensor{value='$v'} => $last = v
+@@00:01 => log("last value: %s", $last)
+```
+
+Read it anywhere: `$last`.
+
+`local x = …` is a per-rule temporary; a bare `x = …` is a script-wide
+assignment available to later rules.
+
+---
+
+## 7. Weekdays and dates (cron guards)
+
+Guards let you ask "is it the weekend?" etc.:
+
+```text
+motion:breached & wday('fri-sat') => log("weekend motion")
+```
+
+`wday('mon-fri')`, `month('jan,mar,jun')`, `day('1,3,5')`, and the full
+`date("min hour day month wday")` are covered in the
+[reference](es-reference.md) §11.
+
+---
+
+## 8. Sunrise and sunset
+
+With `[location]` set in the config, the solar constants and triggers work:
+
+```text
+@sunset => light:on
+@sunrise => light:off
+```
+
+`@sunset+00:10` runs ten minutes after sunset. The values are also readable:
+`sunset`, `sunrise`, `dawn`, `dusk` (seconds since midnight).
+
+---
+
+## 9. Fast-forwarding time for tests
+
+When you're developing schedules, you don't want to wait real days. Run
+offline and pin the clock, then speed it up:
+
+```text
+%%clock 2027-12-20T07:00:00
+%%speed instant
+%%exit 168     -- stop after 168 virtual hours (a week)
+
+@sunset & wday('mon') => log("Monday sunset!")
+```
+
+- `%%clock` pins the start time.
+- `%%speed instant` jumps straight from one timer to the next, so a week of
+  schedules runs in seconds.
+- `%%exit 168` stops the run after 168 virtual hours.
+
+A numeric `%%speed 60` runs 60× real time instead.
+
+---
+
+## 10. Stopping on a condition
+
+A rule can end the whole run — useful for shell test scripts:
+
+```text
+#test{status='$s'} & s == 'done' => exit(0)
+#test{status='$s'} & s == 'failed' => exit(1)
+```
+
+`exit(code)` stops the process with that exit code.
+
+---
+
+## Where to go next
+
+- **[es-reference.md](es-reference.md)** — the full language and property
+  reference.
+- **[ER-spec.md](ER-spec.md)** — the design spec and EventScript→Python
+  mapping (for maintainers).
+- **`examples/`** — working rule files (`rules.es`, `schedule.es`,
+  `test-hue.es`).
