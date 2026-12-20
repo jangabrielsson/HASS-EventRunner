@@ -145,3 +145,21 @@ def test_between_window_day_guard_false():
         assert rule.result is None
 
     run(main())
+
+
+def test_between_window_negated_guard_fires_on_leave():
+    # Leaving the window is a trigger too, so `x & !(window)` fires just after stop.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("21:59:59"))))
+        er.eval("motion = 'binary_sensor.m'")
+        er.backend.set_state("binary_sensor.m", "on")
+        rule = er.rule("motion:breached & !(22:00..23:00) => return 'out'")
+        await er.backend.advance(3602)  # 23:00:01 — just after the window
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert rule.result == "out"
+
+    run(main())

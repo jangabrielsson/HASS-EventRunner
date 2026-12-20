@@ -29,13 +29,17 @@ There is also the wordier **`when condition then action`** form:
 when motion:breached then light:on
 ```
 
-Multiple actions are separated by semicolons or written one per line:
+Multiple actions are separated by semicolons on one line, or by putting them
+on **indented** continuation lines. A line starting at the left margin begins a
+new rule; anything indented under a `=>` belongs to that rule:
 
 ```text
 motion:breached =>
   light:on;
   wait(5min);
   light:off
+
+nextRule:on       -- a new rule (column 0)
 ```
 
 A line is a **condition** (`=>` present) or a **bare expression** evaluated at
@@ -94,7 +98,10 @@ Resolution order (first match wins):
    (`"Bedroom light"` → `bedroomLight`).
 3. a `[bindings]` entry from `eventrunner.toml`.
 4. a bare-assigned variable (§7).
-5. a raw entity id (`light.kitchen`), or a quoted one (`'light.kitchen'`).
+5. a raw entity id, written **quoted** — `'light.kitchen'`.
+
+A bare `light.kitchen` is **not** a raw entity id: the dot is table access
+(`kitchen` key of the `light` table). Quote it to force the literal entity id.
 
 You can bind a friendlier name in the config file:
 
@@ -127,7 +134,7 @@ bedroom:on
 | `temperature` | Light color temperature. |
 | `bat` / `lux` / `hum` / `power` / `energy` | Battery, illuminance, humidity, power, energy sensor facets. |
 | `central` | The last `centralSceneEvent` value (button events). |
-| `key` | The last button key as `"keyId:keyAttr"`, e.g. `"1:initial_press"`. |
+| `key` | The last button key as `"keyId:keyAttribute"`, e.g. `"1:initial_press"`. |
 | `trigger` | Always true on a property change — fire on *any* value (head suffix, §10). |
 
 Properties not listed here map to a Home Assistant attribute of the same name.
@@ -212,7 +219,7 @@ motion:breached & wday('fri-sat') => log("weekend motion")
 |---|---|
 | `@HH:MM` (or `@HH:MM:SS`) | Daily at that time. |
 | `@@interval` | Repeat every interval (`@@5s`, `@@00:01:00`). |
-| `22:00..06:00` | Time window (true between the two times; fires at the boundaries). |
+| `22:00..06:00` | Time window (see below). |
 | `@sunrise` / `@sunset` / `@dawn` / `@dusk` | Daily at that solar time. Offsets: `@sunset+00:10`. |
 
 ```text
@@ -220,6 +227,25 @@ motion:breached & wday('fri-sat') => log("weekend motion")
 @@00:00:05 => log("heartbeat")
 @sunset => light:on
 ```
+
+A **time window** `22:00..23:00` is true between the two times, and it *is* a
+trigger — it fires on the two transitions, entering the window (at `22:00:00`)
+and leaving it (just after `23:00:00`). It's usually combined with another
+trigger as a guard:
+
+```text
+sensor:breached & 22:00..23:00 => log("in the window")
+```
+
+If the sensor breaches at `21:59:59` and is still breached at `22:00:00`, this
+fires when the window starts. The leaving transition exists so the negated form
+also works:
+
+```text
+sensor:breached & !(22:00..23:00) => log("outside the window")
+```
+
+fires just after `23:00:00` if still breached.
 
 ### Custom events
 
@@ -241,7 +267,7 @@ post({type='alarm', level='high'})    -- equivalent long form
 ```
 
 `post(#device{id='device_id=…', property='centralSceneEvent', value={keyId=1,
-keyAttr='pressed'}})` is the bridge for button/remote events (§12).
+keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 
 ---
 
@@ -266,7 +292,8 @@ while cond do ... end
 repeat ... until cond
 for i = 1, 10 do ... end          -- numeric, optional ,step
 for i = 1, 10, 2 do ... end
-for k, v in table do ... end      -- iterator
+for k, v in pairs(t) do ... end  -- key/value pairs (array then hash)
+for i, v in ipairs(t) do ... end -- array part only
 ```
 
 `return VALUE` ends the rule; `break` exits a loop.
@@ -297,9 +324,10 @@ for k, v in table do ... end      -- iterator
 | `math.abs/max/min/floor/ceil/sqrt` | Math helpers. |
 | `json.encode(v)` / `json.decode(s)` | JSON round-trip. |
 
-The solar constants `sunrise`, `sunset`, `dawn`, `dusk` are plain values
-(seconds since midnight, recomputed daily) usable in any expression:
-`sunset - HHMM()`.
+The solar constants `sunrise`, `sunset`, `dawn`, `dusk` are plain integers —
+seconds since midnight, recomputed daily. They're meant for the `@sunset`
+triggers and for numeric comparisons (`sunset > 16*3600`). (`HHMM()` returns a
+**string** for logging, so don't do arithmetic on it.)
 
 ---
 
@@ -316,7 +344,7 @@ Index with `t[1]` or `t.name`; use `pairs(t)`/`ipairs(t)` in `for` loops.
 
 ---
 
-## 10. `event`, `:central`, `:key`, `:trigger`
+## 10. The `event` variable and `:trigger`
 
 Inside a rule action, **`event`** is the triggering event.
 
@@ -324,12 +352,8 @@ Inside a rule action, **`event`** is the triggering event.
 #hue_event{id='$id', type='$t'} => log('got %s', event)
 ```
 
-- **`:central`** returns the last `centralSceneEvent` value for a device
-  (`btn:central.keyId`, `btn:central.keyAttr`).
-- **`:key`** is a shorthand: `btn:key` is `"keyId:keyAttr"`, so
-  `btn:key == '1:initial_press'` matches a single button press.
-- **`:trigger`** is a head suffix meaning "fire on any value change, whatever
-  the value": `star:state:trigger => log(...)` runs on both on and off.
+**`:trigger`** is a head suffix meaning "fire on any value change, whatever the
+value": `star:state:trigger => log(...)` runs on both the on and off edges.
 
 ---
 
@@ -358,20 +382,32 @@ for you.
 
 ---
 
-## 12. Buttons and remotes
+## 12. Buttons, remotes, `:central`, `:key`
 
 Buttons have no single Home Assistant shape, so you write a small translation
-rule to normalize whatever HASS emits into a `centralSceneEvent`:
+rule to normalize whatever HASS emits into a `centralSceneEvent` source
+trigger:
 
 ```text
 #hue_event{device_id='$did', subtype='$s', type='$t'} =>
   post(#device{id="device_id="++did, property='centralSceneEvent',
-              value={keyId=s, keyAttr=t}})
+              value={keyId=s, keyAttribute=t}})
+```
 
+The canonical value shape is `{keyId=<key>, keyAttribute=<attr>}`. Once a
+button is translated to that, two properties match it:
+
+- **`:central`** — the last value (`btn:central.keyId`,
+  `btn:central.keyAttribute`).
+- **`:key`** — a shorthand returning `"keyId:keyAttribute"`, so
+  `btn:key == '1:initial_press'` matches a single press.
+
+```text
 HueButton:key == '1:initial_press' => log("button 1 pressed")
 ```
 
-Then `btn:key` / `btn:central` match any button source the same way.
+We intend to ship standard translations for common integrations (e.g. Hue
+buttons); the rule above shows the pattern to add for anything else.
 
 ---
 

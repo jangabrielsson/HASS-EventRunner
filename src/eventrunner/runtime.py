@@ -1122,7 +1122,10 @@ class EventRunner:
 
     def _schedule_between(self, rule: Rule, start: float, stop: float) -> None:
         now = self.backend.now()
-        delay = min(_next_daily(now, start), _next_daily(now, stop))
+        # Fire on the two transitions: entering (``start``) and leaving (``stop+1``)
+        # so both ``x & window`` and ``x & !window`` guards work at the edges.
+        leave = (stop + 1) % 86400.0
+        delay = min(_next_daily(now, start), _next_daily(now, leave))
         self._schedule(delay, lambda: self._fire_between(rule, start, stop))
 
     def _fire_between(self, rule: Rule, start: float, stop: float) -> None:
