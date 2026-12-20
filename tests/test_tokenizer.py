@@ -2,7 +2,7 @@
 
 import pytest
 
-from hasser.compiler.tokenizer import TokenizeError, TokenStream, tokenize
+from eventrunner.compiler.tokenizer import TokenizeError, TokenStream, tokenize
 
 
 def pairs(source):

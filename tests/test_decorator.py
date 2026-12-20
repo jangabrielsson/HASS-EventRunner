@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hasser.runtime import EventRunner
+from eventrunner.runtime import EventRunner
 
 
 async def drain(n: int = 5):

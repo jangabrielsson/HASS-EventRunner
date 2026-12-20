@@ -2,13 +2,13 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Hasser: run rules (HASS test container)",
+      "name": "EventRunner: run rules (HASS test container)",
       "type": "debugpy",
       "request": "launch",
-      "module": "hasser",
+      "module": "eventrunner",
       "args": [
         "run", 
-        "examples/app/hasser.toml",
+        "examples/app/eventrunner.toml",
         "--url",
         "ws://localhost:8123/api/websocket",
         "--token-file",
@@ -21,13 +21,13 @@
       "justMyCode": false
     },
     {
-      "name": "Hasser: run rules (offline FakeHass)",
+      "name": "EventRunner: run rules (offline FakeHass)",
       "type": "debugpy",
       "request": "launch",
-      "module": "hasser",
+      "module": "eventrunner",
       "args": [
         "run", 
-        "examples/app/hasser.toml", 
+        "examples/app/eventrunner.toml", 
         "--rules",
         "${file}",
         "--offline"
@@ -37,7 +37,7 @@
       "justMyCode": false
     },
     {
-      "name": "Hasser: tests",
+      "name": "EventRunner: tests",
       "type": "debugpy",
       "request": "launch",
       "module": "pytest",

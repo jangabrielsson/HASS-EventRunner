@@ -1,9 +1,9 @@
-# HASSer
+# EventRunner
 
 EventScript-style home-automation rules for Home Assistant — a Python port, "in
 the spirit of" the Fibaro HC3 framework EventRunner7 (ER7).
 
-HASSer compiles ER7-style rules to **Python** (using `asyncio`), instead of
+EventRunner compiles ER7-style rules to **Python** (using `asyncio`), instead of
 reimplementing ER7's continuation-passing CSP VM. The design rationale and the
 EventScript → Python mapping live in [`ER-spec.md`](docs/ER-spec.md).
 
@@ -50,16 +50,16 @@ python3 -m venv .venv
 
 ```sh
 # offline — no HASS needed (in-process FakeHass)
-.venv/bin/python -m hasser run examples/app/hasser.toml --offline
+.venv/bin/python -m eventrunner run examples/app/eventrunner.toml --offline
 
 # live — needs a long-lived token at .hass_token (see examples/app/README.md)
-.venv/bin/python -m hasser run examples/app/hasser.toml
+.venv/bin/python -m eventrunner run examples/app/eventrunner.toml
 ```
 
 Or inspect the generated Python for a rule file:
 
 ```sh
-.venv/bin/python -m hasser compile examples/app/rules.es
+.venv/bin/python -m eventrunner compile examples/app/rules.es
 ```
 
 ## HASS test environment
@@ -71,7 +71,7 @@ no Docker) with virtual devices to develop against. See
 ## Project layout
 
 ```
-src/hasser/          the package (compiler, runtime, HASS backends, CLI)
+src/eventrunner/          the package (compiler, runtime, HASS backends, CLI)
 tests/               pytest suite (ported in spirit from ER7's tests)
 examples/app/        a runnable service config + rules
 hass_server/         HASS container test environment
@@ -82,14 +82,14 @@ docs/decisions/       architectural decision records (ADRs)
 ## CLI
 
 ```
-hasser run CONFIG.toml [--offline] [--rules FILE] [--url URL]
+eventrunner run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                       [--token TOKEN | --token-file PATH]
                       [--clock TIME] [--speed N]
-hasser compile FILE.es               print compiled Python for each rule
+eventrunner compile FILE.es               print compiled Python for each rule
 ```
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
-the corresponding `hasser.toml` values. `clock`/`speed` can also be set per
+the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per
 rules file with a `%%clock` / `%%speed` header line.
 
 ## License

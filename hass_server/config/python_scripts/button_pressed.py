@@ -1,1 +1,1 @@
-hass.bus.fire("hasser_button_pressed", {"button_id": data.get("button_id", "")})
+hass.bus.fire("eventrunner_button_pressed", {"button_id": data.get("button_id", "")})

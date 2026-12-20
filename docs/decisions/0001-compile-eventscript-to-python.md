@@ -14,8 +14,8 @@ Porting that VM to Python would reimplement what Python already provides.
 Compile EventScript rules to **Python source**. `wait(sec)` becomes
 `await asyncio.sleep(sec)`; Python's task cancellation provides `single` for
 free; the "runtime" shrinks to a small host library (`EventRunner` + `env`).
-One codegen, two entry points: AOT `hasser compile` emits `.py`, and
-`hasser run` / `eval` compile in memory.
+One codegen, two entry points: AOT `eventrunner compile` emits `.py`, and
+`eventrunner run` / `eval` compile in memory.
 
 ## Consequences
 

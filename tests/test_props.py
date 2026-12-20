@@ -5,7 +5,7 @@ import copy
 
 import pytest
 
-import hasser.props as props
+import eventrunner.props as props
 
 _TABLES = [
     "PROP_ATTRIBUTE",
@@ -61,7 +61,7 @@ def test_override_affects_read_and_trigger_field():
     # field (the same PROP_ATTRIBUTE table drives both).
     props.load_overrides({"prop_attribute": {"brightness": "level"}})
 
-    from hasser.runtime import EventRunner
+    from eventrunner.runtime import EventRunner
 
     async def main():
         er = EventRunner()
@@ -77,7 +77,7 @@ def test_override_action_service_affects_act():
     # A custom verb maps to a custom service name via action_service_by_domain.
     props.load_overrides({"action_service_by_domain": {"media_player": {"play": "go"}}})
 
-    from hasser.runtime import EventRunner
+    from eventrunner.runtime import EventRunner
 
     async def main():
         er = EventRunner()

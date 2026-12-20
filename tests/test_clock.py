@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hasser.clock import RealClock, VirtualClock, format_now, offset_for, parse_clock
+from eventrunner.clock import RealClock, VirtualClock, format_now, offset_for, parse_clock
 
 
 def run(coro):
@@ -64,10 +64,10 @@ def test_log_timestamp_follows_clock(caplog):
     # log() timestamps come from the runtime's clock, not the wall clock.
     import logging
 
-    from hasser.hass.fake import FakeHass
-    from hasser.runtime import EventRunner
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
 
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner(

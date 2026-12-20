@@ -1,4 +1,4 @@
-"""Enable ``python -m hasser``."""
+"""Enable ``python -m eventrunner``."""
 
 from .cli import main
 

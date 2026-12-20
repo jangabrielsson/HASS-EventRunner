@@ -2,8 +2,8 @@
 
 import asyncio
 
-from hasser.device import device_id, entity_type, facet_for, to_identifier
-from hasser.runtime import EventRunner
+from eventrunner.device import device_id, entity_type, facet_for, to_identifier
+from eventrunner.runtime import EventRunner
 
 
 def run(coro):

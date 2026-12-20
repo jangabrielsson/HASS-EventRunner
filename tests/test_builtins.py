@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from hasser.engine import Evaluator
+from eventrunner.engine import Evaluator
 
 
 @pytest.fixture
@@ -35,21 +35,21 @@ def test_log_returns_formatted_string(er):
 def test_log_line_has_timestamp(caplog):
     import re
 
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
     er = Evaluator()
     assert er.eval("return log('hello %d', 42)") == "hello 42"  # return stays clean
     assert re.search(r"\[\d\d-\d\d-\d\d\]\[\d\d:\d\d:\d\d\]: hello 42", caplog.text)
 
 
 def test_log_colored(caplog):
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
     er = Evaluator()
     assert er.eval("return log.red('hello')") == "hello"  # return stays clean
     assert "\033[31m" in caplog.records[-1].getMessage()  # red ANSI
 
 
 def test_log_colored_bright(caplog):
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
     er = Evaluator()
     assert er.eval("return log.bright_green('ok')") == "ok"
     assert "\033[92m" in caplog.records[-1].getMessage()
@@ -57,7 +57,7 @@ def test_log_colored_bright(caplog):
 
 def test_log_colored_bare_statement(caplog):
     # log.red('hi') as a bare statement (no return) parses and runs.
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
     er = Evaluator()
     er.eval("log.red('hi')")
     assert "\033[31m" in caplog.records[-1].getMessage()

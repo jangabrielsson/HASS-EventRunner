@@ -1,4 +1,4 @@
-"""hasser — EventRunner-style rules for Home Assistant.
+"""eventrunner — EventRunner-style rules for Home Assistant.
 
 A small runtime that compiles EventScript-style rules to Python (using
 ``asyncio`` instead of ER7's continuation-passing VM) and runs them against a
@@ -14,4 +14,4 @@ __version__ = "0.1.0"
 # records still propagate to the root logger for the app (CLI or HASS) to handle.
 import logging as _logging
 
-_logging.getLogger("hasser").addHandler(_logging.NullHandler())
+_logging.getLogger("eventrunner").addHandler(_logging.NullHandler())

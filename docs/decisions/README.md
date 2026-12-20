@@ -22,7 +22,7 @@ examples. ADRs hold the *why* behind individual decisions; the spec holds the
 | [0006](0006-rule-modifiers-deferred.md) | Rule modifiers deferred out of the MVP | Accepted |
 
 Two trivial §9 items don't warrant dedicated ADRs: the **package name**
-(`hasser`) and the **one-codegen-two-entry-points** compile target (already part
+(`eventrunner`) and the **one-codegen-two-entry-points** compile target (already part
 of [0001](0001-compile-eventscript-to-python.md)).
 
 ## Adding an ADR

@@ -1,11 +1,11 @@
 # props.toml — override/extend the built-in :prop -> HASS mapping.
 #
-# This file is OPTIONAL. Point hasser.toml at it with:
+# This file is OPTIONAL. Point eventrunner.toml at it with:
 #
 #   [runner]
 #   props_file = "props.toml"
 #
-# Each section merges over the defaults in src/hasser/props.py:
+# Each section merges over the defaults in src/eventrunner/props.py:
 #   - dict tables merge (your value replaces the built-in one for that key)
 #   - list tables extend (your names are added to the built-in set)
 #

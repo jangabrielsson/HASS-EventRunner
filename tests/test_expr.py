@@ -8,7 +8,7 @@ loops) come next and are noted at the bottom.
 
 import pytest
 
-from hasser.engine import Evaluator
+from eventrunner.engine import Evaluator
 
 
 @pytest.fixture

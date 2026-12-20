@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hasser.hass.fake import FakeHass
+from eventrunner.hass.fake import FakeHass
 
 
 def run(coro):

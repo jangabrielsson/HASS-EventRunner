@@ -1,4 +1,4 @@
-"""The Hasser service: load config + rules, connect to HASS, run forever.
+"""The EventRunner service: load config + rules, connect to HASS, run forever.
 
 Config is TOML; rules are EventScript in ``rules.es`` (see ``read_rules`` for
 the format: ``%%directives``, single- and multi-line rules, ``--`` comments).
@@ -21,7 +21,7 @@ from .model import Event
 from .props import load_overrides
 from .runtime import EventRunner
 
-logger = logging.getLogger("hasser")
+logger = logging.getLogger("eventrunner")
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
@@ -131,13 +131,13 @@ def _read_token(hass: dict[str, Any], base: Path) -> str:
 def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     try:
         er.rule(source, **opts)
-        logger.info("[hasser] rule: %s", source)
+        logger.info("[eventrunner] rule: %s", source)
     except parser.ParseError:
         # No ``=>`` — a bare expression/statement, evaluated in place.
         er.eval(source)
-        logger.info("[hasser] expr: %s", source)
+        logger.info("[eventrunner] expr: %s", source)
     except Exception as exc:  # noqa: BLE001 — report and continue
-        logger.info("[hasser] ERROR in rule %r: %s", source, exc)
+        logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
 
 
 async def run(
@@ -176,7 +176,7 @@ async def run(
     if props_file:
         overrides = load_config(base / props_file)
         load_overrides(overrides)
-        logger.info("[hasser] loaded props overrides from %s", props_file)
+        logger.info("[eventrunner] loaded props overrides from %s", props_file)
 
     # Read the rules file up front: its header may set clock/speed.
     rules_file = runner_cfg.get("rules_file", "rules.es")
@@ -185,7 +185,7 @@ async def run(
         rules_path = base / rules_path
     parsed = read_rules(rules_path)
 
-    # clock/speed precedence: CLI > rules-file header > hasser.toml.
+    # clock/speed precedence: CLI > rules-file header > eventrunner.toml.
     clock_value = clock if clock is not None else (
         parsed.settings.get("clock") or runner_cfg.get("clock")
     )
@@ -209,9 +209,9 @@ async def run(
                 backend.set_state(entity_id, "off")
         vars_file = None
         if scale is not None and scale > 0:
-            logger.info("[hasser] offline mode (FakeHass) x%s speed", speed_value)
+            logger.info("[eventrunner] offline mode (FakeHass) x%s speed", speed_value)
         else:
-            logger.info("[hasser] offline mode (FakeHass)")
+            logger.info("[eventrunner] offline mode (FakeHass)")
     else:
         ws_url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
         access_token = _read_token(hass_cfg, base)
@@ -224,7 +224,7 @@ async def run(
         vars_file = runner_cfg.get("vars_file")
         if vars_file:
             vars_file = str(base / vars_file)
-        logger.info("[hasser] connecting to %s", ws_url)
+        logger.info("[eventrunner] connecting to %s", ws_url)
 
     er = EventRunner(backend, vars_file=vars_file)
     er.defvars(bindings)
@@ -250,7 +250,7 @@ async def run(
     if offline and scale is not None and scale > 0:
         ticker = asyncio.create_task(clock_obj.run_at(scale, stop))
 
-    logger.info("[hasser] running (Ctrl-C to stop)")
+    logger.info("[eventrunner] running (Ctrl-C to stop)")
     try:
         await stop.wait()
     except (KeyboardInterrupt, asyncio.CancelledError):
@@ -259,4 +259,4 @@ async def run(
         if ticker is not None:
             ticker.cancel()
         await er.shutdown()
-    logger.info("[hasser] stopped")
+    logger.info("[eventrunner] stopped")

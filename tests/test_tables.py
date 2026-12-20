@@ -2,7 +2,7 @@
 
 import pytest
 
-from hasser.engine import Evaluator
+from eventrunner.engine import Evaluator
 
 
 @pytest.fixture

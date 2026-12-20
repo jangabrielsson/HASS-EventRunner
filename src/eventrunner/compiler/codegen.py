@@ -17,7 +17,7 @@ to reproduce Lua's "multiple return truncates to first value" semantics.
 
 from __future__ import annotations
 
-from hasser.compiler import ast
+from eventrunner.compiler import ast
 
 __all__ = ["generate", "generate_rule"]
 

@@ -16,7 +16,7 @@ from typing import Any
 from .clock import display_now, format_now
 from .table import Table
 
-logger = logging.getLogger("hasser")
+logger = logging.getLogger("eventrunner")
 
 
 def concat(a: Any, b: Any) -> str:

@@ -1,4 +1,4 @@
-"""Core value types shared across hasser: HASS states and events."""
+"""Core value types shared across eventrunner: HASS states and events."""
 
 from __future__ import annotations
 

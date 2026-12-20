@@ -1,11 +1,11 @@
-"""Persistent-variable tests: ``$var`` (HASS-global) and ``$$var`` (Hasser-local)."""
+"""Persistent-variable tests: ``$var`` (HASS-global) and ``$$var`` (EventRunner-local)."""
 
 import asyncio
 import json
 
 import pytest
 
-from hasser.runtime import EventRunner
+from eventrunner.runtime import EventRunner
 
 
 async def drain(n: int = 5):
@@ -45,7 +45,7 @@ def test_global_var_trigger():
     run(main())
 
 
-# --- $$var (Hasser-local persistent) ----------------------------------------
+# --- $$var (EventRunner-local persistent) ----------------------------------------
 
 def test_local_var_read_write():
     er = EventRunner()

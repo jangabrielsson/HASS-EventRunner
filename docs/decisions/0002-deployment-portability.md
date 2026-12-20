@@ -5,7 +5,7 @@ Date: 2026-12-19
 
 ## Context
 
-HASSer runs today as a standalone process talking to HASS over WebSocket. Two
+EventRunner runs today as a standalone process talking to HASS over WebSocket. Two
 future deployment shapes are on the table:
 
 - **HASS add-on** (Supervisor container): keeps the standalone process model,
@@ -45,7 +45,7 @@ Keep the engine backend-agnostic and avoid owning process-level concerns:
   an integration is one new backend implementation.
 - (−) Small future-proofing refactors remain (none change behaviour today):
   - route `builtins.log` / `runtime` status / `app` status through
-    `logging.getLogger("hasser")` instead of `print()`;
+    `logging.getLogger("eventrunner")` instead of `print()`;
   - give `app.run()` an injectable shutdown event and cancel all tracked tasks;
   - centralize task/subscription registration for `async_unload` teardown;
   - disable ANSI colours when stdout is not a TTY.

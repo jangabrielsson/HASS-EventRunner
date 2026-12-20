@@ -8,8 +8,8 @@ import asyncio
 import os
 import sys
 
-from hasser.hass.ws import WebsocketHass
-from hasser.runtime import EventRunner
+from eventrunner.hass.ws import WebsocketHass
+from eventrunner.runtime import EventRunner
 
 URL = "ws://localhost:8123/api/websocket"
 

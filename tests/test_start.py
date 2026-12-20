@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from hasser.app import _register, read_rules
-from hasser.runtime import EventRunner
+from eventrunner.app import _register, read_rules
+from eventrunner.runtime import EventRunner
 
 
 async def drain(n: int = 5):
@@ -94,7 +94,7 @@ def test_without_start_does_not_fire_at_load():
 def test_register_bare_expression(caplog):
     # Expressions run top-to-bottom (log markers in order), and a post before
     # its rules still reaches them because user-event matching is deferred.
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner()

@@ -10,7 +10,7 @@ import logging
 
 import pytest
 
-from hasser.runtime import EventRunner
+from eventrunner.runtime import EventRunner
 
 
 async def settle(er: EventRunner, seconds: float = 0.0):
@@ -260,8 +260,8 @@ def test_central_is_a_trigger():
 
 
 def test_syslog_hass_logs_received_events(caplog):
-    # syslog('HASS') logs the raw events Hasser is subscribed to receive.
-    caplog.set_level(logging.INFO, logger="hasser")
+    # syslog('HASS') logs the raw events EventRunner is subscribed to receive.
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner()
@@ -282,7 +282,7 @@ def test_syslog_hass_logs_received_events(caplog):
 
 def test_syslog_hass_star_logs_unsubscribed_event(caplog):
     # syslog('HASS*') subscribes to '*' and logs events no rule subscribes to.
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner()
@@ -297,7 +297,7 @@ def test_syslog_hass_star_logs_unsubscribed_event(caplog):
 
 def test_syslog_hass_star_logs_once(caplog):
     # With HASS* the '*' delivery logs an event once (no double log).
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner()
@@ -312,7 +312,7 @@ def test_syslog_hass_star_logs_once(caplog):
 
 def test_syslog_source_trigger(caplog):
     # syslog('sourceTrigger') logs the materialized #device sourceTrigger.
-    caplog.set_level(logging.INFO, logger="hasser")
+    caplog.set_level(logging.INFO, logger="eventrunner")
 
     async def main():
         er = EventRunner()

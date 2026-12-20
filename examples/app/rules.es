@@ -1,13 +1,13 @@
--- Hasser test app — EventScript rules.
--- Bindings (motion / light / button) come from hasser.toml [bindings].
+-- EventRunner test app — EventScript rules.
+-- Bindings (motion / light / button) come from eventrunner.toml [bindings].
 
 -- #startup => syslog('HASS')
 
--- Run once when Hasser starts.
-#startup => log('hasser started')
+-- Run once when EventRunner starts.
+#startup => log('eventrunner started')
 
 -- %%start evaluates the CONDITION at load (ER7 `.start()`): if the motion
--- sensor is already breached when Hasser starts, turn the light on.
+-- sensor is already breached when EventRunner starts, turn the light on.
 %%start
 motion:breached => light:on
 
@@ -25,11 +25,11 @@ button:value => log('button pressed: %s', button:value)
 button:value => motion:value = true
 
 -- Heartbeat every minute.
-@@00:00:30 => log.yellow('hasser heartbeat')
+@@00:00:30 => log.yellow('eventrunner heartbeat')
 
---#hasser_button_pressed{button_id='$b'} => log('button %s pressed', b)
+--#eventrunner_button_pressed{button_id='$b'} => log('button %s pressed', b)
 
-#hasser_button_pressed{button_id='$b'} => post(#device{id='b1',property='centralSceneEvent',value={keyId=b,keyAttr='Pressed'}})
+#eventrunner_button_pressed{button_id='$b'} => post(#device{id='b1',property='centralSceneEvent',value={keyId=b,keyAttr='Pressed'}})
 
 'b1':central.keyId == 1 => log('start');post(#fact{n=5,v=1})
 

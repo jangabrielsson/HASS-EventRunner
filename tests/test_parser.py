@@ -2,8 +2,8 @@
 
 import pytest
 
-from hasser.compiler import ast
-from hasser.compiler.parser import ParseError, parse, parse_rule
+from eventrunner.compiler import ast
+from eventrunner.compiler.parser import ParseError, parse, parse_rule
 
 
 def test_return_arithmetic_precedence():

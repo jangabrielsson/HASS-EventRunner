@@ -179,7 +179,7 @@ DOMAIN_FACET: dict[str, str] = {
     "binary_sensor": "breached",
 }
 
-# facet -> the Hasser property to read from the facet's entity.
+# facet -> the EventRunner property to read from the facet's entity.
 # Most facets are aliases for the entity's primary value; a few are derived.
 FACET_PROPERTY: dict[str, str] = {
     "value": "value",
@@ -210,7 +210,7 @@ def facet_for(domain: str, device_class: str | None) -> str | None:
 
 
 def facet_property(facet: str) -> str:
-    """Return the Hasser property a facet reads (defaults to ``value``)."""
+    """Return the EventRunner property a facet reads (defaults to ``value``)."""
     return FACET_PROPERTY.get(facet, "value")
 
 

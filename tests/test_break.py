@@ -2,8 +2,8 @@
 
 import asyncio
 
-from hasser.builtins import BREAK
-from hasser.runtime import EventRunner
+from eventrunner.builtins import BREAK
+from eventrunner.runtime import EventRunner
 
 
 async def drain(n: int = 5):

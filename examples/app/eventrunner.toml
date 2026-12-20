@@ -1,4 +1,4 @@
-# Hasser test app — config for `hasser run`.
+# EventRunner test app — config for `eventrunner run`.
 
 [hass]
 url = "ws://localhost:8123/api/websocket"
@@ -7,7 +7,7 @@ token_file = "../../.hass_token"
 
 [runner]
 rules_file = "rules.es"
-vars_file = ".hasser-vars.json"   # persisted $$var store (auto-created)
+vars_file = ".eventrunner-vars.json"   # persisted $$var store (auto-created)
 # props_file = "props.toml"        # optional :prop -> HASS mapping override
 clock = "2027-12-20T07:00:00"    # pin the scheduler's time-of-day (both modes)
 #                                   #   offline: absolute virtual start

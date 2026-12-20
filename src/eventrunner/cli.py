@@ -1,7 +1,7 @@
-"""hasser command-line interface.
+"""eventrunner command-line interface.
 
-``hasser compile FILE`` prints the generated Python for each EventScript
-rule/expression in FILE. ``hasser run CONFIG.toml`` starts the service (connect
+``eventrunner compile FILE`` prints the generated Python for each EventScript
+rule/expression in FILE. ``eventrunner run CONFIG.toml`` starts the service (connect
 to HASS, register rules, run until interrupted).
 """
 
@@ -67,7 +67,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser_obj = argparse.ArgumentParser(
-        prog="hasser",
+        prog="eventrunner",
         description="EventRunner-style rules for Home Assistant",
     )
     sub = parser_obj.add_subparsers(dest="command", required=True)
@@ -76,8 +76,8 @@ def main(argv: list[str] | None = None) -> int:
     compile_parser.add_argument("file")
     compile_parser.set_defaults(func=cmd_compile)
 
-    run_parser = sub.add_parser("run", help="run the Hasser service from a TOML config")
-    run_parser.add_argument("config", help="path to hasser.toml")
+    run_parser = sub.add_parser("run", help="run the EventRunner service from a TOML config")
+    run_parser.add_argument("config", help="path to eventrunner.toml")
     run_parser.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
     run_parser.add_argument("--rules", help="rules file (overrides [runner] rules_file)")
     run_parser.add_argument("--url", help="HASS WebSocket URL (overrides [hass] url)")

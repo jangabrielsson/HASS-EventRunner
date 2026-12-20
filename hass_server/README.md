@@ -1,4 +1,4 @@
-# HASSer — Home Assistant test environment
+# EventRunner — Home Assistant test environment
 
 This directory (`test/`) holds the disposable Home Assistant test
 environment. The parent project is a Python project; everything Home

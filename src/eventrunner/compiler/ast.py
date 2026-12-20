@@ -118,9 +118,9 @@ class Between(Expr):
 
 @dataclass(frozen=True)
 class GlobalVar(Expr):
-    """``$var`` (HASS-global) or ``$$var`` (Hasser-local persistent) reference."""
+    """``$var`` (HASS-global) or ``$$var`` (EventRunner-local persistent) reference."""
     name: str
-    scope: str  # '$' = HASS-global entity; '$$' = Hasser-local persistent
+    scope: str  # '$' = HASS-global entity; '$$' = EventRunner-local persistent
 
 
 # ---------------------------------------------------------------------------

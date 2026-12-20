@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from hasser.hass.ws import WebsocketHass, _to_state
+from eventrunner.hass.ws import WebsocketHass, _to_state
 
 
 def _make_backend() -> WebsocketHass:

@@ -1,6 +1,6 @@
 """EventScript parser.
 
-Turns a source string into a list of :mod:`hasser.compiler.ast` statement
+Turns a source string into a list of :mod:`eventrunner.compiler.ast` statement
 nodes.  The tokenizer already folds time/duration literals to seconds and drops
 whitespace and comments, so this module only has to worry about the statement
 and expression grammar.
@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from hasser.compiler import ast
-from hasser.compiler.tokenizer import Token, TokenStream, tokenize
+from eventrunner.compiler import ast
+from eventrunner.compiler.tokenizer import Token, TokenStream, tokenize
 
 __all__ = ["ParseError", "parse", "parse_rule"]
 
@@ -305,10 +305,10 @@ class _Parser:
     def parse_postfix(self, base: ast.Expr) -> ast.Expr:
         """Apply trailing ``.name`` / ``[expr]`` / ``(args)`` / ``:prop``.
 
-        ``dot`` builds :class:`~hasser.compiler.ast.Attr`, ``lsqb`` builds
-        :class:`~hasser.compiler.ast.Index`, ``lpar`` builds
-        :class:`~hasser.compiler.ast.Call`, and ``colon`` builds
-        :class:`~hasser.compiler.ast.Property`.
+        ``dot`` builds :class:`~eventrunner.compiler.ast.Attr`, ``lsqb`` builds
+        :class:`~eventrunner.compiler.ast.Index`, ``lpar`` builds
+        :class:`~eventrunner.compiler.ast.Call`, and ``colon`` builds
+        :class:`~eventrunner.compiler.ast.Property`.
         """
         while True:
             tok = self.stream.peek()

@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from hasser.runtime import EventRunner
+from eventrunner.runtime import EventRunner
 
 
 def run(coro):
@@ -23,8 +23,8 @@ def test_daily_trigger():
 
 def test_daily_trigger_with_clock_start():
     # Starting the virtual clock at 06:59 makes @07:00 fire after 60s.
-    from hasser.clock import VirtualClock, parse_clock
-    from hasser.hass.fake import FakeHass
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
 
     async def main():
         er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("06:59"))))

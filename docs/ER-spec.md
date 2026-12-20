@@ -147,8 +147,8 @@ The explicit names (`brightness`, `temp`, `position`) read/write the same value
 and exist for rule readability, mirroring ER7's property aliases.
 
 The whole vocabulary (facets, attribute names, action verbs) lives in
-`src/hasser/props.py`. A user can override or extend it without editing source
-by pointing `hasser.toml` at a props file (`[runner] props_file = "props.toml"`);
+`src/eventrunner/props.py`. A user can override or extend it without editing source
+by pointing `eventrunner.toml` at a props file (`[runner] props_file = "props.toml"`);
 the file merges over the built-in tables — see `examples/app/props.toml` for the
 schema. Transforms (scaling/coercion) stay in code and are referenced by name.
 
@@ -187,7 +187,7 @@ registry**, queried via `config/entity_registry/list` (WS) or
 
 This is how the HC3 "interfaces" model maps: a battery light is one HASS
 device with several entities (`light.bulb` + `sensor.bulb_battery`), each
-sharing one `device_id`. Hasser fetches both registries once at startup
+sharing one `device_id`. EventRunner fetches both registries once at startup
 (`er.refresh_registry()`, called by the app) and exposes:
 
 ```python
@@ -203,13 +203,13 @@ The snapshot is refresh-on-demand; new devices/entities appear after the next
 
 ER7/HC3 centers on *devices* (each with properties/interfaces); HASS centers on
 *entities*, grouped into devices. This section makes the **device** the primary
-object Hasser users bind and trigger on, with entities as the implementation
+object EventRunner users bind and trigger on, with entities as the implementation
 behind each property. It **supersedes** the entity-centric spelling in §3.1/§4.2
 for triggers; raw entities remain addressable for actions (§3.4.6).
 
 #### 3.4.1 Device identity
 
-A Hasser device is identified by a stable string:
+A EventRunner device is identified by a stable string:
 
 ```text
 'device_id=92ff95f7…'
@@ -407,15 +407,15 @@ button:value => post({type='device', id=88, property='centralSceneEvent', value=
 
 `post` dispatches a `device` event with that data, re-firing any rule written
 against `#device{...}`. This is the primitive for ER7-compatibility shims: a
-Hasser-native event is mapped to the ER7 `#device` shape by a transformation
+EventRunner-native event is mapped to the ER7 `#device` shape by a transformation
 rule, then the (ported) ER7 rules listen for it unchanged.
 
 ### 4.3.2 Raw-event logging (`syslog(...)`)
 
-`syslog` turns on diagnostic logging of the raw events Hasser receives:
+`syslog` turns on diagnostic logging of the raw events EventRunner receives:
 
 ```text
-#startup => syslog('HASS')          -- log the events Hasser is subscribed to
+#startup => syslog('HASS')          -- log the events EventRunner is subscribed to
 #startup => syslog('HASS*')         -- additionally subscribe to '*' and log everything
 #startup => syslog('sourceTrigger') -- log every sourceTrigger (unified event model)
 ```
@@ -527,9 +527,9 @@ startup rules, so `#startup` still sees the pinned time.
 ## 7. Proposed package layout
 
 ```
-HASSer/
+EventRunner/
   pyproject.toml
-  src/hasser/
+  src/eventrunner/
     __init__.py
     cli.py                    # run / compile / sim
     runtime.py                # rule registry, dispatch, env
@@ -552,7 +552,7 @@ HASSer/
 ```
 
 The compiler is the reuse point between the two entry modes:
-`hasser compile rules.es` writes `.py`; `hasser run/sim` compiles to a code
+`eventrunner compile rules.es` writes `.py`; `eventrunner run/sim` compiles to a code
 object and executes it — both go through the same `parser → codegen`.
 
 ## 8. Milestones (MVP order)
@@ -576,7 +576,7 @@ condensed list of what's locked.
 
 Locked 2026-12-18:
 
-1. **Package name** — `hasser`.
+1. **Package name** — `eventrunner`.
 2. **Binding** — both `defvars` paths and raw `entity_id`s; `defvars` takes
    precedence (§3.1).
 3. **Value semantics** — lenient: coerce to numbers where possible, else the
@@ -596,6 +596,6 @@ Still open (small):
   assignment; `while` / `case` / lambdas deferred.
 
 ---
-*Next: skeleton `src/hasser` (§7) — `HassBackend` + `FakeHass` + virtual clock,
+*Next: skeleton `src/eventrunner` (§7) — `HassBackend` + `FakeHass` + virtual clock,
 then the tokenizer/parser for the MVP subset. I'll proceed with the two
 still-open proposals above unless you redirect.*

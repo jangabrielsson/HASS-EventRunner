@@ -1,4 +1,4 @@
-"""Hasser device model: identity, type→facet mapping, and the device table.
+"""EventRunner device model: identity, type→facet mapping, and the device table.
 
 The device is the primary object users bind and trigger on (see ER-spec §3.4).
 A device is identified by the stable string ``device_id=<uuid>``; its facets
@@ -23,12 +23,12 @@ from .props import (
 
 
 def device_id(uuid: str) -> str:
-    """The canonical Hasser device identity string."""
+    """The canonical EventRunner device identity string."""
     return f"device_id={uuid}"
 
 
 def to_identifier(name: str) -> str:
-    """Turn a HASS device name into a Hasser identifier (sanitized, camelCase)."""
+    """Turn a HASS device name into a EventRunner identifier (sanitized, camelCase)."""
     words = re.findall(r"[A-Za-z0-9]+", name)
     if not words:
         return "_"
@@ -59,7 +59,7 @@ class EntityInfo:
 
 @dataclass(frozen=True)
 class Device:
-    """A Hasser device: a HASS device grouping plus its entities/facets."""
+    """A EventRunner device: a HASS device grouping plus its entities/facets."""
 
     id: str
     name: str

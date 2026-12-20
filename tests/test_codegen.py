@@ -7,10 +7,10 @@ compiles and executes that source and checks the tuple returned by
 
 import asyncio
 
-from hasser.compiler import ast
-from hasser.compiler.codegen import generate, generate_rule
-from hasser.model import Event
-from hasser.builtins import table, size, concat, coalesce
+from eventrunner.compiler import ast
+from eventrunner.compiler.codegen import generate, generate_rule
+from eventrunner.model import Event
+from eventrunner.builtins import table, size, concat, coalesce
 
 NS = {
     "table": table,
@@ -429,7 +429,7 @@ def test_rule_wait_maps_to_await():
 
 
 def test_rule_when_and_arrow_forms_identical():
-    from hasser.compiler.parser import parse_rule
+    from eventrunner.compiler.parser import parse_rule
 
     arrow = parse_rule("a == 5 => return a * 3")
     when = parse_rule("when a == 5 then return a * 3")

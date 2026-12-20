@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from hasser.runtime import EventRunner
+from eventrunner.runtime import EventRunner
 
 
 async def settle(er: EventRunner, seconds: float = 0.0):

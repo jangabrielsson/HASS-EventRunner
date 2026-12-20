@@ -39,7 +39,7 @@ from .props import (
 )
 from .table import Table
 
-logger = logging.getLogger("hasser")
+logger = logging.getLogger("eventrunner")
 
 _TriggerVarEvent = "__trigger_var__"
 
@@ -126,7 +126,7 @@ class TriggerVars:
 
 
 class LocalVars:
-    """Hasser-local persistent variables (``$$var`` / ``$$$var``).
+    """EventRunner-local persistent variables (``$$var`` / ``$$$var``).
 
     Writes post a ``__local_var__`` event (so rules reading ``$$name`` re-fire)
     and persist to the runner's ``vars_file`` if one is configured.
@@ -850,7 +850,7 @@ class EventRunner:
     def _subscribe_event(self, name: str) -> None:
         """Subscribe to a HASS custom event type once, routing it to the bus.
 
-        ``device`` is Hasser's internal sourceTrigger type (materialized from
+        ``device`` is EventRunner's internal sourceTrigger type (materialized from
         ``state_changed``), so it is not a HASS event and needs no subscription.
         """
         if name == "device":
@@ -1023,17 +1023,17 @@ class EventRunner:
         cat = str(category).strip().lower()
         if cat == "hass":
             self._raw_log = True
-            logger.info("[hasser] syslog: logging raw HASS events (subscribed)")
+            logger.info("[eventrunner] syslog: logging raw HASS events (subscribed)")
         elif cat == "hass*":
             if not self._star_log:
                 self._star_log = True
                 self._subscribe_backend("*", self._on_raw_star)
-            logger.info("[hasser] syslog: logging ALL HASS events (*)")
+            logger.info("[eventrunner] syslog: logging ALL HASS events (*)")
         elif cat == "sourcetrigger":
             self._log_source = True
-            logger.info("[hasser] syslog: logging sourceTriggers")
+            logger.info("[eventrunner] syslog: logging sourceTriggers")
         else:
-            logger.info("[hasser] syslog: unknown category %r", category)
+            logger.info("[eventrunner] syslog: unknown category %r", category)
 
     def _print_raw_event(self, event: Event) -> None:
         ts = format_now(self.backend.now())
