@@ -101,7 +101,7 @@ def test_register_bare_expression(caplog):
         for source, opts in [
             ("log('before')", {}),
             ("post(#fact{n=5,v=1})", {}),  # BEFORE the rules
-            ("#fact{n=0,v='$v'} => $$result = v", {}),
+            ("#fact{n=0,v='$v'} => $result = v", {}),
             ("#fact{n='$n>0',v='$v'} => post(#fact{n=n-1,v=n*v})", {}),
             ("log('after')", {}),
         ]:

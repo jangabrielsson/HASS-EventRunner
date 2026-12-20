@@ -159,7 +159,6 @@ async def run(
     hass_cfg = dict(config.get("hass", {}))
     runner_cfg = dict(config.get("runner", {}))
     bindings = dict(config.get("bindings", {}))
-    globals_ = dict(config.get("globals", {}))
 
     # CLI flags override the config file.
     if url is not None:
@@ -204,7 +203,7 @@ async def run(
         )
         backend = FakeHass(clock=clock_obj)
         # Seed bound entities so rules can read them immediately.
-        for entity_id in list(bindings.values()) + list(globals_.values()):
+        for entity_id in list(bindings.values()):
             if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
                 backend.set_state(entity_id, "off")
         vars_file = None
@@ -228,7 +227,6 @@ async def run(
 
     er = EventRunner(backend, vars_file=vars_file)
     er.defvars(bindings)
-    er.globals(globals_)
 
     # Fetch initial state + registries so entity/device reads resolve first.
     if not offline:

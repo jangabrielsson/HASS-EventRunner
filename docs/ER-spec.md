@@ -453,6 +453,9 @@ loop works. `wait(sec)` is *not* a modifier and stays in scope.
   `btn:central`).
 - trigger variables (`er.triggerVars.x`) → a store whose writes post an internal
   event, which re-fires any rule whose condition reads `x` (ER7 parity).
+- `$var` → the persistent **file store** (``[runner] vars_file``); a write posts
+  an internal event that re-fires rules reading `$var`. ER7's `$$var`
+  (QuickApp-scoped vars) is dropped.
 
 A rule **head** is side-effect-free (scanHead whitelist): it may contain names,
 property reads, events, comparisons and time atoms, but **not function calls**;

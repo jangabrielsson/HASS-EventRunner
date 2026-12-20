@@ -145,8 +145,7 @@ def _expr(
     if isinstance(node, ast.Property):
         return f"env.get_prop({_prop_obj(node.obj)}, {_dq(node.name)})"
     if isinstance(node, ast.GlobalVar):
-        method = "get_global" if node.scope == "$" else "get_local_var"
-        return f"env.{method}({_dq(node.name)})"
+        return f"env.get_var({_dq(node.name)})"
     if isinstance(node, ast.Daily):
         times = ", ".join(_expr(t, tvars, async_mode, locals) for t in node.times)
         return f"env.daily([{times}])"
@@ -250,15 +249,9 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         ]
 
     if isinstance(node, ast.SetVar):
-        if node.scope == "$":
-            await_kw = "await " if async_mode else ""
-            return [
-                pad
-                + f"{await_kw}env.set_global({_dq(node.name)}, "
-                + f"{_expr(node.value, tvars, async_mode, locals)})"
-            ]
         return [
-            pad + f"env.set_local_var({_dq(node.name)}, {_expr(node.value, tvars, async_mode, locals)})"
+            pad
+            + f"env.set_var({_dq(node.name)}, {_expr(node.value, tvars, async_mode, locals)})"
         ]
 
     if isinstance(node, ast.ExprStmt):

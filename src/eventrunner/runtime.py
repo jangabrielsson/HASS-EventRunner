@@ -136,17 +136,11 @@ class Env:
     def between(self, start: Any, stop: Any) -> bool:
         return self.runner._in_window(self.runner._now_secs(), start, stop)
 
-    # -- persistent variables --------------------------------------------
-    def get_global(self, name: str) -> Any:
-        return self.runner._get_global(name)
-
-    async def set_global(self, name: str, value: Any) -> None:
-        await self.runner._set_global(name, value)
-
-    def get_local_var(self, name: str) -> Any:
+    # -- persistent file variables ($var) --------------------------------
+    def get_var(self, name: str) -> Any:
         return self.runner._get_local_var(name)
 
-    def set_local_var(self, name: str, value: Any) -> None:
+    def set_var(self, name: str, value: Any) -> None:
         self.runner._set_local_var(name, value)
 
 
@@ -351,7 +345,6 @@ class EventRunner:
         self,
         backend: Any = None,
         builtins: dict[str, Any] | None = None,
-        globals: dict[str, str] | None = None,
         vars_file: str | None = None,
     ):
         self.backend = backend if backend is not None else FakeHass()
@@ -367,13 +360,9 @@ class EventRunner:
         self._tvar_subs: dict[str, list[Rule]] = {}
         self._entity_subs: dict[tuple[str, str], list[Rule]] = {}
         self._entity_props: dict[str, set[str]] = {}
-        self._global_subs: dict[str, list[Rule]] = {}
         self._central_subs: dict[tuple[str, str], list[Rule]] = {}
         self._localvar_subs: dict[str, list[Rule]] = {}
         self._bindings: dict[str, Any] = {}
-        self._globals: dict[str, str] = {}
-        if globals:
-            self._globals.update(globals)
         self._local_vars: dict[str, Any] = {}
         self._script_vars: dict[str, Any] = {}  # ER7 "global EventScript variable" store
         self._entity_device: dict[str, str | None] = {}
@@ -461,8 +450,6 @@ class EventRunner:
                 self._tvar_subs.setdefault(name, []).append(rule)
             elif kind == "entity_prop":
                 self._subscribe_entity_prop(rule, name[0], name[1])
-            elif kind == "global":
-                self._subscribe_global(rule, name)
             elif kind == "localvar":
                 self._localvar_subs.setdefault(name, []).append(rule)
             elif kind == "central":
@@ -530,10 +517,7 @@ class EventRunner:
                     else:
                         yield ("entity_prop", (name, expr.name))
         elif isinstance(expr, ast.GlobalVar):
-            if expr.scope == "$":
-                yield ("global", expr.name)
-            else:
-                yield ("localvar", expr.name)
+            yield ("localvar", expr.name)
         elif isinstance(expr, ast.Name) and expr.name in trigger_vars:
             yield ("tvar", expr.name)
         elif isinstance(expr, ast.Binary):
@@ -559,10 +543,6 @@ class EventRunner:
     def defvars(self, bindings: dict[str, Any]) -> None:
         """Bind names to entity ids (or lists of entity ids), ER7's HomeTable."""
         self._bindings.update(bindings)
-
-    def globals(self, bindings: dict[str, str]) -> None:
-        """Bind ``$name`` to HASS entity ids (input helpers, usually)."""
-        self._globals.update(bindings)
 
     def entity(self, entity_id: str) -> "Entity":
         """Return a typed handle to an entity, for use inside ``@er.when`` actions."""
@@ -608,16 +588,7 @@ class EventRunner:
         """Resolve a device by auto-name, HASS name, or ``device_id=…`` id."""
         return self._device_table.by_name(name_or_id) or self._device_table.by_id(name_or_id)
 
-    # -- persistent variables ($var / $$var) -----------------------------
-    def _get_global(self, name: str) -> Any:
-        entity_id = self._globals.get(name, name)
-        state = self.backend.get_state_sync(entity_id)
-        return _coerce_global(state.state) if state is not None else None
-
-    async def _set_global(self, name: str, value: Any) -> None:
-        entity_id = self._globals.get(name, name)
-        await self.backend.set_state_async(entity_id, _encode_state(value))
-
+    # -- persistent file variables ($var) -------------------------------
     def _get_local_var(self, name: str) -> Any:
         return self._local_vars.get(name)
 
@@ -625,11 +596,6 @@ class EventRunner:
         self._local_vars[name] = value
         self._save_vars()
         self.post(Event("__local_var__", {"name": name, "value": value}))
-
-    def _subscribe_global(self, rule: Rule, name: str) -> None:
-        entity_id = self._globals.get(name, name)
-        self._global_subs.setdefault(entity_id, []).append(rule)
-        self._subscribe_state_changed()
 
     def _load_vars(self) -> None:
         try:
@@ -932,9 +898,6 @@ class EventRunner:
         self._log_raw_event(event)
         entity_id = event.data.get("entity_id")
 
-        # ``$var`` rules: any change to the backing helper entity re-fires them.
-        rules = list(self._global_subs.get(entity_id, ()))
-
         # Materialize one device sourceTrigger per changed raw field.
         fields = self._entity_props.get(entity_id)
         if fields:
@@ -953,10 +916,6 @@ class EventRunner:
                             },
                         )
                     )
-
-        if rules:
-            rules.sort(key=lambda r: r.id)
-            self._spawn(self._dispatch(event, rules))
 
     # -- time scheduling -------------------------------------------------
     def _const(self, expr: ast.Expr) -> Any:
@@ -1313,18 +1272,6 @@ def _encode_state(value: Any) -> str:
     if value is False:
         return "off"
     return str(value)
-
-
-def _coerce_global(s: str) -> Any:
-    """Lenient coercion for ``$var`` reads: booleans, numbers, else the string."""
-    if s in ("on", "true", "1"):
-        return True
-    if s in ("off", "false", "0"):
-        return False
-    try:
-        return float(s)
-    except (TypeError, ValueError):
-        return s
 
 
 def _next_daily(now: float, time: float) -> float:

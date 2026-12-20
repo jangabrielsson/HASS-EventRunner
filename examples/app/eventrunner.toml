@@ -7,7 +7,7 @@ token_file = "../../.hass_token"
 
 [runner]
 rules_file = "rules.es"
-vars_file = ".eventrunner-vars.json"   # persisted $$var store (auto-created)
+vars_file = ".eventrunner-vars.json"   # persisted $var store (auto-created)
 # props_file = "props.toml"        # optional :prop -> HASS mapping override
 clock = "2027-12-20T07:00:00"    # pin the scheduler's time-of-day (both modes)
 #                                   #   offline: absolute virtual start
@@ -24,6 +24,3 @@ button = "MyButton"
 switch = "MySwitch"
 player = "MyPlayer"
 
-[globals]
-# $name -> input helper entity ids, e.g.:
-# vacationMode = "input_boolean.vacation_mode"

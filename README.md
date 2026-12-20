@@ -32,8 +32,7 @@ Rules trigger on:
 - HASS bus events (`#my_event{...}`, with `$var` pattern binding);
 - sourceTriggers posted from rules (`post(#device{...})`), which is also the
   bridge for ER7 compatibility;
-- time (`@HH:MM`, `@@interval`, `T1..T2`) and persistent/trigger variables
-  (`$var`, `$$var`).
+- time (`@HH:MM`, `@@interval`, `T1..T2`) and a persistent `$var` file store.
 
 ## Quick start
 

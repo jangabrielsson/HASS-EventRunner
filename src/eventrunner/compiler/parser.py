@@ -284,10 +284,14 @@ class _Parser:
             ):
                 self.stream.next()
             return ast.Interval(self.parse_or())
-        if t in ("gv", "qv", "pv"):
+        if t == "gv":
             self.stream.next()
-            scope = "$" if t == "gv" else "$$"
-            return ast.GlobalVar(self._expect_name(), scope)
+            return ast.GlobalVar(self._expect_name(), "$")
+        if t in ("qv", "pv"):
+            self._err(
+                "$$var is not supported; use $var for the persistent file store",
+                self.stream.peek(),
+            )
         if t == "lbra":
             self.stream.next()  # '{'
             table = ast.Table(self.parse_table_fields())
@@ -576,12 +580,16 @@ class _Parser:
         return ast.ForIn(names, iter_expr, body)
 
     def parse_var_set(self) -> ast.SetVar:
-        tok = self.stream.next()  # gv | qv | pv
-        scope = "$" if tok.type == "gv" else "$$"
+        tok = self.stream.next()  # gv only ($var)
+        if tok.type != "gv":
+            self._err(
+                "$$var is not supported; use $var for the persistent file store",
+                tok,
+            )
         name = self._expect_name()
         self._expect_type("assign")
         value = self.parse_or()
-        return ast.SetVar(name, scope, value)
+        return ast.SetVar(name, "$", value)
 
     def parse_while(self) -> ast.While:
         self.stream.next()  # 'while'
