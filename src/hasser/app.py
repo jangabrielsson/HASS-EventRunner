@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .clock import RealClock, VirtualClock, offset_for, parse_clock
 from .compiler import parser
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
@@ -27,16 +29,26 @@ def load_config(path: str | Path) -> dict[str, Any]:
         return tomllib.load(fh)
 
 
-def read_rules(path: str | Path) -> list[tuple[str, dict[str, Any]]]:
-    """Parse ``rules.es`` into ``(source, options)`` pairs.
+@dataclass
+class RulesFile:
+    """A parsed ``rules.es``: file-level settings + ``(source, opts)`` rules."""
+
+    settings: dict[str, Any]
+    rules: list[tuple[str, dict[str, Any]]]
+
+
+def read_rules(path: str | Path) -> RulesFile:
+    """Parse ``rules.es`` into file-level settings and ``(source, options)`` pairs.
 
     Format:
-      - ``%%directive`` lines apply to the next rule (``%%start``,
+      - ``%%clock VALUE`` / ``%%speed N`` are file-level settings.
+      - Other ``%%directive`` lines apply to the next rule (``%%start``,
         ``%%group NAME``, ``%%verbose`` / ``%%silent``).
       - A rule begins at column 0; indented lines continue it (multi-line).
       - Blank lines and ``--`` comments are ignored.
     """
     rules: list[tuple[str, dict[str, Any]]] = []
+    settings: dict[str, Any] = {}
     pending: dict[str, Any] = {}
     lines: list[str] = []
 
@@ -53,8 +65,13 @@ def read_rules(path: str | Path) -> list[tuple[str, dict[str, Any]]]:
         if not stripped or stripped.startswith("--"):
             continue
         if stripped.startswith("%%"):
-            emit()  # a directive applies to the NEXT rule
-            _apply_directive(pending, stripped[2:])
+            directive = stripped[2:].strip()
+            emit()  # a directive ends any previous rule
+            name = directive.partition(" ")[0].strip()
+            if name in _FILE_DIRECTIVES:
+                _apply_file_directive(settings, directive)
+            else:
+                _apply_directive(pending, directive)
             continue
         if raw[:1] in (" ", "\t"):
             if not lines:
@@ -64,7 +81,7 @@ def read_rules(path: str | Path) -> list[tuple[str, dict[str, Any]]]:
             emit()  # new first-column line starts a new rule
             lines.append(stripped)
     emit()
-    return rules
+    return RulesFile(settings, rules)
 
 
 _DIRECTIVES = {
@@ -74,9 +91,20 @@ _DIRECTIVES = {
     "normal": ("verbosity", "normal"),
 }
 
+_FILE_DIRECTIVES = {"clock", "speed"}
+
+
+def _apply_file_directive(settings: dict[str, Any], directive: str) -> None:
+    name, _, value = directive.partition(" ")
+    name = name.strip()
+    value = value.strip()
+    if not value:
+        raise ValueError(f"directive %%{name} requires a value")
+    settings[name] = value
+
 
 def _apply_directive(opts: dict[str, Any], directive: str) -> None:
-    name, _, value = directive.strip().partition(" ")
+    name, _, value = directive.partition(" ")
     name = name.strip()
     value = value.strip()
     if name == "group":
@@ -90,8 +118,7 @@ def _apply_directive(opts: dict[str, Any], directive: str) -> None:
         raise ValueError(f"unknown directive %%{name}")
 
 
-def _read_token(config: dict[str, Any], base: Path) -> str:
-    hass = config.get("hass", {})
+def _read_token(hass: dict[str, Any], base: Path) -> str:
     token = hass.get("token")
     if token:
         return token
@@ -117,15 +144,32 @@ async def run(
     config_path: str | Path,
     offline: bool = False,
     stop_event: asyncio.Event | None = None,
+    *,
+    rules: str | None = None,
+    url: str | None = None,
+    token: str | None = None,
+    token_file: str | None = None,
+    clock: str | None = None,
+    speed: float | None = None,
 ) -> None:
     config_path = Path(config_path)
     config = load_config(config_path)
     base = config_path.parent
 
-    hass_cfg = config.get("hass", {})
-    runner_cfg = config.get("runner", {})
+    hass_cfg = dict(config.get("hass", {}))
+    runner_cfg = dict(config.get("runner", {}))
     bindings = dict(config.get("bindings", {}))
     globals_ = dict(config.get("globals", {}))
+
+    # CLI flags override the config file.
+    if url is not None:
+        hass_cfg["url"] = url
+    if token is not None:
+        hass_cfg["token"] = token
+    elif token_file is not None:
+        hass_cfg["token_file"] = token_file  # resolved against the config dir
+    if rules is not None:
+        runner_cfg["rules_file"] = rules
 
     # Optional user override of the :prop -> HASS mapping (see props.py).
     props_file = runner_cfg.get("props_file")
@@ -134,22 +178,53 @@ async def run(
         load_overrides(overrides)
         logger.info("[hasser] loaded props overrides from %s", props_file)
 
+    # Read the rules file up front: its header may set clock/speed.
+    rules_file = runner_cfg.get("rules_file", "rules.es")
+    rules_path = Path(rules_file)
+    if not rules_path.is_absolute():
+        rules_path = base / rules_path
+    parsed = read_rules(rules_path)
+
+    # clock/speed precedence: CLI > rules-file header > hasser.toml.
+    clock_value = clock if clock is not None else (
+        parsed.settings.get("clock") or runner_cfg.get("clock")
+    )
+    speed_value = speed if speed is not None else (
+        parsed.settings.get("speed") or runner_cfg.get("speed")
+    )
+    scale = float(speed_value) if speed_value is not None else None
+    stop = stop_event if stop_event is not None else asyncio.Event()
+    ticker: asyncio.Task | None = None
+
     if offline:
-        backend = FakeHass()
+        clock_obj = (
+            VirtualClock(start=parse_clock(str(clock_value)))
+            if clock_value is not None
+            else VirtualClock()
+        )
+        backend = FakeHass(clock=clock_obj)
         # Seed bound entities so rules can read them immediately.
         for entity_id in list(bindings.values()) + list(globals_.values()):
             if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
                 backend.set_state(entity_id, "off")
         vars_file = None
-        logger.info("[hasser] offline mode (FakeHass)")
+        if scale is not None and scale > 0:
+            logger.info("[hasser] offline mode (FakeHass) x%s speed", speed_value)
+        else:
+            logger.info("[hasser] offline mode (FakeHass)")
     else:
-        url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
-        token = _read_token(config, base)
-        backend = WebsocketHass(url, token)
+        ws_url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
+        access_token = _read_token(hass_cfg, base)
+        clock_obj = (
+            RealClock(offset=offset_for(clock_value))
+            if clock_value is not None
+            else RealClock()
+        )
+        backend = WebsocketHass(ws_url, access_token, clock=clock_obj)
         vars_file = runner_cfg.get("vars_file")
         if vars_file:
             vars_file = str(base / vars_file)
-        logger.info("[hasser] connecting to %s", url)
+        logger.info("[hasser] connecting to %s", ws_url)
 
     er = EventRunner(backend, vars_file=vars_file)
     er.defvars(bindings)
@@ -160,8 +235,7 @@ async def run(
         await backend.get_states()
     await er.refresh_registry()
 
-    rules_file = runner_cfg.get("rules_file", "rules.es")
-    for source, opts in read_rules(base / rules_file):
+    for source, opts in parsed.rules:
         _register(er, source, opts)
 
     # Let event subscriptions settle (live WS round-trips), then evaluate
@@ -171,12 +245,18 @@ async def run(
     er.start_rules()
     er.post(Event("startup", {}))
 
+    # Start the speed ticker only after startup rules have run, so the pinned
+    # clock is still at its start time when they evaluate.
+    if offline and scale is not None and scale > 0:
+        ticker = asyncio.create_task(clock_obj.run_at(scale, stop))
+
     logger.info("[hasser] running (Ctrl-C to stop)")
-    stop = stop_event if stop_event is not None else asyncio.Event()
     try:
         await stop.wait()
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
+        if ticker is not None:
+            ticker.cancel()
         await er.shutdown()
     logger.info("[hasser] stopped")

@@ -82,9 +82,15 @@ docs/decisions/       architectural decision records (ADRs)
 ## CLI
 
 ```
-hasser run CONFIG.toml [--offline]   start the service
+hasser run CONFIG.toml [--offline] [--rules FILE] [--url URL]
+                      [--token TOKEN | --token-file PATH]
+                      [--clock TIME] [--speed N]
 hasser compile FILE.es               print compiled Python for each rule
 ```
+
+`--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
+the corresponding `hasser.toml` values. `clock`/`speed` can also be set per
+rules file with a `%%clock` / `%%speed` header line.
 
 ## License
 

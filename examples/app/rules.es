@@ -48,3 +48,5 @@ switch:isOff => log('switch is off')
 player:volume => log('player volume: %s', player:volume)
 'b1':central.keyId == 2 => player:toggle
 'b1':central.keyId == 3 => player:volume = 60
+
+@@00:00:05 => log('5-second heartbeat')

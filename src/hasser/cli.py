@@ -50,7 +50,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     # The standalone entry point owns logging: bare messages to stdout so the
     # service reads naturally; an embedding app (HASS) configures its own.
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-    asyncio.run(app.run(args.config, offline=args.offline))
+    asyncio.run(
+        app.run(
+            args.config,
+            offline=args.offline,
+            rules=args.rules,
+            url=args.url,
+            token=args.token,
+            token_file=args.token_file,
+            clock=args.clock,
+            speed=args.speed,
+        )
+    )
     return 0
 
 
@@ -68,6 +79,12 @@ def main(argv: list[str] | None = None) -> int:
     run_parser = sub.add_parser("run", help="run the Hasser service from a TOML config")
     run_parser.add_argument("config", help="path to hasser.toml")
     run_parser.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
+    run_parser.add_argument("--rules", help="rules file (overrides [runner] rules_file)")
+    run_parser.add_argument("--url", help="HASS WebSocket URL (overrides [hass] url)")
+    run_parser.add_argument("--token", help="long-lived access token (overrides [hass] token)")
+    run_parser.add_argument("--token-file", help="file containing the token (overrides [hass] token_file)")
+    run_parser.add_argument("--clock", help="pin scheduler time (overrides [runner] clock / rules header)")
+    run_parser.add_argument("--speed", type=float, help="offline speed factor (overrides [runner] speed / rules header)")
     run_parser.set_defaults(func=cmd_run)
 
     args = parser_obj.parse_args(argv)

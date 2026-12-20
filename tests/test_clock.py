@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hasser.clock import VirtualClock
+from hasser.clock import RealClock, VirtualClock, format_now, offset_for, parse_clock
 
 
 def run(coro):
@@ -12,6 +12,88 @@ def run(coro):
 def test_clock_starts_at_zero():
     clock = VirtualClock()
     assert clock.now() == 0.0
+
+
+def test_parse_clock_time_only():
+    assert parse_clock("07:00") % 86400 == 7 * 3600
+    assert parse_clock("23:59:30") % 86400 == 23 * 3600 + 59 * 60 + 30
+
+
+def test_parse_clock_date_time():
+    value = parse_clock("2026-12-20T07:00:00")
+    assert value % 86400 == 7 * 3600
+    assert value > 86400  # a real date puts us past virtual day 0
+
+
+def test_parse_clock_invalid():
+    import pytest
+
+    with pytest.raises(ValueError):
+        parse_clock("25:00")
+    with pytest.raises(ValueError):
+        parse_clock("not-a-time")
+
+
+def test_format_now():
+    assert format_now(25200) == "[70-01-01][07:00:00]"
+    assert format_now(86400 + 3661) == "[70-01-02][01:01:01]"
+
+
+def test_offset_for():
+    # offset_for translates an absolute time-of-day into a shift from now.
+    import time as _time
+
+    now = _time.localtime()
+    secs = now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec
+    desired = int((secs + 3600) % 86400)
+    h, rem = divmod(desired, 3600)
+    m, s = divmod(rem, 60)
+    offset = offset_for(f"{h:02d}:{m:02d}:{s:02d}")
+    assert abs((offset - 3600) % 86400) < 2  # tolerate a second boundary
+
+
+def test_real_clock_offset_shifts_time_of_day():
+    # RealClock.now() % 86400 is the (offset) local time-of-day.
+    a = RealClock(0.0).now() % 86400
+    b = RealClock(3600.0).now() % 86400
+    diff = (b - a) % 86400
+    assert abs(diff - 3600) < 2  # tolerate a second boundary between calls
+
+
+def test_log_timestamp_follows_clock(caplog):
+    # log() timestamps come from the runtime's clock, not the wall clock.
+    import logging
+
+    from hasser.hass.fake import FakeHass
+    from hasser.runtime import EventRunner
+
+    caplog.set_level(logging.INFO, logger="hasser")
+
+    async def main():
+        er = EventRunner(
+            backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:00:00")))
+        )
+        er.eval("log('heartbeat')")
+
+    run(main())
+    assert "[27-12-20][07:00:00]" in caplog.text
+
+
+def test_run_at_advances_and_resolves_wait():
+    # run_at auto-advances the virtual clock, so sleep()/wait() resolve in
+    # scaled real time rather than needing a manual advance().
+    clock = VirtualClock()
+    stop = asyncio.Event()
+
+    async def main():
+        task = asyncio.create_task(clock.run_at(50.0, stop))
+        start = clock.now()
+        await clock.sleep(10)  # 10 virtual sec -> ~0.2 real sec at 50x
+        assert clock.now() - start >= 10
+        stop.set()
+        await task
+
+    run(main())
 
 
 def test_sleep_resolves_at_virtual_time():

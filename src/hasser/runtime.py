@@ -13,11 +13,10 @@ import inspect
 import json
 import logging
 import re
-import time
 from typing import Any, Callable
 
 from .builtins import BREAK
-from .clock import VirtualClock
+from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
 from .device import Device, DeviceTable, facet_property
 from .engine import Evaluator, _first_value
@@ -307,6 +306,7 @@ class EventRunner:
         vars_file: str | None = None,
     ):
         self.backend = backend if backend is not None else FakeHass()
+        set_display_now(self.backend.now)  # log timestamps follow this clock
         self.triggerVars = TriggerVars(self)
         self.localVars = LocalVars(self)
         self.env = Env(self)
@@ -1036,7 +1036,7 @@ class EventRunner:
             logger.info("[hasser] syslog: unknown category %r", category)
 
     def _print_raw_event(self, event: Event) -> None:
-        ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
+        ts = format_now(self.backend.now())
         logger.info("%s [raw:%s] %s", ts, event.event_type, event.data)
 
     def _log_raw_event(self, event: Event) -> None:
@@ -1050,7 +1050,7 @@ class EventRunner:
         """Log a sourceTrigger (``syslog('sourceTrigger')``), skipping internals."""
         if not self._log_source or event.event_type in (_TriggerVarEvent, "__local_var__"):
             return
-        ts = time.strftime("[%y-%m-%d][%H:%M:%S]")
+        ts = format_now(self.backend.now())
         payload = {"type": event.event_type, **event.data}
         logger.info("%s [sourceTrigger] %s", ts, payload)
 

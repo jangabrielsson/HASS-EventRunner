@@ -8,10 +8,84 @@ time-based rules run deterministically and instantly (the flua ``--step`` idea).
 from __future__ import annotations
 
 import asyncio
+import datetime as _datetime
 import heapq
 import time as _time
 from abc import ABC, abstractmethod
 from typing import Any, Callable
+
+
+def parse_clock(text: str) -> float:
+    """Parse a local date/time into a clock value.
+
+    Accepts ``HH:MM[:SS]`` or ``YYYY-MM-DDTHH:MM[:SS]`` (space also accepted).
+    Returns ``days_since_1970 * 86400 + seconds_since_local_midnight``, so
+    ``now() % 86400`` is the local time-of-day. A time-only value anchors to
+    today's local date.
+    """
+    text = text.strip()
+    if "T" in text or " " in text:
+        dt = _datetime.datetime.fromisoformat(text.replace(" ", "T"))
+        days = (dt.date() - _datetime.date(1970, 1, 1)).days
+        secs = dt.hour * 3600 + dt.minute * 60 + dt.second + dt.microsecond / 1e6
+        return days * 86400.0 + secs
+
+    parts = text.split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError(f"invalid clock value {text!r}; use HH:MM[:SS] or YYYY-MM-DDTHH:MM[:SS]")
+    try:
+        hour, minute = int(parts[0]), int(parts[1])
+        second = int(parts[2]) if len(parts) == 3 else 0
+    except ValueError as exc:
+        raise ValueError(f"invalid clock value {text!r}") from exc
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+        raise ValueError(f"invalid clock value {text!r}")
+    today = _datetime.date.today()
+    days = (today - _datetime.date(1970, 1, 1)).days
+    return days * 86400.0 + hour * 3600 + minute * 60 + second
+
+
+def _secs_of_day(t: Any) -> float:
+    """Seconds since local midnight for a ``localtime`` struct."""
+    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec
+
+
+def real_local_epoch() -> float:
+    """The current real local time as ``days_since_1970 * 86400 + secs_of_day``."""
+    t = _time.localtime()
+    today = _datetime.date(t.tm_year, t.tm_mon, t.tm_mday)
+    days = (today - _datetime.date(1970, 1, 1)).days
+    return days * 86400.0 + _secs_of_day(t)
+
+
+def format_now(now: float) -> str:
+    """Format a clock value as ``[YY-MM-DD][HH:MM:SS]`` (local)."""
+    days = int(now) // 86400
+    secs = int(now) % 86400
+    dt = _datetime.datetime(1970, 1, 1) + _datetime.timedelta(days=days, seconds=secs)
+    return f"[{dt:%y-%m-%d}][{dt:%H:%M:%S}]"
+
+
+_display_now: Callable[[], float] = real_local_epoch
+
+
+def set_display_now(fn: Callable[[], float]) -> None:
+    """Point log timestamps at a clock's ``now`` (the runtime calls this)."""
+    global _display_now
+    _display_now = fn
+
+
+def display_now() -> float:
+    return _display_now()
+
+
+def offset_for(value: Any) -> float:
+    """The offset (seconds) that shifts the real clock to the chosen ``clock``.
+
+    ``value`` is the absolute ``[runner] clock`` value; the full date+time is
+    used, so a future/past date shifts the clock by the whole difference.
+    """
+    return parse_clock(str(value)) - real_local_epoch()
 
 
 class Handle:
@@ -48,10 +122,19 @@ class Clock(ABC):
 
 
 class RealClock(Clock):
-    """Monotonic clock driven by the running asyncio loop."""
+    """Wall-clock time with an optional fixed offset.
+
+    ``now()`` reports the local time-of-day (plus ``offset`` seconds) encoded as
+    ``days * 86400 + seconds_since_midnight``, so ``@HH:MM`` / ``T1..T2``
+    compute against a shifted local time. ``sleep``/``call_later`` still run on
+    the real asyncio loop, so ``wait()`` uses real time.
+    """
+
+    def __init__(self, offset: float = 0.0):
+        self.offset = float(offset)
 
     def now(self) -> float:
-        return _time.monotonic()
+        return real_local_epoch() + self.offset
 
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
@@ -136,3 +219,21 @@ class VirtualClock(Clock):
             await asyncio.sleep(0)
         self._now = target
         await asyncio.sleep(0)
+
+    async def run_at(self, scale: float, stop: asyncio.Event) -> None:
+        """Auto-advance virtual time at ``scale`` × real time until stopped.
+
+        A small real-time tick periodically advances the clock by
+        ``elapsed * scale``, so ``@@interval`` and ``wait()`` fire quickly while
+        still using the deterministic timer heap. ``scale = 1`` runs at real
+        time; ``scale = 60`` runs a minute per second.
+        """
+        loop = asyncio.get_running_loop()
+        last = loop.time()
+        while not stop.is_set():
+            await asyncio.sleep(0.01)
+            now = loop.time()
+            delta = (now - last) * scale
+            last = now
+            if delta > 0:
+                await self.advance(delta)

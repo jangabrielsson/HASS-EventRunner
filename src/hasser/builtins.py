@@ -11,9 +11,9 @@ import json as _json
 import logging
 import math as _math
 import random as _random
-import time as _time
 from typing import Any
 
+from .clock import display_now, format_now
 from .table import Table
 
 logger = logging.getLogger("hasser")
@@ -82,9 +82,8 @@ log = _Log()
 
 
 def _timestamp() -> str:
-    """``[YY-MM-DD][HH:MM:SS]`` local time prefix for log lines."""
-    now = _time.localtime()
-    return f"[{_time.strftime('%y-%m-%d', now)}][{_time.strftime('%H:%M:%S', now)}]"
+    """``[YY-MM-DD][HH:MM:SS]`` prefix for log lines (from the display clock)."""
+    return format_now(display_now())
 
 
 def fmt(format_str: str, *args: Any) -> str:

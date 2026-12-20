@@ -32,7 +32,7 @@ def test_read_rules_directives_and_multiline(tmp_path):
         "\n"
         "door:isOpen => alarm:on\n"
     )
-    rules = read_rules(f)
+    rules = read_rules(f).rules
     assert rules == [
         ("motion:breached => light:on; wait(15sec); light:off", {"start": True, "group": "lights"}),
         ("door:isOpen => alarm:on", {}),
@@ -42,9 +42,21 @@ def test_read_rules_directives_and_multiline(tmp_path):
 def test_read_rules_verbosity(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")
-    rules = read_rules(f)
+    rules = read_rules(f).rules
     assert rules[0][1] == {"verbosity": "verbose"}
     assert rules[1][1] == {"verbosity": "silent"}
+
+
+def test_read_rules_file_level_settings(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "%%clock 2027-12-20T07:00:00\n"
+        "%%speed 60\n"
+        "#startup => log('ok')\n"
+    )
+    parsed = read_rules(f)
+    assert parsed.settings == {"clock": "2027-12-20T07:00:00", "speed": "60"}
+    assert parsed.rules == [("#startup => log('ok')", {})]
 
 
 def test_start_evaluates_condition_at_load():

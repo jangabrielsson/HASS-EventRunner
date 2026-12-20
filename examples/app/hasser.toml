@@ -8,6 +8,11 @@ token_file = "../../.hass_token"
 [runner]
 rules_file = "rules.es"
 vars_file = ".hasser-vars.json"   # persisted $$var store (auto-created)
+# props_file = "props.toml"        # optional :prop -> HASS mapping override
+clock = "2027-12-20T07:00:00"    # pin the scheduler's time-of-day (both modes)
+#                                   #   offline: absolute virtual start
+#                                   #   online:  translated to a +/- offset
+# speed = 60                        # offline: run the virtual clock 60x real time
 
 [bindings]
 # Bind names to devices by auto-name (derived from the HASS device name).

@@ -21,6 +21,20 @@ def test_daily_trigger():
     run(main())
 
 
+def test_daily_trigger_with_clock_start():
+    # Starting the virtual clock at 06:59 makes @07:00 fire after 60s.
+    from hasser.clock import VirtualClock, parse_clock
+    from hasser.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("06:59"))))
+        rule = er.rule("@07:00 => return 'morning'")
+        await er.backend.advance(60)
+        assert rule.result == "morning"
+
+    run(main())
+
+
 def test_daily_does_not_fire_before_time():
     async def main():
         er = EventRunner()
