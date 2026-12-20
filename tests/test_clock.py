@@ -111,6 +111,47 @@ def test_run_at_advances_and_resolves_wait():
     run(main())
 
 
+def test_run_instant_drains_finite_schedule():
+    # run_instant jumps straight to each timer deadline; a finite wait() drains.
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
+
+    async def main():
+        clock = VirtualClock(start=parse_clock("07:00:00"))
+        er = EventRunner(backend=FakeHass(clock=clock))
+        er.localVars.n = 0
+        er.triggerVars.go = 0
+        er.rule("go == 1 => wait(3600); $n = $n + 1")
+        er.triggerVars.go = 1
+
+        await clock.run_instant(asyncio.Event())
+        assert er.localVars.n == 1
+        assert int(clock.now()) % 86400 == 8 * 3600  # advanced past the wait
+
+    run(main())
+
+
+def test_run_instant_stops_on_event():
+    # Repeating timers never drain, so run_instant runs until stop is set.
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
+
+    async def main():
+        clock = VirtualClock(start=parse_clock("07:00:00"))
+        er = EventRunner(backend=FakeHass(clock=clock))
+        er.localVars.ticks = 0
+        er.rule("@@00:00:05 => $ticks = $ticks + 1")
+
+        stop = asyncio.Event()
+        task = asyncio.create_task(clock.run_instant(stop))
+        await asyncio.sleep(0.05)
+        stop.set()
+        await task
+        assert er.localVars.ticks > 0
+
+    run(main())
+
+
 def test_sleep_resolves_at_virtual_time():
     clock = VirtualClock()
     seen = []

@@ -237,3 +237,24 @@ class VirtualClock(Clock):
             last = now
             if delta > 0:
                 await self.advance(delta)
+
+    async def run_instant(self, stop: asyncio.Event) -> None:
+        """Run the virtual clock as fast as possible until idle or stopped.
+
+        Each iteration jumps straight to the next timer's deadline and fires it
+        (``wait()`` and time triggers share the same heap), so a finite
+        week-long schedule runs in milliseconds. Repeating timers keep the
+        queue non-empty, so this keeps firing until ``stop`` is set (Ctrl-C).
+        """
+        while not stop.is_set():
+            if not self._timers:
+                # Yield a few turns so pending post -> dispatch -> wait() chains
+                # can schedule timers before we declare the queue idle.
+                for _ in range(4):
+                    await asyncio.sleep(0)
+                    if self._timers:
+                        break
+                if not self._timers:
+                    return
+            target = self._timers[0][0]
+            await self.advance(target - self._now)

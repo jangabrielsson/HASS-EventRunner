@@ -557,6 +557,12 @@ background ticker advances it, so `@@interval`, `@HH:MM`, `wait()` and time
 windows elapse fast without manual `advance()` calls. The ticker starts *after*
 startup rules, so `#startup` still sees the pinned time.
 
+`speed = "instant"` (offline only) is the discrete-event driver: instead of a
+fixed rate it jumps straight to each timer's next deadline and fires it, so a
+finite week-long schedule runs in milliseconds. Because daily/interval triggers
+re-schedule themselves, the queue never empties with repeating timers — instant
+mode then keeps going until Ctrl-C (or until the queue truly drains).
+
 ## 7. Proposed package layout
 
 ```

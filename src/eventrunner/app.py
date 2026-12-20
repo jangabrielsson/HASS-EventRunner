@@ -204,7 +204,8 @@ async def run(
     speed_value = speed if speed is not None else (
         parsed.settings.get("speed") or runner_cfg.get("speed")
     )
-    scale = float(speed_value) if speed_value is not None else None
+    instant = isinstance(speed_value, str) and speed_value.strip().lower() == "instant"
+    scale = None if instant else (float(speed_value) if speed_value is not None else None)
     stop = stop_event if stop_event is not None else asyncio.Event()
     ticker: asyncio.Task | None = None
 
@@ -220,7 +221,9 @@ async def run(
             if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
                 backend.set_state(entity_id, "off")
         vars_file = None
-        if scale is not None and scale > 0:
+        if instant:
+            logger.info("[eventrunner] offline mode (FakeHass) instant")
+        elif scale is not None and scale > 0:
             logger.info("[eventrunner] offline mode (FakeHass) x%s speed", speed_value)
         else:
             logger.info("[eventrunner] offline mode (FakeHass)")
@@ -258,7 +261,9 @@ async def run(
 
     # Start the speed ticker only after startup rules have run, so the pinned
     # clock is still at its start time when they evaluate.
-    if offline and scale is not None and scale > 0:
+    if offline and instant:
+        ticker = asyncio.create_task(clock_obj.run_instant(stop))
+    elif offline and scale is not None and scale > 0:
         ticker = asyncio.create_task(clock_obj.run_at(scale, stop))
 
     logger.info("[eventrunner] running (Ctrl-C to stop)")
