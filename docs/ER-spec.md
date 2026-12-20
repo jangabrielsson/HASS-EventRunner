@@ -169,6 +169,13 @@ A ``:state`` read is the on/off boolean (`state == "on"`). Comparisons coerce
 both sides numerically when possible and fall back to string/boolean ordering;
 no explicit `tonumber` calls in rules.
 
+**:trigger** — a head suffix that fires on a value event *regardless of the
+value*. `star:state:trigger => …` subscribes to the `state` field and always
+evaluates the head true, so the body runs on both the on and off edges. The
+bare form `star:trigger` is ER7's shorthand for `star:value:trigger`. It is the
+idiomatic way to say "on any change" (more robust than `:prop ~= nil`, which
+misses props whose value goes `nil`, e.g. a light's `:color_temp` when off).
+
 **Lists** (`{a,b}:prop`) map the property over the members and reduce: `mapOr`
 (any) for `isOn`/`breached`/`isOpen`, `mapAnd` (all) for
 `isOff`/`safe`/`isClosed`. Every other property maps to a 1-based list of
@@ -272,7 +279,9 @@ toggle or a custom event), so `centralSceneEvent` is provided by **translation
 rules**: a `post(...)` rule normalizes whatever HASS shape you have into the
 ER7 `#device{property='centralSceneEvent', value={keyId=…, keyAttribute=…}}`
 form. `id:central` then both *triggers* on that event and *reads* the last
-value (`id:central.keyId`), matching ER7's `scanHead` mapping.
+value (`id:central.keyId`), matching ER7's `scanHead` mapping. `id:key` is an
+alias that returns the concatenated ``"keyId:keyAttribute"`` string, so
+`btn:key == '1:initial_press'` matches a single key press.
 
 #### 3.4.4 Resolution: `dev:facet`
 
@@ -333,6 +342,15 @@ through the device + facet model.
 | `@HH:MM`, `@@int`, `HH:MM..HH:MM` | scheduler registration / `env.in_window(...)` |
 | duration literals `5s 30sec 5min 2h 1d` | seconds int |
 | `log(fmt, ...)` | Python `log()` (keeps C-style `%` formatting — Lua and Python `%` are compatible) |
+
+Time and introspection helpers (available as bare calls):
+
+- `HHMM()` → current time-of-day as `"HH:MM"`; `HHMMSS()` → `"HH:MM:SS"`
+  (both read the runtime's display clock, so they honour `clock`/offline speed).
+- `deviceClass(dev)` → the device's class string (its primary entity type, e.g.
+  `"light"`, `"sensor_temperature"`), or `nil` if unknown.
+- `parent(entity)` → the `device_id=…` the entity belongs to, or `nil` if the
+  entity is orphaned or not an entity.
 
 ### 4.2 A rule becomes one async function + one subscription
 
