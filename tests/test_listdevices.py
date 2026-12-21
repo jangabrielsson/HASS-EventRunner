@@ -76,9 +76,27 @@ def test_hometable_groups_by_room(caplog):
         await er.refresh_registry()
 
         text = er.eval("return hometable()")
-        assert "Living room" in text
-        assert "No room" in text
-        assert "kitchenLight = 'device_id=dev1'" in text
-        assert "motionSensor = 'device_id=dev2'" in text
+        assert "livingRoom = {" in text
+        assert "noRoom = {" in text
+        assert "  kitchenLight = 'device_id=dev1'," in text
+        assert "  motionSensor = 'device_id=dev2'," in text
+
+    run(main())
+
+
+def test_hometable_enables_dotted_path():
+    async def main():
+        er = EventRunner()
+        er.backend.register_area("area_1", "Living room")
+        er.backend.register_device("dev1", name="Kitchen light", area_id="area_1")
+        er.backend.register_entity("light.kitchen", device_id="dev1")
+        er.backend.set_state("light.kitchen", "off")
+        await er.refresh_registry()
+
+        text = er.eval("return hometable()")
+        er.eval(text)  # create the room script vars
+
+        assert er.eval("return livingRoom.kitchenLight:isOn") is False
+        assert er.eval("return livingRoom.kitchenLight") == "device_id=dev1"
 
     run(main())

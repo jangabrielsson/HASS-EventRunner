@@ -20,7 +20,7 @@ from typing import Any, Callable
 from .builtins import BREAK
 from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
-from .device import Device, DeviceTable, device_id, facet_property
+from .device import Device, DeviceTable, device_id, facet_property, to_identifier
 from .engine import Evaluator, _first_value
 from .hass.fake import FakeHass
 from .model import Event, State
@@ -777,25 +777,33 @@ class EventRunner:
         return len(devices)
 
     def make_hometable(self) -> str:
-        """Log (and return) a ``$hometable`` literal grouping devices by room.
+        """Log (and return) a hometable grouping devices by room.
 
-        Device keys are the auto-generated identifiers; values are the
-        ``device_id=…`` strings; rooms are quoted-string keys (``"No room"`` for
-        devices without an area).
+        Each room becomes a top-level assignment (``livingRoom = { … }``) whose
+        keys are the auto-generated device identifiers and whose values are the
+        ``device_id=…`` strings, so ``livingRoom.kitchenLight:isOn`` resolves as
+        a dotted path. Rooms without an area use ``noRoom``.
         """
         by_room: dict[str, list[Device]] = {}
         for dev in self._device_table.all():
             room = self._area_name(dev.area_id) or "No room"
             by_room.setdefault(room, []).append(dev)
 
-        lines = ["$hometable = {"]
+        lines = ["-- hometable (grouped by room)"]
+        used: set[str] = set()
         for room in sorted(by_room):
-            lines.append(f"  [{room!r}] = {{")
+            identifier = to_identifier(room)
+            base = identifier
+            i = 2
+            while identifier in used:
+                identifier = f"{base}_{i}"
+                i += 1
+            used.add(identifier)
+            lines.append(f"{identifier} = {{")
             for dev in sorted(by_room[room], key=lambda d: d.name):
-                identifier = self._device_table.identifier_of(dev)
-                lines.append(f"    {identifier} = {dev.id!r},")
-            lines.append("  },")
-        lines.append("}")
+                dev_identifier = self._device_table.identifier_of(dev)
+                lines.append(f"  {dev_identifier} = {dev.id!r},")
+            lines.append("}")
 
         text = "\n".join(lines)
         for line in lines:
