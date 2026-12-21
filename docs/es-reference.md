@@ -323,7 +323,10 @@ for i, v in ipairs(t) do ... end -- array part only
 | `cancel(ref)` | Cancels a scheduled `post(event, time)` (its timer ref). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
-| `HHMM()` / `HHMMSS()` | Current time-of-day strings. |
+| `HHMM()` / `HHMMSS()` | Time-of-day strings. With a time argument, format a short time (`HHMM(sunset)`) or a long time (`HHMM(midnight+3600)`). |
+| `timeparts([time])` | Date parts table `{year, month, day, hour, min, sec, wday, yday}` (current, or a long time). `wday` 1=Sun..7=Sat. |
+| `strftime(fmt[, time])` | Format a date/time with Python `strftime` codes (`%Y-%m-%d`, `%A`). |
+| `mktime(parts)` | Build a long time from `{year, month, day, hour, min, sec}`. |
 | `date(spec)` | Cron guard, `"min hour day month wday"`. |
 | `day(s)` / `month(s)` / `wday(s)` | Cron guards on one field (§11). |
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
@@ -339,9 +342,9 @@ for i, v in ipairs(t) do ... end -- array part only
 
 Two kinds of time appear as constants:
 
-- **Short time** — seconds since midnight: `now`, `sunrise`, `sunset`, `dawn`,
-  `dusk` (`HH*3600 + MM*60`, minute resolution). `now` is read live; the solar
-  ones are recomputed at midnight.
+- **Short time** — seconds since midnight: `now` (full-second resolution, read
+  live), and `sunrise`/`sunset`/`dawn`/`dusk` (minute resolution, recomputed
+  at midnight).
 - **Long time** — the local epoch (seconds since 1970): `midnight` is the long
   time of the last midnight, so `midnight + now` is the current long time.
 

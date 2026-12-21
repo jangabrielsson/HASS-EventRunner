@@ -1036,11 +1036,8 @@ class EventRunner:
         return int(self.backend.now()) % 86400
 
     def _now_value(self) -> int:
-        """Current time-of-day as ``HH*3600 + MM*60`` (minute resolution).
-
-        Same granularity as the solar constants, so ``now > sunset`` works.
-        """
-        return (int(self.backend.now()) % 86400) // 60 * 60
+        """Current time-of-day in seconds since midnight (full-second resolution)."""
+        return int(self.backend.now()) % 86400
 
     def _midnight_value(self) -> int:
         """Long time (local epoch) of the last midnight; ``midnight + now`` is now."""

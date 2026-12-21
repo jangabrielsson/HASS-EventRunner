@@ -90,15 +90,15 @@ def test_solar_constants_as_values():
 
 
 def test_now_constant():
-    # `now` is seconds since midnight (minute resolution), read live from the clock.
+    # `now` is seconds since midnight (full-second resolution), read live from the clock.
     from eventrunner.clock import VirtualClock, parse_clock
     from eventrunner.hass.fake import FakeHass
 
     async def main():
         er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("15:30:45"))))
-        assert er.eval("return now") == 15 * 3600 + 30 * 60
+        assert er.eval("return now") == 15 * 3600 + 30 * 60 + 45
         await er.backend.advance(65)  # 15:31:50
-        assert er.eval("return now") == 15 * 3600 + 31 * 60
+        assert er.eval("return now") == 15 * 3600 + 31 * 60 + 50
 
     run(main())
 
@@ -112,7 +112,7 @@ def test_midnight_constant():
         er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:30:45"))))
         m = er.eval("return midnight")
         assert m == int(er.backend.now()) - (int(er.backend.now()) % 86400)
-        assert er.eval("return midnight + now") == m + 7 * 3600 + 30 * 60
+        assert er.eval("return midnight + now") == m + 7 * 3600 + 30 * 60 + 45
 
     run(main())
 

@@ -106,6 +106,19 @@ def parse_duration(text: str) -> float:
     return value * mult
 
 
+def epoch_to_datetime(now: float) -> _datetime.datetime:
+    """Local datetime for a clock value (days since 1970 × 86400 + secs of day)."""
+    return _datetime.datetime(1970, 1, 1) + _datetime.timedelta(
+        days=int(now) // 86400, seconds=int(now) % 86400
+    )
+
+
+def datetime_to_epoch(dt: _datetime.datetime) -> float:
+    """Clock value (local epoch) for a naive local datetime."""
+    days = (dt.date() - _datetime.date(1970, 1, 1)).days
+    return days * 86400.0 + dt.hour * 3600 + dt.minute * 60 + dt.second + dt.microsecond / 1e6
+
+
 class Handle:
     """A cancellable scheduled callback."""
 

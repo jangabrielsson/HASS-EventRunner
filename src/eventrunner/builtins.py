@@ -11,9 +11,10 @@ import json as _json
 import logging
 import math as _math
 import random as _random
+from datetime import datetime as _datetime
 from typing import Any
 
-from .clock import display_now, format_now
+from .clock import datetime_to_epoch, display_now, epoch_to_datetime, format_now
 from .cron import date_test as _date_test
 from .table import Table
 
@@ -92,24 +93,70 @@ def fmt(format_str: str, *args: Any) -> str:
     return format_str % args if args else format_str
 
 
-def _time_of_day() -> tuple[int, int, int]:
-    """Current (display-clock) time-of-day as ``(hour, minute, second)``."""
-    secs = int(display_now()) % 86400
-    h, rem = divmod(secs, 3600)
-    m, s = divmod(rem, 60)
-    return h, m, s
+def _seconds_since_midnight(value: Any) -> int:
+    """Seconds since midnight for ``HHMM``/``HHMMSS``.
+
+    A short time (seconds since midnight) is used as-is; a long time (epoch)
+    contributes its day part; ``None`` is the current display-clock time.
+    """
+    if value is None:
+        return int(display_now()) % 86400
+    return int(float(value)) % 86400
 
 
-def HHMM() -> str:
-    """Current time-of-day as ``"HH:MM"`` (from the runner's display clock)."""
-    h, m, _ = _time_of_day()
-    return f"{h:02d}:{m:02d}"
+def HHMM(time: Any = None) -> str:
+    """Time-of-day as ``"HH:MM"`` (current time, or a short/long time)."""
+    secs = _seconds_since_midnight(time)
+    return f"{secs // 3600:02d}:{(secs % 3600) // 60:02d}"
 
 
-def HHMMSS() -> str:
-    """Current time-of-day as ``"HH:MM:SS"`` (from the runner's display clock)."""
-    h, m, s = _time_of_day()
-    return f"{h:02d}:{m:02d}:{s:02d}"
+def HHMMSS(time: Any = None) -> str:
+    """Time-of-day as ``"HH:MM:SS"`` (current time, or a short/long time)."""
+    secs = _seconds_since_midnight(time)
+    return f"{secs // 3600:02d}:{(secs % 3600) // 60:02d}:{secs % 60:02d}"
+
+
+def _to_datetime(time: Any) -> _datetime:
+    """Current datetime, or the datetime of a long time (epoch)."""
+    return epoch_to_datetime(display_now() if time is None else float(time))
+
+
+def timeparts(time: Any = None) -> Table:
+    """Date parts of the current time (or a long time): ``{year, month, day,
+    hour, min, sec, wday, yday}``. ``wday`` is 1=Sunday … 7=Saturday."""
+    dt = _to_datetime(time)
+    return Table(
+        [],
+        {
+            "year": dt.year,
+            "month": dt.month,
+            "day": dt.day,
+            "hour": dt.hour,
+            "min": dt.minute,
+            "sec": dt.second,
+            "wday": ((dt.weekday() + 1) % 7) + 1,
+            "yday": dt.timetuple().tm_yday,
+        },
+    )
+
+
+def strftime(fmt: str, time: Any = None) -> str:
+    """Format the current time (or a long time) with Python ``strftime`` codes."""
+    return _to_datetime(time).strftime(fmt)
+
+
+def mktime(parts: Any) -> float:
+    """Build a long time (local epoch) from ``{year, month, day, hour, min, sec}``."""
+    p = parts.hash if isinstance(parts, Table) else parts
+    dt = _datetime(
+        int(p.get("year", 1970)),
+        int(p.get("month", 1)),
+        int(p.get("day", 1)),
+        int(p.get("hour", 0)),
+        int(p.get("min", 0)),
+        int(p.get("sec", 0)),
+    )
+    return datetime_to_epoch(dt)
 
 
 def date(spec: str) -> bool:

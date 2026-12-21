@@ -94,6 +94,24 @@ def test_hhmm_hhmmss_follow_clock():
     run(main())
 
 
+def test_hhmm_hhmmss_time_argument():
+    # HHMM/HHMMSS accept a short time (seconds since midnight) or a long time
+    # (epoch, whose day part is used).
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
+
+    async def main():
+        er = EventRunner(
+            backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T00:00:00")))
+        )
+        assert er.eval("return HHMM(36000)") == "10:00"
+        assert er.eval("return HHMMSS(3723)") == "01:02:03"
+        assert er.eval("return HHMM(midnight + 36000)") == "10:00"
+        assert er.eval("return HHMMSS(midnight + 36000 + 45)") == "10:00:45"
+
+    run(main())
+
+
 def test_parse_duration():
     from eventrunner.clock import parse_duration
 
@@ -102,6 +120,30 @@ def test_parse_duration():
     assert parse_duration("90m") == 90 * 60
     assert parse_duration("30s") == 30
     assert parse_duration("2d") == 2 * 86400
+
+
+def test_timeparts_strftime_mktime():
+    from eventrunner.hass.fake import FakeHass
+    from eventrunner.runtime import EventRunner
+
+    async def main():
+        er = EventRunner(
+            backend=FakeHass(clock=VirtualClock(start=parse_clock("2026-12-21T09:14:32")))
+        )
+        # Monday 2026-12-21: wday 2 (1=Sun), yday 355.
+        assert er.eval("return timeparts().year") == 2026
+        assert er.eval("return timeparts().month") == 12
+        assert er.eval("return timeparts().day") == 21
+        assert er.eval("return timeparts().wday") == 2
+        assert er.eval("return timeparts().yday") == 355
+        assert er.eval("return strftime('%Y-%m-%d')") == "2026-12-21"
+        assert er.eval("return strftime('%A %H:%M')") == "Monday 09:14"
+        # mktime builds a long time; strftime(..., t) formats it; round-trip.
+        xmas = er.eval("return mktime({year=2027, month=12, day=25, hour=8, min=0})")
+        assert er.eval(f"return strftime('%Y-%m-%d %H:%M', {int(xmas)})") == "2027-12-25 08:00"
+        assert er.eval("return mktime(timeparts()) == midnight + now") is True
+
+    run(main())
 
 
 def test_run_at_advances_and_resolves_wait():
