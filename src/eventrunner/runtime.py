@@ -9,6 +9,7 @@ and custom events re-fire rules through the event bus.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import json
 import logging
@@ -45,6 +46,11 @@ from .table import Table
 logger = logging.getLogger("eventrunner")
 
 _TriggerVarEvent = "__trigger_var__"
+
+# The rule currently executing (set for the duration of ``Rule._invoke``).
+# ``trueFor`` reads it to attach its per-rule timer state and to re-fire the
+# rule when a window elapses.
+_current_rule = contextvars.ContextVar("eventrunner_rule", default=None)
 
 # ``post(event, time)``: times above the local-epoch of 2026-01-01 are absolute
 # (long time); times below are seconds from now.
@@ -203,6 +209,12 @@ class Env:
         """Terminate the run with an exit code (``exit(0)`` / ``exit(1)``)."""
         self.runner.request_exit(code)
 
+    # -- trueFor (continuously-true gate) ---------------------------------
+    def trueFor(self, duration: Any, condval: Any, key: int = 0) -> bool:
+        """``trueFor(duration, expr)`` — true once ``expr`` has held true for
+        ``duration`` seconds (a stateful head guard)."""
+        return self.runner._true_for(duration, condval, key)
+
 
 class TriggerVars:
     """A store whose writes post a trigger-variable event (ER7 ``er.triggerVars``)."""
@@ -334,13 +346,17 @@ class Rule:
         return self
 
     async def _invoke(self, event: Event | None) -> Any:
-        result = _first_value(await self.fn(self.runner.env, event))
-        self.result = result
-        if self.on_done is not None:
-            res = self.on_done(result)
-            if asyncio.iscoroutine(res):
-                await res
-        return result
+        token = _current_rule.set(self)
+        try:
+            result = _first_value(await self.fn(self.runner.env, event))
+            self.result = result
+            if self.on_done is not None:
+                res = self.on_done(result)
+                if asyncio.iscoroutine(res):
+                    await res
+            return result
+        finally:
+            _current_rule.reset(token)
 
 
 class Entity:
@@ -431,6 +447,7 @@ class EventRunner:
         self._devices: dict[str, dict[str, Any]] = {}
         self._device_table = DeviceTable([], {})
         self._last_event: dict[tuple[str, str], Any] = {}
+        self._truefor_states: dict[tuple[int, int], dict[str, Any]] = {}
         self._state_changed_sub = None
         self._event_backend_subs: set[str] = set()
         self._raw_log = False
@@ -1196,6 +1213,52 @@ class EventRunner:
         if start <= stop:
             return start <= now <= stop
         return now >= start or now <= stop
+
+    # -- trueFor (continuously-true gate) ---------------------------------
+    def _true_for(self, duration: Any, condval: Any, key: int) -> bool:
+        """``trueFor(duration, expr)``: fire once ``expr`` has held true for
+        ``duration`` seconds.
+
+        Mirrors ER7's ``sinceGate``: a true evaluation arms a one-shot window
+        timer (dedup while one is pending); a false evaluation cancels it. When
+        the timer elapses it re-fires the rule, and the ``resume`` flag makes
+        that run return the (still-true) condition instead of re-arming.
+        """
+        rule = _current_rule.get()
+        if rule is None:
+            return bool(condval)  # evaluated outside a rule (e.g. eval)
+        state = self._truefor_states.setdefault(
+            (rule.id, key), {"pending": False, "handle": None, "resume": False}
+        )
+        if state["resume"]:
+            state["resume"] = False
+            return bool(condval)
+        if condval:
+            if state["pending"]:
+                return False  # a window is already running
+            state["pending"] = True
+            state["handle"] = self._schedule(
+                float(duration), lambda: self._truefor_complete(rule, state)
+            )
+            return False
+        # condval false: cancel any pending window
+        self._cancel_truefor(state)
+        return False
+
+    def _truefor_complete(self, rule: "Rule", state: dict[str, Any]) -> None:
+        """A trueFor window elapsed: re-fire the rule so ``trueFor`` returns true."""
+        state["pending"] = False
+        state["handle"] = None
+        state["resume"] = True
+        if rule.fire(None) is None:
+            state["resume"] = False  # disabled — don't leave a stale resume flag
+
+    def _cancel_truefor(self, state: dict[str, Any]) -> None:
+        state["pending"] = False
+        handle = state["handle"]
+        state["handle"] = None
+        if handle is not None:
+            handle.cancel()
 
     # -- event dispatch --------------------------------------------------
     def _spawn(self, coro: Any) -> asyncio.Task | None:

@@ -473,6 +473,29 @@ cancelling the rule's previous `asyncio.Task`, and `since` / `debounce` /
 `cooldown` to `env.sleep` timers — but we're not building them until the core
 loop works. `wait(sec)` is *not* a modifier and stays in scope.
 
+### 4.4a `trueFor(duration, expr)` (function form of `since`)
+
+`trueFor(duration, expr)` is the **function** spelling of the `since` modifier,
+and it is in scope: ER7's `async.trueFor` delegates to the same `_sinceGate`
+core as `since`. The inner `expr` is scanned as a trigger (so
+`trueFor(00:05, light:isOn)` subscribes to `light:isOn`), while `trueFor`
+itself is a stateful guard on the rule.
+
+Semantics (mirrors `_sinceGate`):
+
+- `expr` false → return false; cancel any pending window timer.
+- `expr` true + a window timer already pending → return false (dedup).
+- `expr` true + no timer → arm a one-shot timer for `duration`, return false.
+- timer elapses → re-fire the rule; that run returns true, so the head (and
+  any remaining pure guards) continues.
+
+The state lives per rule call-site (`(rule_id, call_site)`), set via a
+`contextvars.ContextVar` held for the duration of `Rule._invoke`. The timer
+completion re-fires the rule with a synthetic event, so `trueFor`'s inner
+condition should be a state-like test (property, trigger var, comparison) —
+not an `#event{…}` atom (those bind from the current event and re-fire with
+`None`).
+
 ### 4.5 Variables and scope
 
 - `local x = ...` → Python locals inside the generated function.
@@ -487,8 +510,11 @@ loop works. `wait(sec)` is *not* a modifier and stays in scope.
   (QuickApp-scoped vars) is dropped.
 
 A rule **head** is side-effect-free (scanHead whitelist): it may contain names,
-property reads, events, comparisons and time atoms, but **not function calls**;
-`post(...) => …` is rejected at registration.
+property reads, events, comparisons, time atoms, and **pure** function calls
+(guards like `wday('fri')`, `math.floor(…)`, `date(…)`). One stateful exception
+is allowed: `trueFor(duration, expr)` — a head guard backed by a one-shot timer
+(§4.4a). Side-effecting calls (`post`, `log`, `syslog`, `wait`) are rejected at
+registration.
 
 ## 5. HASS integration
 

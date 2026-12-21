@@ -86,6 +86,21 @@ def _dotted_path(obj: ast.Expr) -> str:
     return ".".join(reversed(parts))
 
 
+def _truefor_expr(node: ast.Call, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]) -> str:
+    """``trueFor(duration, expr)`` — a stateful head guard: true once ``expr``
+    has been continuously true for ``duration`` seconds.
+
+    Rendered as ``env.trueFor(...)``; the key is the call-site node id, so the
+    runtime keeps a separate timer per ``trueFor`` call (disambiguated by rule
+    id, which is assigned at registration).
+    """
+    if len(node.args) != 2:
+        raise NotImplementedError("trueFor expects (duration, expression)")
+    duration = _expr(node.args[0], tvars, async_mode, locals)
+    inner = _expr(node.args[1], tvars, async_mode, locals)
+    return f"env.trueFor({duration}, {inner}, {id(node)})"
+
+
 def _expr(
     node: ast.Expr,
     tvars: frozenset[str] = frozenset(),
@@ -135,6 +150,8 @@ def _expr(
             raise NotImplementedError(f"Binary operator {node.op!r} not supported")
         return f"({left} {sym} {right})"
     if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name) and node.func.name == "trueFor":
+            return _truefor_expr(node, tvars, async_mode, locals)
         args = ", ".join(_expr(a, tvars, async_mode, locals) for a in node.args)
         if isinstance(node.func, ast.Name) and node.func.name in _ENV_BUILTINS:
             return f"env.{_ENV_BUILTINS[node.func.name]}({args})"

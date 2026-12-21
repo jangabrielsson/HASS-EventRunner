@@ -357,6 +357,18 @@ also works:</p>
 <pre><code class="language-text">sensor:breached &amp; !(22:00..23:00) =&gt; log(&quot;outside the window&quot;)
 </code></pre>
 <p>fires just after <code>23:00:00</code> if still breached.</p>
+<h3 id="truefor--continuously-true-for-a-duration"><code>trueFor</code> — continuously true for a duration</h3>
+<p><code>trueFor(duration, expr)</code> fires once <code>expr</code> has been <strong>continuously true</strong> for
+<code>duration</code> seconds:</p>
+<pre><code class="language-text">trueFor(00:05, light:isOn) =&gt; log('Light on for 5min')
+</code></pre>
+<p>The inner <code>expr</code> is the trigger (here <code>light:isOn</code>); <code>trueFor</code> is a stateful
+guard. When <code>expr</code> changes, the rule evaluates it: true arms a timer, false
+cancels it. If the timer elapses with <code>expr</code> still true, the rule runs once.</p>
+<p>Because the timing is stateful, keep the tested condition <em>inside</em> <code>trueFor</code>
+and combine it only with pure guards:</p>
+<pre><code class="language-text">trueFor(00:05, light:isOn) &amp; wday('fri') =&gt; log(&quot;on 5 min on a Friday&quot;)
+</code></pre>
 <h3 id="custom-events">Custom events</h3>
 <p>Home Assistant bus events match with <code>#name{...}</code>. The fields bind <code>$vars</code>
 and may carry constraints:</p>
@@ -448,6 +460,10 @@ for i, v in ipairs(t) do ... end -- array part only
 <tr>
 <td><code>cancel(ref)</code></td>
 <td>Cancels a scheduled <code>post(event, time)</code> (its timer ref).</td>
+</tr>
+<tr>
+<td><code>trueFor(duration, expr)</code></td>
+<td>Head guard: true once <code>expr</code> has been continuously true for <code>duration</code> (§5).</td>
 </tr>
 <tr>
 <td><code>return v</code></td>

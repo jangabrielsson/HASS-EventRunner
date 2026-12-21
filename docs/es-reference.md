@@ -247,6 +247,26 @@ sensor:breached & !(22:00..23:00) => log("outside the window")
 
 fires just after `23:00:00` if still breached.
 
+### `trueFor` — continuously true for a duration
+
+`trueFor(duration, expr)` fires once `expr` has been **continuously true** for
+`duration` seconds:
+
+```text
+trueFor(00:05, light:isOn) => log('Light on for 5min')
+```
+
+The inner `expr` is the trigger (here `light:isOn`); `trueFor` is a stateful
+guard. When `expr` changes, the rule evaluates it: true arms a timer, false
+cancels it. If the timer elapses with `expr` still true, the rule runs once.
+
+Because the timing is stateful, keep the tested condition *inside* `trueFor`
+and combine it only with pure guards:
+
+```text
+trueFor(00:05, light:isOn) & wday('fri') => log("on 5 min on a Friday")
+```
+
 ### Custom events
 
 Home Assistant bus events match with `#name{...}`. The fields bind `$vars`
@@ -321,6 +341,7 @@ for i, v in ipairs(t) do ... end -- array part only
 | `wait(sec)` | Pauses the rule for `sec` seconds (`wait(2min)`). |
 | `post(event)` / `post(event, time)` | Emits a source trigger (see §5). With `time`, schedules a future post and returns a timer ref. |
 | `cancel(ref)` | Cancels a scheduled `post(event, time)` (its timer ref). |
+| `trueFor(duration, expr)` | Head guard: true once `expr` has been continuously true for `duration` (§5). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
 | `HHMM()` / `HHMMSS()` | Time-of-day strings. With a time argument, format a short time (`HHMM(sunset)`) or a long time (`HHMM(midnight+3600)`). |

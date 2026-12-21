@@ -1,0 +1,126 @@
+"""``trueFor(duration, expr)``: the continuously-true gate."""
+
+import asyncio
+
+import pytest
+
+from eventrunner.runtime import EventRunner
+
+
+async def settle(er: EventRunner, seconds: float = 0.0):
+    """Let pending rule tasks run, then fast-forward the virtual clock."""
+    for _ in range(8):
+        await asyncio.sleep(0)
+    if seconds:
+        await er.backend.advance(seconds)
+    for _ in range(8):
+        await asyncio.sleep(0)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_truefor_fires_after_duration():
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"light": "light.k"})
+        rule = er.rule("trueFor(00:05, light:isOn) => return 'on5'")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er)
+        assert rule.result is None
+
+        await settle(er, 299)
+        assert rule.result is None
+
+        await settle(er, 1)  # 300s total
+        assert rule.result == "on5"
+
+    run(main())
+
+
+def test_truefor_cancelled_when_condition_drops():
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"light": "light.k"})
+        rule = er.rule("trueFor(00:05, light:isOn) => return 'on5'")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er)
+        await settle(er, 100)
+        er.backend.set_state("light.k", "off")
+        await settle(er)
+
+        await settle(er, 300)  # past where the window would have fired
+        assert rule.result is None
+
+    run(main())
+
+
+def test_truefor_fires_once_per_true_period():
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"light": "light.k"})
+        rule = er.rule("trueFor(00:05, light:isOn) => return 'on5'")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er)
+        await settle(er, 300)
+        assert rule.result == "on5"
+
+        rule.result = None
+        await settle(er, 600)  # still on, no state change -> no re-fire
+        assert rule.result is None
+
+        # A new on period re-arms the gate.
+        er.backend.set_state("light.k", "off")
+        await settle(er)
+        er.backend.set_state("light.k", "on")
+        await settle(er)
+        await settle(er, 300)
+        assert rule.result == "on5"
+
+    run(main())
+
+
+def test_truefor_combined_with_pure_guard():
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"light": "light.k"})
+        rule = er.rule("trueFor(00:05, light:isOn) & (2 > 1) => return 'on5'")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er, 300)
+        assert rule.result == "on5"
+
+    run(main())
+
+
+def test_truefor_trigger_variable():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        rule = er.rule("trueFor(00:02, go) => return 'g2'")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert rule.result is None
+
+        await settle(er, 120)
+        assert rule.result == "g2"
+
+    run(main())
+
+
+def test_truefor_requires_two_arguments():
+    async def main():
+        er = EventRunner()
+        with pytest.raises(NotImplementedError):
+            er.rule("trueFor(00:05) => return 1")
+
+    run(main())

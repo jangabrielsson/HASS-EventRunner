@@ -606,6 +606,26 @@ be small gates around the generated function — <code>single</code> maps natura
 cancelling the rule's previous <code>asyncio.Task</code>, and <code>since</code> / <code>debounce</code> /
 <code>cooldown</code> to <code>env.sleep</code> timers — but we're not building them until the core
 loop works. <code>wait(sec)</code> is <em>not</em> a modifier and stays in scope.</p>
+<h3 id="44a-trueforduration-expr-function-form-of-since">4.4a <code>trueFor(duration, expr)</code> (function form of <code>since</code>)</h3>
+<p><code>trueFor(duration, expr)</code> is the <strong>function</strong> spelling of the <code>since</code> modifier,
+and it is in scope: ER7's <code>async.trueFor</code> delegates to the same <code>_sinceGate</code>
+core as <code>since</code>. The inner <code>expr</code> is scanned as a trigger (so
+<code>trueFor(00:05, light:isOn)</code> subscribes to <code>light:isOn</code>), while <code>trueFor</code>
+itself is a stateful guard on the rule.</p>
+<p>Semantics (mirrors <code>_sinceGate</code>):</p>
+<ul>
+<li><code>expr</code> false → return false; cancel any pending window timer.</li>
+<li><code>expr</code> true + a window timer already pending → return false (dedup).</li>
+<li><code>expr</code> true + no timer → arm a one-shot timer for <code>duration</code>, return false.</li>
+<li>timer elapses → re-fire the rule; that run returns true, so the head (and
+  any remaining pure guards) continues.</li>
+</ul>
+<p>The state lives per rule call-site (<code>(rule_id, call_site)</code>), set via a
+<code>contextvars.ContextVar</code> held for the duration of <code>Rule._invoke</code>. The timer
+completion re-fires the rule with a synthetic event, so <code>trueFor</code>'s inner
+condition should be a state-like test (property, trigger var, comparison) —
+not an <code>#event{…}</code> atom (those bind from the current event and re-fire with
+<code>None</code>).</p>
 <h3 id="45-variables-and-scope">4.5 Variables and scope</h3>
 <ul>
 <li><code>local x = ...</code> → Python locals inside the generated function.</li>
@@ -620,8 +640,11 @@ loop works. <code>wait(sec)</code> is <em>not</em> a modifier and stays in scope
   (QuickApp-scoped vars) is dropped.</li>
 </ul>
 <p>A rule <strong>head</strong> is side-effect-free (scanHead whitelist): it may contain names,
-property reads, events, comparisons and time atoms, but <strong>not function calls</strong>;
-<code>post(...) =&gt; …</code> is rejected at registration.</p>
+property reads, events, comparisons, time atoms, and <strong>pure</strong> function calls
+(guards like <code>wday('fri')</code>, <code>math.floor(…)</code>, <code>date(…)</code>). One stateful exception
+is allowed: <code>trueFor(duration, expr)</code> — a head guard backed by a one-shot timer
+(§4.4a). Side-effecting calls (<code>post</code>, <code>log</code>, <code>syslog</code>, <code>wait</code>) are rejected at
+registration.</p>
 <h2 id="5-hass-integration">5. HASS integration</h2>
 <p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
 emulator and the (future) real client are interchangeable.</p>
