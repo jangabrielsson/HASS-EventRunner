@@ -41,3 +41,6 @@ hass_server/config/tts/
 # pinned in the repo instead of reinstalled.
 hass_server/config/custom_components/
 hass_server/config/www/
+
+# Matter Server runtime state (fabric/credentials) — regenerated on first run.
+hass_server/matter-data/

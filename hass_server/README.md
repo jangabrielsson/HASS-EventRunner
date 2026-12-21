@@ -58,6 +58,31 @@ Example:
 HASS_PORT=9123 HASS_CONFIG_DIR="$HOME/hass-test-config" ./hass.sh up
 ```
 
+## Matter Server (Matter devices)
+
+Home Assistant Core (this container) has no Supervisor, so the **Matter
+Server** add-on is not available — run it as a second container:
+
+```sh
+./hass.sh matter up        # start python-matter-server (persists to ./matter-data)
+./hass.sh matter status    # print its container IP
+./hass.sh matter logs      # follow: ./hass.sh matter logs -f
+./hass.sh matter down      # stop it (data is kept)
+```
+
+`matter up` prints the URL to use when adding the Matter integration. Because
+Apple's `container` CLI puts each container in its own micro-VM on an isolated
+`192.168.64.0/24` network, **do not use `localhost`** inside Home Assistant —
+use the Matter container's IP (e.g. `ws://192.168.64.3:5580/ws`). `localhost`
+inside the HASS container is the HASS container itself.
+
+> **Commissioning caveat:** the macOS vmnet network is NAT'd, not bridged to
+> your LAN, so full Matter/Thread *device* pairing (which needs L2 mDNS and
+> IPv6 between the Matter Server, a Thread border router, and the device)
+> usually won't complete here. Use this for the Matter Server connection and
+> software bring-up; for real commissioning, run HAOS in a VM with bridged
+> networking.
+
 ## Notes
 
 - The config directory is bind-mounted, so you can edit `configuration.yaml`

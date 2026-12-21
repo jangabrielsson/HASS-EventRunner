@@ -13,6 +13,7 @@
 #   ./hass.sh status          show container state, config dir and web URL
 #   ./hass.sh reset           stop and remove the container (config is kept)
 #   ./hass.sh reset --wipe    also delete the config directory (asks for confirmation)
+#   ./hass.sh matter          start the Python Matter Server (see 'matter up|down|logs|status')
 #
 # Configuration (override via environment variables):
 #   HASS_IMAGE       image reference        default: ghcr.io/home-assistant/home-assistant:stable
@@ -36,6 +37,14 @@ CONFIG_DIR="${HASS_CONFIG_DIR:-$SCRIPT_DIR/config}"
 TZ="${TZ:-$(readlink /etc/localtime 2>/dev/null | sed 's#.*/zoneinfo/##')}"
 TZ="${TZ:-Etc/UTC}"
 WAIT_TIMEOUT="${HASS_WAIT_TIMEOUT:-180}"
+
+# Matter Server (Python Matter Server — a second container, since the Core
+# image has no Supervisor/add-on store). HASS's Matter integration connects to
+# ws://<matter-ip>:5580/ws (use the container IP, not localhost, inside HASS).
+MATTER_IMAGE="${MATTER_IMAGE:-ghcr.io/home-assistant-libs/python-matter-server:stable}"
+MATTER_NAME="${MATTER_NAME:-matter}"
+MATTER_PORT="${MATTER_PORT:-5580}"
+MATTER_DATA_DIR="${MATTER_DATA_DIR:-$SCRIPT_DIR/matter-data}"
 
 URL="http://localhost:${PORT}"
 
@@ -173,6 +182,87 @@ reset() {
   fi
 }
 
+# -- Matter Server (second container) ------------------------------------
+matter_exists()  { container list --all --quiet 2>/dev/null | grep -qx "$MATTER_NAME"; }
+matter_running() { container list --quiet 2>/dev/null | grep -qx "$MATTER_NAME"; }
+
+matter_ip() {
+  container inspect "$MATTER_NAME" 2>/dev/null \
+    | sed -n 's/.*"ipv4Address" *: *"\([0-9.]*\)\/[0-9]*".*/\1/p' | head -1
+}
+
+matter_up() {
+  mkdir -p "$MATTER_DATA_DIR"
+
+  if ! container image inspect "$MATTER_IMAGE" >/dev/null 2>&1; then
+    log "Pulling image $MATTER_IMAGE..."
+    container image pull "$MATTER_IMAGE"
+  fi
+
+  if matter_running; then
+    log "Container '$MATTER_NAME' is already running."
+  elif matter_exists; then
+    log "Starting existing container '$MATTER_NAME'..."
+    container start "$MATTER_NAME"
+  else
+    log "Creating container '$MATTER_NAME'"
+    log "  data : $MATTER_DATA_DIR"
+    log "  port : $MATTER_PORT -> 5580"
+    container run -d \
+      --name "$MATTER_NAME" \
+      -p "${MATTER_PORT}:5580" \
+      -v "$MATTER_DATA_DIR:/data" \
+      "$MATTER_IMAGE"
+  fi
+
+  local ip
+  ip="$(matter_ip)"
+  if [ -n "$ip" ]; then
+    log "Matter Server is up."
+    log "  In HASS use:      ws://$ip:5580/ws"
+    log "  (from this Mac):  ws://localhost:$MATTER_PORT/ws"
+  else
+    log "Matter Server started; IP not ready yet — run '$0 matter status'."
+  fi
+}
+
+matter_down() {
+  if matter_running; then
+    log "Stopping container '$MATTER_NAME'..."
+    container stop "$MATTER_NAME"
+  else
+    log "Container '$MATTER_NAME' is not running."
+  fi
+}
+
+matter_logs() {
+  matter_exists || fail "Container '$MATTER_NAME' does not exist. Run '$0 matter up' first."
+  container logs -n 200 "$MATTER_NAME"
+}
+
+matter_status() {
+  if matter_running; then
+    log "Container '$MATTER_NAME' is running."
+    local ip; ip="$(matter_ip)"
+    [ -n "$ip" ] && log "In HASS use: ws://$ip:5580/ws"
+  elif matter_exists; then
+    log "Container '$MATTER_NAME' exists but is stopped."
+  else
+    log "Container '$MATTER_NAME' does not exist yet. Run '$0 matter up'."
+  fi
+  log "Data directory: $MATTER_DATA_DIR"
+}
+
+matter() {
+  case "${1:-up}" in
+    up|start)   matter_up ;;
+    down|stop)  matter_down ;;
+    logs)       matter_logs ;;
+    status|ps)  matter_status ;;
+    *)          echo "usage: $0 matter [up|down|logs|status]" >&2; exit 1 ;;
+  esac
+}
+
 cmd="${1:-up}"
 case "$cmd" in
   up|start)        up ;;
@@ -182,6 +272,7 @@ case "$cmd" in
   shell|sh)        shell ;;
   status|ps)       status ;;
   reset|rm)        reset "${2:-}" ;;
+  matter)          matter "${2:-}" ;;
   -h|--help|help)  usage; exit 0 ;;
   *)               usage >&2; exit 1 ;;
 esac
