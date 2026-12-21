@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>1. Compile EventScript to Python (asyncio), not a CSP VM</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="1-compile-eventscript-to-python-asyncio-not-a-csp-vm">1. Compile EventScript to Python (asyncio), not a CSP VM</h1>
+<p>Status: Accepted
+Date: 2026-12-18</p>
+<h2 id="context">Context</h2>
+<p>EventRunner7 (ER7) compiles EventScript to a continuation-passing (CSP) VM
+because the HC3's Lua runtime cannot dynamically load Lua or use coroutines.
+Porting that VM to Python would reimplement what Python already provides.</p>
+<h2 id="decision">Decision</h2>
+<p>Compile EventScript rules to <strong>Python source</strong>. <code>wait(sec)</code> becomes
+<code>await asyncio.sleep(sec)</code>; Python's task cancellation provides <code>single</code> for
+free; the "runtime" shrinks to a small host library (<code>EventRunner</code> + <code>env</code>).
+One codegen, two entry points: AOT <code>eventrunner compile</code> emits <code>.py</code>, and
+<code>eventrunner run</code> / <code>eval</code> compile in memory.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Much smaller runtime; reuses Python's async machinery, tooling and tests.</li>
+<li>(+) Rule modifiers like <code>single</code> map to cancelling the previous
+  <code>asyncio.Task</code>.</li>
+<li>(−) The codegen must emit correct <code>async def</code> + <code>await</code> code; subtle async
+  bugs become codegen bugs.</li>
+<li>(−) <code>wait()</code> is inherently async, so rules and the builtins they call are
+  coroutines.</li>
+</ul>
+</body>
+</html>

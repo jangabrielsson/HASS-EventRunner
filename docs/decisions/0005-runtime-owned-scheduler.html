@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>5. Runtime-owned scheduler + virtual clock</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="5-runtime-owned-scheduler--virtual-clock">5. Runtime-owned scheduler + virtual clock</h1>
+<p>Status: Accepted
+Date: 2026-12-19</p>
+<h2 id="context">Context</h2>
+<p>ER7 schedules time events as events in its own event model. HASS has its own
+scheduler (<code>time_changed</code>, <code>async_track_utc_time_change</code>). EventRunner needs
+deterministic, offline-testable time triggers without depending on a real clock.</p>
+<h2 id="decision">Decision</h2>
+<p>The runtime owns its scheduling through a <code>Clock</code> seam (now / sleep /
+one-shot <code>call_later</code>), with two implementations:</p>
+<ul>
+<li><strong><code>RealClock</code></strong> — asyncio monotonic clock, used by the CLI/service.</li>
+<li><strong><code>VirtualClock</code></strong> — a deadline-ordered clock advanced manually with
+  <code>advance()</code>, used by tests so <code>@07:00</code> and <code>wait(2min)</code> run instantly and
+  deterministically.</li>
+</ul>
+<p>Time triggers (<code>@HH:MM</code>, <code>@@interval</code>, <code>T1..T2</code>) register on the clock and
+emit <strong>no</strong> sourceTrigger event; they stay on the scheduler. Only entity/custom
+events flow through the event bus.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Fully deterministic tests (ER7's flua <code>--step</code> idea), one seam, two
+  clocks.</li>
+<li>(−) Wall-clock triggers are timezone/DST-naive on the real clock. A future
+  in-process integration can supply a <code>Clock</code> backed by HA's scheduler without
+  touching the rule engine (see ADR-0002).</li>
+</ul>
+</body>
+</html>

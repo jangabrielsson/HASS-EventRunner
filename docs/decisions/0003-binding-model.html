@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>3. Binding model: `defvars` paths and raw `entity_id`s</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="3-binding-model-defvars-paths-and-raw-entity_ids">3. Binding model: <code>defvars</code> paths and raw <code>entity_id</code>s</h1>
+<p>Status: Accepted
+Date: 2026-12-19</p>
+<h2 id="context">Context</h2>
+<p>ER7 binds rule names to numeric device ids via <code>defvars</code> (the HomeTable). HASS
+entity ids are dotted strings (<code>domain.object_id</code>). A name in a rule resolves at
+compile/registration time (ER7's <code>scanHead</code>), which raises the question of how
+to disambiguate "a name in my HomeTable" from "a literal entity id".</p>
+<h2 id="decision">Decision</h2>
+<p>A name that is the object of a <code>:prop</code> access resolves in this order:</p>
+<ol>
+<li><strong><code>defvars</code> path</strong> — walk the dotted name through the binding table (leaf
+   string = entity id, leaf list = collection, nested table = namespace). A
+   defined binding <strong>always wins</strong>.</li>
+<li><strong>raw <code>entity_id</code></strong> — if the name is not bound and has exactly one dot
+   (<code>domain.object_id</code>), treat it as a literal entity id (<code>light.kitchen:on</code>).</li>
+<li><strong>variable</strong> — otherwise a plain script variable (trigger/global/local).</li>
+</ol>
+<p>A bare name <em>not</em> followed by <code>:</code> never hits the binding table (it is a plain
+variable), the same split ER7 makes between the HomeTable and script variables.
+A quoted string (<code>"light.kitchen"</code>) is the escape hatch to force a raw entity id
+when a binding would otherwise shadow it.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Compile-time binding, matching ER7's deterministic <code>scanHead</code> behaviour.</li>
+<li>(+) Most ambiguity is removed by the "exactly one dot" rule: HASS entity ids
+  have exactly one dot, so a multi-segment name (<code>kitchen.light.roof</code>) can only
+  be a <code>defvars</code> path (or a compile error).</li>
+<li>(−) A one-dot name that is both a binding path and a real entity id is
+  shadowed by <code>defvars</code>; the quote escape hatch covers the rare collision.</li>
+</ul>
+</body>
+</html>

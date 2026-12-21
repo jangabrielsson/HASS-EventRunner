@@ -1,0 +1,165 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EventScript Tutorial</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="eventscript-tutorial">EventScript Tutorial</h1>
+<p>This tutorial builds a small set of home-automation rules step by step. It
+assumes you've never seen EventScript before — only that you have a Home
+Assistant instance (or are happy to run against the built-in fake one).</p>
+<p>You'll need the EventRunner service running, described in the root <code>README.md</code>.
+For the examples here you can run <strong>offline</strong> (no HASS needed) with:</p>
+<pre><code class="language-sh">eventrunner run examples/app/eventrunner.toml --offline
+</code></pre>
+<p>or against a real HASS by pointing the config at it (see the
+<a href="es-reference.html">reference</a> §13).</p>
+<hr />
+<h2 id="1-the-shape-of-a-rule">1. The shape of a rule</h2>
+<p>Every rule is <strong><code>condition =&gt; action</code></strong>: when the condition fires, the action
+runs.</p>
+<pre><code class="language-text">-- rules.es
+log(&quot;rules loaded&quot;)
+</code></pre>
+<p>That first line has no <code>=&gt;</code>, so it's just evaluated once at load — it prints
+<code>rules loaded</code>. Now a real rule:</p>
+<pre><code class="language-text">@@00:00:05 =&gt; log(&quot;tick&quot;)
+</code></pre>
+<p><code>@@interval</code> is a repeating timer, so this logs <code>tick</code> every five seconds. Run
+it and press Ctrl-C when you're bored.</p>
+<hr />
+<h2 id="2-turning-a-light-on-with-a-motion-sensor">2. Turning a light on with a motion sensor</h2>
+<p>Say you have a motion sensor and a light. When the sensor <strong>breaches</strong> (detects
+motion), turn the light on:</p>
+<pre><code class="language-text">motion:breached =&gt; light:on
+</code></pre>
+<p><code>motion</code> and <code>light</code> are the names you gave the devices. A <code>:prop</code> condition
+like <code>motion:breached</code> fires <strong>when that property changes</strong> — in this case when
+the sensor goes from safe to breached.</p>
+<p>Names resolve against the Home Assistant device name turned into <code>camelCase</code>
+(<code>"Kitchen light"</code> → <code>kitchenLight</code>), a <code>device_id=&lt;uuid&gt;</code> literal, or a
+<code>[bindings]</code> entry you define in <code>eventrunner.toml</code>:</p>
+<pre><code class="language-toml">[bindings]
+motion = &quot;Hallway motion&quot;
+light  = &quot;Hallway light&quot;
+</code></pre>
+<hr />
+<h2 id="3-turning-it-off-again-after-a-delay">3. Turning it off again after a delay</h2>
+<p>Add a pause, then turn it off:</p>
+<pre><code class="language-text">motion:breached =&gt;
+  light:on;
+  wait(2min);
+  light:off
+</code></pre>
+<p><code>wait(2min)</code> pauses <strong>this rule</strong> for two (virtual) minutes, then continues.
+<code>5s</code>, <code>30sec</code>, <code>2min</code>, <code>1h</code>, <code>2d</code> all work.</p>
+<hr />
+<h2 id="4-time-of-day-triggers">4. Time-of-day triggers</h2>
+<p><code>@HH:MM</code> fires once a day at that time:</p>
+<pre><code class="language-text">@22:00 =&gt; light:off
+</code></pre>
+<p><code>22:00..06:00</code> is a time window (true between the two times):</p>
+<pre><code class="language-text">22:00..06:00 &amp; motion:breached =&gt; log(&quot;night motion&quot;)
+</code></pre>
+<p>The <code>&amp;</code> joins a trigger with a <strong>guard</strong> — the rule only logs when the motion
+event happens <em>and</em> it's between 22:00 and 06:00.</p>
+<hr />
+<h2 id="5-reacting-to-a-button">5. Reacting to a button</h2>
+<p>Buttons arrive as Home Assistant <strong>events</strong>, matched with <code>#name{...}</code>:</p>
+<pre><code class="language-text">#my_button{button_id='$b'} =&gt; log('button %s pressed', b)
+</code></pre>
+<p><code>'$b'</code> binds the event's <code>button_id</code> field to a local <code>b</code> you can use in the
+action. You can also constrain a binding:</p>
+<pre><code class="language-text">#sensor{value='$v&gt;100'} =&gt; log('high: %s', v)
+</code></pre>
+<p>The full button/remote story is in the <a href="es-reference.html">reference</a> §12 — it
+ends with <code>btn:key == '1:initial_press'</code> style rules.</p>
+<hr />
+<h2 id="6-remembering-things-with-variables">6. Remembering things with <code>$variables</code></h2>
+<p>Rules are short-lived, so to remember state across runs use a <code>$var</code>. It's
+written to a file and survives a restart:</p>
+<pre><code class="language-text">#sensor{value='$v'} =&gt; $last = v
+@@00:01 =&gt; log(&quot;last value: %s&quot;, $last)
+</code></pre>
+<p>Read it anywhere: <code>$last</code>.</p>
+<p><code>local x = …</code> is a per-rule temporary; a bare <code>x = …</code> is a script-wide
+assignment available to later rules.</p>
+<hr />
+<h2 id="7-weekdays-and-dates-cron-guards">7. Weekdays and dates (cron guards)</h2>
+<p>Guards let you ask "is it the weekend?" etc.:</p>
+<pre><code class="language-text">motion:breached &amp; wday('fri-sat') =&gt; log(&quot;weekend motion&quot;)
+</code></pre>
+<p><code>wday('mon-fri')</code>, <code>month('jan,mar,jun')</code>, <code>day('1,3,5')</code>, and the full
+<code>date("min hour day month wday")</code> are covered in the
+<a href="es-reference.html">reference</a> §11.</p>
+<hr />
+<h2 id="8-sunrise-and-sunset">8. Sunrise and sunset</h2>
+<p>With <code>[location]</code> set in the config, the solar constants and triggers work:</p>
+<pre><code class="language-text">@sunset =&gt; light:on
+@sunrise =&gt; light:off
+</code></pre>
+<p><code>@sunset+00:10</code> runs ten minutes after sunset. The values are also readable:
+<code>sunset</code>, <code>sunrise</code>, <code>dawn</code>, <code>dusk</code> (seconds since midnight).</p>
+<hr />
+<h2 id="9-fast-forwarding-time-for-tests">9. Fast-forwarding time for tests</h2>
+<p>When you're developing schedules, you don't want to wait real days. Run
+offline and pin the clock, then speed it up:</p>
+<pre><code class="language-text">%%clock 2027-12-20T07:00:00
+%%speed instant
+%%exit 168     -- stop after 168 virtual hours (a week)
+
+@sunset &amp; wday('mon') =&gt; log(&quot;Monday sunset!&quot;)
+</code></pre>
+<ul>
+<li><code>%%clock</code> pins the start time.</li>
+<li><code>%%speed instant</code> jumps straight from one timer to the next, so a week of
+  schedules runs in seconds.</li>
+<li><code>%%exit 168</code> stops the run after 168 virtual hours.</li>
+</ul>
+<p>A numeric <code>%%speed 60</code> runs 60× real time instead.</p>
+<hr />
+<h2 id="10-stopping-on-a-condition">10. Stopping on a condition</h2>
+<p>A rule can end the whole run — useful for shell test scripts:</p>
+<pre><code class="language-text">#test{status='$s'} &amp; s == 'done' =&gt; exit(0)
+#test{status='$s'} &amp; s == 'failed' =&gt; exit(1)
+</code></pre>
+<p><code>exit(code)</code> stops the process with that exit code.</p>
+<hr />
+<h2 id="where-to-go-next">Where to go next</h2>
+<ul>
+<li><strong><a href="es-reference.html">es-reference.md</a></strong> — the full language and property
+  reference.</li>
+<li><strong><a href="ER-spec.html">ER-spec.md</a></strong> — the design spec and EventScript→Python
+  mapping (for maintainers).</li>
+<li><strong><code>examples/</code></strong> — working rule files (<code>rules.es</code>, <code>schedule.es</code>,
+  <code>test-hue.es</code>).</li>
+</ul>
+</body>
+</html>

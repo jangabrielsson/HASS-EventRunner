@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>4. Lenient value semantics (coercion)</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="4-lenient-value-semantics-coercion">4. Lenient value semantics (coercion)</h1>
+<p>Status: Accepted
+Date: 2026-12-19</p>
+<h2 id="context">Context</h2>
+<p>HASS entity <code>state</code> and <code>attributes</code> are strings/dicts; ER7's device model
+reports typed values (<code>value</code> is numeric for a sensor, boolean for a switch).
+Rules should not need explicit <code>tonumber</code>/<code>tostring</code> calls.</p>
+<h2 id="decision">Decision</h2>
+<p>Property reads are <strong>lenient</strong> and coerce on the ER7 device model:</p>
+<ul>
+<li>a dimmable <code>light</code> (one with a <code>brightness</code> attribute) reports <code>:value</code> as
+  brightness scaled from HASS 0-255 to <strong>0-100</strong>;</li>
+<li>otherwise <code>on</code>/<code>true</code> → <code>True</code>, <code>off</code>/<code>false</code> → <code>False</code>, a numeric state →
+  <code>float</code>, anything else stays a string;</li>
+<li>comparisons coerce both sides numerically where possible and fall back to
+  string/boolean ordering.</li>
+</ul>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Fewer runtime type errors and less boilerplate in rules.</li>
+<li>(−) Coercion can mask an unexpected string state (e.g. <code>"unavailable"</code> reads
+  as the string <code>"unavailable"</code>, not a number) — callers that care must be
+  explicit. The fallback path (<code>unknown prop</code> → <code>attributes[prop]</code> or <code>None</code>)
+  is deliberately predictable rather than an exception.</li>
+</ul>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Architectural Decision Records</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="architectural-decision-records">Architectural Decision Records</h1>
+<p>Short, dated records of significant design decisions, each in the form
+<strong>context → decision → consequences</strong>. ADRs are numbered sequentially and are
+immutable once accepted; if a decision is later reversed or superseded, add a
+new ADR that points at the old one rather than editing history.</p>
+<p><a href="../ER-spec.html"><code>ER-spec.md</code></a> remains the <strong>living design spec</strong> — the full
+EventScript → Python mapping, the property vocabulary, the device model, and the
+examples. ADRs hold the <em>why</em> behind individual decisions; the spec holds the
+<em>what</em>. They cross-reference each other.</p>
+<h2 id="index">Index</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Title</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="0001-compile-eventscript-to-python.html">0001</a></td>
+<td>Compile EventScript to Python (asyncio), not a CSP VM</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><a href="0002-deployment-portability.html">0002</a></td>
+<td>Deployment portability: standalone, add-on, in-process integration</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><a href="0003-binding-model.html">0003</a></td>
+<td>Binding model: <code>defvars</code> paths and raw <code>entity_id</code>s</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><a href="0004-lenient-value-semantics.html">0004</a></td>
+<td>Lenient value semantics (coercion)</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><a href="0005-runtime-owned-scheduler.html">0005</a></td>
+<td>Runtime-owned scheduler + virtual clock</td>
+<td>Accepted</td>
+</tr>
+<tr>
+<td><a href="0006-rule-modifiers-deferred.html">0006</a></td>
+<td>Rule modifiers deferred out of the MVP</td>
+<td>Accepted</td>
+</tr>
+</tbody>
+</table>
+<p>Two trivial §9 items don't warrant dedicated ADRs: the <strong>package name</strong>
+(<code>eventrunner</code>) and the <strong>one-codegen-two-entry-points</strong> compile target (already part
+of <a href="0001-compile-eventscript-to-python.html">0001</a>).</p>
+<h2 id="adding-an-adr">Adding an ADR</h2>
+<ol>
+<li>Copy the template below into <code>NNNN-slug.md</code> (next sequential number).</li>
+<li>Fill in Context / Decision / Consequences; set <code>Status: Proposed</code>.</li>
+<li>Change <code>Status</code> to <code>Accepted</code> once agreed, and add a row to the index above.</li>
+</ol>
+<h3 id="template">Template</h3>
+<pre><code class="language-markdown"># NNNN. Title
+
+Status: Proposed
+Date: YYYY-MM-DD
+
+## Context
+
+## Decision
+
+## Consequences
+</code></pre>
+</body>
+</html>

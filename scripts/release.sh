@@ -58,6 +58,10 @@ fi
 echo "running tests..."
 .venv/bin/python -m pytest -q
 
+# 2b. render docs/*.md -> .html (committed pages; keeps forum/chat links fresh)
+echo "rendering docs..."
+.venv/bin/python scripts/render-docs-html.py
+
 # 3. bump (macOS/BSD sed needs the -i.bak form; GNU sed accepts it too)
 sed -i.bak "s/__version__ = \"$CURRENT\"/__version__ = \"$NEW\"/" "$VERSION_FILE"
 rm -f "$VERSION_FILE.bak"
@@ -119,7 +123,7 @@ print(f"wrote {path} section for {new}")
 PYEOF
 
 # 5. commit + tag
-git add pyproject.toml "$VERSION_FILE" CHANGELOG.md
+git add pyproject.toml "$VERSION_FILE" CHANGELOG.md docs
 git commit -m "chore: release $NEW"
 git tag "v$NEW"
 

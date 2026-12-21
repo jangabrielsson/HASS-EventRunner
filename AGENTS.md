@@ -81,6 +81,13 @@ Rules to follow:
 .venv/bin/python -m eventrunner run examples/app/eventrunner.toml --offline   # offline smoke test
 ```
 
+After editing a doc under `docs/`, regenerate the committed HTML
+(`tests/test_docs_render.py` fails otherwise):
+
+```sh
+.venv/bin/python scripts/render-docs-html.py
+```
+
 ### Guidelines
 
 - **Zero runtime dependencies.** `pyproject.toml` has `dependencies = []`.

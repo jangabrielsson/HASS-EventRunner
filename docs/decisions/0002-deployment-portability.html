@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>2. Deployment portability: standalone, add-on, in-process integration</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="2-deployment-portability-standalone-add-on-in-process-integration">2. Deployment portability: standalone, add-on, in-process integration</h1>
+<p>Status: Accepted
+Date: 2026-12-19</p>
+<h2 id="context">Context</h2>
+<p>EventRunner runs today as a standalone process talking to HASS over WebSocket. Two
+future deployment shapes are on the table:</p>
+<ul>
+<li><strong>HASS add-on</strong> (Supervisor container): keeps the standalone process model,
+  runs in a container, writes state under <code>/data</code>.</li>
+<li><strong>In-process custom component / integration</strong>: runs inside HA's own asyncio
+  loop with direct access to the <code>hass</code> object (registries, states, services,
+  <code>async_track_state_change</code>).</li>
+</ul>
+<p>Both should be reachable from the same rule engine without a rewrite.</p>
+<h2 id="decision">Decision</h2>
+<p>Keep the engine backend-agnostic and avoid owning process-level concerns:</p>
+<ol>
+<li><strong>Backend seam.</strong> The rule engine talks to HASS only through the
+   <code>HassBackend</code> ABC (<code>get_state(s)</code>, registries, <code>call_service</code>,
+   <code>set_state_async</code>, <code>subscribe</code>). A new in-process backend implements it
+   against <code>hass</code>; the WebSocket backend stays for standalone/add-on.</li>
+<li><strong>Loop ownership.</strong> The library must not call <code>asyncio.run()</code>. <code>app.run()</code>
+   stays an awaitable coroutine; the CLI is the only loop owner.</li>
+<li><strong>Clock seam.</strong> Wall-clock/time logic goes through the <code>Clock</code> interface. An
+   integration can supply a <code>Clock</code> backed by HA's scheduler (timezone/DST
+   aware) without touching the rule engine.</li>
+<li><strong>Injected paths and config.</strong> URL, token, rules and vars paths are
+   config-driven and config-relative; never hardcode <code>~</code>, <code>cwd()</code>, or a
+   <code>.hass_token</code> default. Add-on writes to <code>/data</code>; integration uses
+   <code>hass.config.path</code> / <code>hass.helpers.storage</code>.</li>
+<li><strong>Backend-local event diffing.</strong> Translating <code>state_changed</code> into
+   change-only device events is the WebSocket backend's job (raw subscribe +
+   diff). The in-process backend will use <code>async_track_state_change</code> (exact
+   old/new) instead, so the diff must not leak into <code>EventRunner</code>.</li>
+</ol>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Standalone, add-on and integration all build on the same engine.</li>
+<li>(+) The <code>HassBackend</code> + <code>Clock</code> seams are already in place; the main work for
+  an integration is one new backend implementation.</li>
+<li>(−) Small future-proofing refactors remain (none change behaviour today):</li>
+<li>route <code>builtins.log</code> / <code>runtime</code> status / <code>app</code> status through
+    <code>logging.getLogger("eventrunner")</code> instead of <code>print()</code>;</li>
+<li>give <code>app.run()</code> an injectable shutdown event and cancel all tracked tasks;</li>
+<li>centralize task/subscription registration for <code>async_unload</code> teardown;</li>
+<li>disable ANSI colours when stdout is not a TTY.</li>
+</ul>
+</body>
+</html>

@@ -33,7 +33,7 @@ Issues = "https://github.com/jangabrielsson/HASS-EventRunner/issues"
 eventrunner-cli = "eventrunner.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "websockets>=12"]
+dev = ["pytest>=8", "websockets>=12", "markdown>=3.4"]
 ws = ["websockets>=12"]
 
 [tool.setuptools.packages.find]

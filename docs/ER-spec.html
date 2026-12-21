@@ -1,0 +1,773 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ER-spec — EventRunner-style rules for Home Assistant</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="er-spec--eventrunner-style-rules-for-home-assistant">ER-spec — EventRunner-style rules for Home Assistant</h1>
+<p>Status: <strong>draft</strong> — MVP scope and the core design decisions are locked (§9);
+❓ marks the few items still open.</p>
+<h2 id="1-what-this-is">1. What this is</h2>
+<p>Port the <em>spirit</em> of EventRunner 7 (ER7) — the rule DSL, event matching, and
+<code>wait</code>-based async actions — to Home Assistant (HASS), as a Python extension.</p>
+<p>ER7 exists as a Lua compiler + a continuation-passing (CSP) VM because the HC3's
+Lua runtime can't dynamically load Lua or use coroutines, so ER7 implements its
+own concurrency. <strong>Python already has <code>asyncio</code>, so we don't need the CSP VM.</strong>
+The bet that drives this whole design:</p>
+<blockquote>
+<p><strong>Compile EventScript to Python source. <code>wait(sec)</code> becomes
+<code>await asyncio.sleep(sec)</code>, and Python's task cancellation gives us <code>single</code>
+for free. The ER "runtime" shrinks to a small host library.</strong></p>
+</blockquote>
+<p>We start from an <strong>MVP</strong>, and we run it against an <strong>emulated HASS</strong> (no real
+instance, no WebSocket) so development and tests are deterministic and offline.</p>
+<h2 id="2-goals--non-goals">2. Goals / non-goals</h2>
+<h3 id="in-scope-mvp">In scope (MVP)</h3>
+<ul>
+<li>Rule syntax: <code>cond =&gt; action</code> and <code>when cond then action</code>.</li>
+<li>Conditions: entity property reads, comparisons, <code>&amp;</code> / <code>|</code> / <code>!</code>, time
+  windows <code>T1..T2</code>, custom events <code>#name{...}</code> with <code>$var</code> pattern binding and
+  constraints.</li>
+<li>Time triggers: <code>@HH:MM</code> daily, <code>@@interval</code> interval, <code>@{t1,t2,...}</code>, and
+  solar <code>@sunrise</code> / <code>@sunset</code> / <code>@dawn</code> / <code>@dusk</code> (with <code>+HH:MM</code> offsets).</li>
+<li>Actions: assignment, <code>if/else</code>, <code>for</code>, entity control (<code>:on</code>, <code>:off</code>,
+  <code>:toggle</code>, <code>:open</code>, <code>:close</code>), <code>log</code>, <code>post</code>, and <code>wait(sec)</code>.</li>
+<li>Trigger variables (<code>er.triggerVars.x</code>), rule groups, <code>enable</code>/<code>disable</code>.</li>
+<li>Emulated HASS backend: entity state store, services, events, <strong>virtual
+  clock</strong> for deterministic tests.</li>
+<li>A command line: <code>run</code> (compile+run rules), <code>compile</code> (emit <code>.py</code>), <code>sim</code>
+  (emulated HASS). (Names TBD.)</li>
+</ul>
+<h3 id="deferred-design-the-seam-dont-build-yet">Deferred (design the seam, don't build yet)</h3>
+<ul>
+<li>Real HASS WebSocket adapter (design the <code>HassBackend</code> interface now).</li>
+<li>The long tail of EventScript: list comprehensions, arrow lambdas, <code>case</code>,
+  named scenes, HTTP helpers, templates, the <code>weather</code> object, <code>dim</code>, partition
+  and thermostat specifics.</li>
+<li>Rule modifiers (<code>single</code>, <code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>,
+  <code>first_in</code>) — revisit once the core loop works.</li>
+<li><code>recompile()</code>, head-purity enforcement, fine-grained <code>disableOnError</code>,
+  <code>BREAK</code>, and <code>again()</code>.</li>
+</ul>
+<h2 id="3-the-two-models-and-how-they-map">3. The two models and how they map</h2>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>ER7 / HC3</th>
+<th>HASS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Addressable thing</td>
+<td>device (numeric <code>id</code>)</td>
+<td>entity (<code>domain.object_id</code>, e.g. <code>light.kitchen</code>)</td>
+</tr>
+<tr>
+<td>Read state</td>
+<td><code>device:property</code></td>
+<td>entity <code>.state</code> (str) + <code>.attributes</code> (dict)</td>
+</tr>
+<tr>
+<td>Change notification</td>
+<td>source-trigger event <code>{type='device', id, property, value}</code></td>
+<td><code>state_changed</code> event (<code>entity_id</code>, <code>old_state</code>, <code>new_state</code>)</td>
+</tr>
+<tr>
+<td>Control</td>
+<td><code>fibaro.call(id, action, ...)</code></td>
+<td>service call <code>domain.service(entity_id=..., ...)</code></td>
+</tr>
+<tr>
+<td>Custom event</td>
+<td><code>#name{...}</code> (<code>{type='name', ...}</code>)</td>
+<td>event bus event <code>name</code> with <code>data={...}</code></td>
+</tr>
+<tr>
+<td>Global/trigger var</td>
+<td>Fibaro global / <code>triggerVars</code></td>
+<td>runtime-internal store (see §6)</td>
+</tr>
+<tr>
+<td>Clock</td>
+<td>HC3 <code>os.time()</code></td>
+<td>scheduler / <code>time_changed</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="31-binding-names--entities">3.1 Binding names → entities</h3>
+<p>ER7 binds names to devices with <code>defvars</code> (the HomeTable). The HASS equivalent
+binds dotted names to <code>entity_id</code>s:</p>
+<pre><code class="language-python">er.defvars({
+    &quot;kitchen&quot;: {
+        &quot;light&quot;:  &quot;light.kitchen&quot;,
+        &quot;motion&quot;: &quot;binary_sensor.kitchen_motion&quot;,
+    },
+    &quot;living&quot;: {&quot;light&quot;: &quot;light.living&quot;},
+})
+rule(&quot;when kitchen.motion:breached then kitchen.light:on&quot;)
+</code></pre>
+<p>A name in a rule resolves at <strong>compile/registration time</strong> (compile-time
+binding, exactly like ER7's <code>scanHead</code>), in this order:</p>
+<ol>
+<li><strong><code>defvars</code> path</strong> — walk the dotted name through the binding table. A leaf
+   string is an <code>entity_id</code>, a leaf list is a collection, a nested table is a
+   namespace. A defined binding <strong>always wins</strong>.</li>
+<li><strong>raw <code>entity_id</code></strong> — if the name isn't in <code>defvars</code> and looks like a valid
+   entity id (<code>domain.object_id</code>, exactly one dot), use it as one:
+   <code>light.kitchen:on</code> is allowed.</li>
+<li><strong>script variable</strong> — otherwise, if a bare <code>name = '…'</code> assignment ran
+   earlier in the file, the name evaluates to its value (ER7 <code>scanHead</code>
+   evaluates the object expression): <code>btn = 'device_id=…'</code> then
+   <code>btn:central</code> triggers on that device. The value may also be a nested table,
+   so <code>kitchen = {light = 'light.kitchen'}</code> then <code>kitchen.light:on</code> walks the
+   dotted path through it (same walk as step 1, falling back to script vars).</li>
+<li><strong>variable</strong> — otherwise it's a plain variable (trigger var / global /
+   local), as in ER7.</li>
+</ol>
+<p>This order applies when a name is the <strong>object of a <code>:prop</code> access</strong> (the
+thing left of <code>:</code>). A bare name not followed by <code>:</code> is an ordinary variable
+and never hits the binding table — same split ER7 makes between the HomeTable
+(device names) and script variables.</p>
+<p>HASS entity ids always have exactly one dot, so any dotted name with two or
+more segments (<code>kitchen.light.roof</code>) can only be a <code>defvars</code> path (or a compile
+error) — that kills most of the ambiguity. The only overlap is a one-dot name
+that is <em>both</em> a binding path and a real entity id; <code>defvars</code> wins there
+(ER7's HomeTable behaviour), and a quoted string (<code>"light.kitchen"</code>) is the
+escape hatch to force a raw entity id if it ever matters.</p>
+<h3 id="32-property-vocabulary">3.2 Property vocabulary</h3>
+<p><code>obj:prop</code> reads/writes go through an adapter layer (ER7's <code>Props.lua</code> /
+<code>addStdProp</code>, in Python). The MVP ships a small table; anything unknown falls
+through to a generic rule (see below).</p>
+<table>
+<thead>
+<tr>
+<th>ER property</th>
+<th>Read (expression)</th>
+<th>Write/action (statement)</th>
+<th>HASS mapping</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>value</code></td>
+<td>light: <code>brightness</code> as 0-100 if dimmable, else coerced (on/off → bool, numeric → number, else string); cover: <code>current_position</code></td>
+<td>light: turn_on/turn_off (+ <code>brightness</code> 0-255); cover: set_cover_position; else set state (sim)</td>
+<td>entity state / attributes</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>state == "on"</code> (bool)</td>
+<td>set state (sim)</td>
+<td>entity state</td>
+</tr>
+<tr>
+<td><code>isOn</code> / <code>isOff</code></td>
+<td><code>state == "on"</code> / <code>"off"</code></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td><code>breached</code> / <code>safe</code></td>
+<td>"active" state (<code>"on"</code>/<code>"open"</code>/<code>"unlocked"</code>, domain-aware)</td>
+<td>—</td>
+<td>domain-aware predicate</td>
+</tr>
+<tr>
+<td><code>isOpen</code> / <code>isClosed</code></td>
+<td><code>state in ("open", ...)</code> / <code>("closed", ...)</code></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td><code>temp</code></td>
+<td><code>current_temperature</code> (climate) else state</td>
+<td><code>climate.set_temperature</code></td>
+<td>attribute / state</td>
+</tr>
+<tr>
+<td><code>position</code></td>
+<td><code>current_position</code> (cover)</td>
+<td><code>cover.set_cover_position</code></td>
+<td>attribute</td>
+</tr>
+<tr>
+<td><code>brightness</code></td>
+<td><code>brightness</code> (light)</td>
+<td><code>light.turn_on</code> + <code>brightness</code> 0-255</td>
+<td>attribute</td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td><code>rgb_color</code> (light)</td>
+<td><code>light.turn_on</code> + <code>rgb_color</code></td>
+<td>attribute</td>
+</tr>
+<tr>
+<td><code>temperature</code></td>
+<td><code>color_temp</code> (light)</td>
+<td><code>light.turn_on</code> + <code>color_temp</code></td>
+<td>attribute</td>
+</tr>
+<tr>
+<td><code>volume</code></td>
+<td><code>volume_level</code> scaled 0-100 (media_player)</td>
+<td><code>media_player.volume_set</code> (0-1)</td>
+<td>attribute</td>
+</tr>
+<tr>
+<td><code>on</code> / <code>off</code> / <code>toggle</code></td>
+<td>— (action only)</td>
+<td>turn on/off/toggle</td>
+<td><code>turn_on</code>/<code>turn_off</code>/<code>toggle</code> (near-universal)</td>
+</tr>
+<tr>
+<td><code>open</code> / <code>close</code> / <code>stop</code></td>
+<td>— (action only)</td>
+<td>open/close/stop</td>
+<td>domain-aware (<code>cover.*_cover</code>, <code>valve.*_valve</code>, <code>lock.lock/unlock</code>)</td>
+</tr>
+<tr>
+<td><code>play</code> / <code>pause</code> / <code>next</code> / <code>previous</code></td>
+<td>— (action only)</td>
+<td>media transport</td>
+<td><code>media_player.media_*</code></td>
+</tr>
+</tbody>
+</table>
+<p>Actions resolve per entity <strong>domain</strong> (not device class): a verb is looked up in
+a domain table first, then falls back to the generic map. That is how <code>stop</code>
+means <code>cover.stop_cover</code>, <code>valve.stop_valve</code>, and <code>media_player.media_stop</code>
+respectively, and <code>open</code>/<code>close</code> mean the right service on cover vs lock vs
+valve. The table grows as integrations appear (ER7's per-device-type action
+classes, flattened to the HASS domain axis).</p>
+<p>Reads and writes are likewise domain-aware. Attribute-backed props read from
+the HASS attribute name (<code>temp</code>→<code>current_temperature</code>, <code>position</code>→
+<code>current_position</code>, <code>color</code>→<code>rgb_color</code>, <code>temperature</code>→<code>color_temp</code>), and a
+write maps to the domain's service (<code>cover.set_cover_position</code>,
+<code>climate.set_temperature</code>, <code>light.turn_on</code> + <code>brightness</code>/<code>rgb_color</code>). The
+<code>temp</code> facet on a <em>climate</em> reads the attribute, while on a temperature <em>sensor</em>
+it reads the entity state — the facet layer has already picked the right entity.</p>
+<p><code>:value</code> is the ER7 <strong>main value</strong> and is an <em>alias</em> for the real property
+name where one exists: a dimmable light's <code>:value</code> ≡ <code>:brightness</code> (both
+0-100), a cover's <code>:value</code> ≡ <code>:position</code>. Where no more-specific name exists
+(switch, sensor, binary sensor, climate), <code>:value</code> is the coerced state.
+<code>brightness</code> is therefore reported on ER7's 0-100 scale, not HASS's raw 0-255.
+The explicit names (<code>brightness</code>, <code>temp</code>, <code>position</code>) read/write the same value
+and exist for rule readability, mirroring ER7's property aliases.</p>
+<p>The whole vocabulary (facets, attribute names, action verbs) lives in
+<code>src/eventrunner/props.py</code>. A user can override or extend it without editing source
+by pointing <code>eventrunner.toml</code> at a props file (<code>[runner] props_file = "props.toml"</code>);
+the file merges over the built-in tables — see <code>examples/app/props.toml</code> for the
+schema. Transforms (scaling/coercion) stay in code and are referenced by name.</p>
+<p>Value semantics are <strong>lenient</strong> (locked §9.3). A <code>:value</code> read follows the
+ER7 device model:
+- a dimmable <code>light</code> (one with a <code>brightness</code> attribute) reports the
+  brightness scaled from HASS 0-255 to <strong>0-100</strong>;
+- otherwise <code>on</code>/<code>true</code> → <code>True</code>, <code>off</code>/<code>false</code> → <code>False</code>, a numeric state
+  → <code>float</code>, and anything else stays a string.</p>
+<p>A <code>:state</code> read is the on/off boolean (<code>state == "on"</code>). Comparisons coerce
+both sides numerically when possible and fall back to string/boolean ordering;
+no explicit <code>tonumber</code> calls in rules.</p>
+<p><strong>:trigger</strong> — a head suffix that fires on a value event <em>regardless of the
+value</em>. <code>star:state:trigger =&gt; …</code> subscribes to the <code>state</code> field and always
+evaluates the head true, so the body runs on both the on and off edges. The
+bare form <code>star:trigger</code> is ER7's shorthand for <code>star:value:trigger</code>. It is the
+idiomatic way to say "on any change" (more robust than <code>:prop ~= nil</code>, which
+misses props whose value goes <code>nil</code>, e.g. a light's <code>:color_temp</code> when off).</p>
+<p><strong>Lists</strong> (<code>{a,b}:prop</code>) map the property over the members and reduce: <code>mapOr</code>
+(any) for <code>isOn</code>/<code>breached</code>/<code>isOpen</code>, <code>mapAnd</code> (all) for
+<code>isOff</code>/<code>safe</code>/<code>isClosed</code>. Every other property maps to a 1-based list of
+values (<code>{a,b}:value</code> → <code>{a:value, b:value}</code>). Actions and writes apply to
+every member (<code>{a,b}:on</code>).</p>
+<p>Fallbacks (mirrors ER7 extensibility):
+- unknown <code>obj:prop</code> read → <code>attributes[prop]</code> if present, else <code>None</code>.
+- unknown <code>obj:prop = v</code> write → generic <code>set_state</code> / domain service.
+- extensibility hooks (<code>add_prop</code>, <code>define_prop_class</code>) are design goals, not
+  MVP.</p>
+<p>This table is the <strong>locked MVP vocabulary</strong>; grow it as integrations appear.</p>
+<h3 id="33-device-association-hass-registries">3.3 Device association (HASS registries)</h3>
+<p>HASS groups related entities under a <strong>device</strong> (metadata + an <code>area</code>), but the
+<code>device_id</code> is <em>not</em> on the entity's state — it lives in the <strong>entity
+registry</strong>, queried via <code>config/entity_registry/list</code> (WS) or
+<code>GET /api/config/entity_registry/&lt;id&gt;</code>. The <strong>device registry</strong>
+(<code>config/device_registry/list</code>) holds the device metadata.</p>
+<p>This is how the HC3 "interfaces" model maps: a battery light is one HASS
+device with several entities (<code>light.bulb</code> + <code>sensor.bulb_battery</code>), each
+sharing one <code>device_id</code>. EventRunner fetches both registries once at startup
+(<code>er.refresh_registry()</code>, called by the app) and exposes:</p>
+<pre><code class="language-python">er.device_of(&quot;light.bulb&quot;)           # -&gt; device_id or None
+er.device_entities(&quot;light.bulb&quot;)     # -&gt; [&quot;light.bulb&quot;, &quot;sensor.bulb_battery&quot;, ...]
+</code></pre>
+<p>The snapshot is refresh-on-demand; new devices/entities appear after the next
+<code>refresh_registry()</code> (or a restart). A later refinement can subscribe to
+<code>entity_registry_updated</code> / <code>device_registry_updated</code> to keep it live.</p>
+<h3 id="34-device-model--the-primary-object">3.4 Device model — the primary object</h3>
+<p>ER7/HC3 centers on <em>devices</em> (each with properties/interfaces); HASS centers on
+<em>entities</em>, grouped into devices. This section makes the <strong>device</strong> the primary
+object EventRunner users bind and trigger on, with entities as the implementation
+behind each property. It <strong>supersedes</strong> the entity-centric spelling in §3.1/§4.2
+for triggers; raw entities remain addressable for actions (§3.4.6).</p>
+<h4 id="341-device-identity">3.4.1 Device identity</h4>
+<p>A EventRunner device is identified by a stable string:</p>
+<pre><code class="language-text">'device_id=92ff95f7…'
+</code></pre>
+<p>It is hashable and unambiguous (which removes ER7's integer-vs-propObject
+hashing problem), and it mirrors HASS's device registry exactly. Users normally
+<strong>do not</strong> write the literal id — they bind a name through the HomeTable below.</p>
+<h4 id="342-the-hometable-auto-generated--helpers">3.4.2 The HomeTable (auto-generated + helpers)</h4>
+<p>Startup builds a device table from the registries: one entry per HASS device
+(<code>{id, name, area, entities}</code>) plus a generated identifier derived from the
+device name — non-identifier characters stripped, camelCase where appropriate,
+collisions disambiguated with a suffix.</p>
+<p><code>defvars</code> remains the manual override layer. Helpers let users build mappings at
+a higher level without touching ids:</p>
+<pre><code class="language-text">er.device('outdoorSensor')               -&gt; 'device_id=…'
+er.devices(name='outdoor')               -&gt; ['device_id=…', …]
+er.devices(room='garden')                -&gt; ['device_id=…', …]
+er.devices(type='sensor_temperature')    -&gt; devices carrying a temperature entity
+</code></pre>
+<p><code>room</code> is the HASS device's <code>area</code>; <code>type</code> is the <code>domain_deviceClass</code> string
+from §3.4.3.</p>
+<h4 id="343-type--facet-mapping">3.4.3 Type → facet mapping</h4>
+<p>Each entity gets a <strong>type</strong> = <code>&lt;domain&gt;_&lt;device_class&gt;</code> (with a <code>customTypes</code>
+override table for entities that lack a clean <code>device_class</code>). A small table
+maps type → <strong>facet name</strong>, reusing ER7's property names for backward
+compatibility:</p>
+<table>
+<thead>
+<tr>
+<th>type</th>
+<th>facet (ER7 name)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sensor_temperature</code></td>
+<td><code>temp</code></td>
+</tr>
+<tr>
+<td><code>sensor_battery</code></td>
+<td><code>bat</code></td>
+</tr>
+<tr>
+<td><code>sensor_illuminance</code></td>
+<td><code>lux</code></td>
+</tr>
+<tr>
+<td><code>sensor_humidity</code></td>
+<td><code>hum</code> <em>(verify ER7 name)</em></td>
+</tr>
+<tr>
+<td><code>binary_sensor_motion</code> / <code>_occupancy</code></td>
+<td><code>breached</code></td>
+</tr>
+<tr>
+<td><code>sensor_power</code> / <code>sensor_energy</code></td>
+<td><code>power</code> / <code>energy</code></td>
+</tr>
+<tr>
+<td><code>light_rgb</code> / <code>light_dim</code></td>
+<td><code>value</code> (+ <code>color</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The full table is a living list aligned against ER7's class props; HASS-only
+types may add HASS-specific facets, and ER7-only props that don't map to HASS
+can be dropped.</p>
+<p><strong>Buttons</strong> have no single HASS representation (a <code>button</code>/<code>input_button</code>
+entity's state is a press timestamp, or the press arrives as a <code>binary_sensor</code>
+toggle or a custom event), so <code>centralSceneEvent</code> is provided by <strong>translation
+rules</strong>: a <code>post(...)</code> rule normalizes whatever HASS shape you have into the
+ER7 <code>#device{property='centralSceneEvent', value={keyId=…, keyAttribute=…}}</code>
+form. <code>id:central</code> then both <em>triggers</em> on that event and <em>reads</em> the last
+value (<code>id:central.keyId</code>), matching ER7's <code>scanHead</code> mapping. <code>id:key</code> is an
+alias that returns the concatenated <code>"keyId:keyAttribute"</code> string, so
+<code>btn:key == '1:initial_press'</code> matches a single key press.</p>
+<h4 id="344-resolution-devfacet">3.4.4 Resolution: <code>dev:facet</code></h4>
+<ul>
+<li>read  <code>sensor:temp</code>        → device <code>sensor</code>, facet <code>temp</code> → its entity's value</li>
+<li>read  <code>sensor:bat</code>         → facet <code>bat</code></li>
+<li>write <code>light:value = 40</code>   → the light's value entity</li>
+<li>act   <code>light:on</code> / <code>light:toggle</code> → the device's primary entity</li>
+</ul>
+<p>A facet resolves to a sibling entity on the device (by type). Most facets are
+aliases for the entity's primary <code>value</code> (<code>temp</code>, <code>bat</code>, <code>lux</code>); a few are
+derived (<code>breached</code>/<code>safe</code>, <code>isOn</code>/<code>isOff</code>, <code>state</code>) — see <code>FACET_PROPERTY</code>.</p>
+<h4 id="345-events">3.4.5 Events</h4>
+<p>A <code>state_changed</code> for an entity is translated to a <strong>device</strong> sourceTrigger whose
+<code>property</code> names the ground-truth HASS location:</p>
+<pre><code class="language-text">#device{id='device_id=…', property='&lt;entity_id&gt;:&lt;state-or-attribute&gt;', value=&lt;raw&gt;}
+</code></pre>
+<p>so <code>sensor:temp &gt; 20</code> and <code>#{id=sensor, property='sensor.outdoor_temperature:state', value='$&gt;20'}</code> key on the same thing. Friendly facets are a <strong>rule-side alias</strong>; the event stays HASS-honest.</p>
+<p><code>property</code> accepts three spellings, resolved against the device in <code>id</code>:</p>
+<pre><code class="language-text">'temp'                           # facet alias -&gt; the temp entity :state
+'sensor.outdoor_temperature'     # entity only  -&gt; defaults to :state
+'sensor.outdoor_temperature:state'  # full form
+</code></pre>
+<p><code>:state</code> is the default field; attributes are always explicit
+(<code>light.bulb:brightness</code>). This replaces the entity-id form materialized in §4.2.</p>
+<h4 id="346-raw-entity-access-actions-only">3.4.6 Raw entity access (actions only)</h4>
+<p>Raw <code>entity_id</code>s remain addressable for <strong>actions</strong> — call a specific entity
+function, write a specific attribute — but not for triggers. Triggers go
+through the device + facet model.</p>
+<h2 id="4-eventscript--python-mapping">4. EventScript → Python mapping</h2>
+<h3 id="41-core-translation">4.1 Core translation</h3>
+<table>
+<thead>
+<tr>
+<th>EventScript</th>
+<th>Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cond =&gt; action</code> / <code>when cond then action</code></td>
+<td>an <code>async def</code> rule + trigger subscription</td>
+</tr>
+<tr>
+<td><code>wait(sec)</code></td>
+<td><code>await env.sleep(sec)</code></td>
+</tr>
+<tr>
+<td><code>&amp;</code>, <code>\|</code>, <code>!</code></td>
+<td><code>and</code>, <code>or</code>, <code>not</code></td>
+</tr>
+<tr>
+<td><code>==</code>, <code>~=</code> / <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>++</code> (string concat)</td>
+<td><code>+</code> (via a <code>concat</code> helper that stringifies)</td>
+</tr>
+<tr>
+<td><code>===</code>, <code>&lt;&gt;</code> (string pattern match)</td>
+<td><code>re.search</code> / <code>fnmatch</code> helper</td>
+</tr>
+<tr>
+<td><code>??</code> (nil-coalesce)</td>
+<td><code>a if a is not None else b</code></td>
+</tr>
+<tr>
+<td><code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>x:prop</code> read / <code>x:prop = v</code> write / <code>x:on</code> action</td>
+<td><code>env.get_prop(x, prop)</code> / <code>env.set_prop(x, prop, v)</code> / <code>env.act(x, "on")</code></td>
+</tr>
+<tr>
+<td><code>{1,2,3}</code> / <code>{k=v}</code></td>
+<td><code>[1,2,3]</code> / <code>{"k": v}</code></td>
+</tr>
+<tr>
+<td><code>#name{k=v}</code> (event)</td>
+<td><code>Event("name", {"k": v})</code> + matcher</td>
+</tr>
+<tr>
+<td><code>@HH:MM</code>, <code>@@int</code>, <code>HH:MM..HH:MM</code></td>
+<td>scheduler registration / <code>env.in_window(...)</code></td>
+</tr>
+<tr>
+<td>duration literals <code>5s 30sec 5min 2h 1d</code></td>
+<td>seconds int</td>
+</tr>
+<tr>
+<td><code>log(fmt, ...)</code></td>
+<td>Python <code>log()</code> (keeps C-style <code>%</code> formatting — Lua and Python <code>%</code> are compatible)</td>
+</tr>
+</tbody>
+</table>
+<p>Time and introspection helpers (available as bare calls):</p>
+<ul>
+<li><code>HHMM()</code> → current time-of-day as <code>"HH:MM"</code>; <code>HHMMSS()</code> → <code>"HH:MM:SS"</code>
+  (both read the runtime's display clock, so they honour <code>clock</code>/offline speed).</li>
+<li><code>deviceClass(dev)</code> → the device's class string (its primary entity type, e.g.
+  <code>"light"</code>, <code>"sensor_temperature"</code>), or <code>nil</code> if unknown.</li>
+<li><code>parent(entity)</code> → the <code>device_id=…</code> the entity belongs to, or <code>nil</code> if the
+  entity is orphaned or not an entity.</li>
+<li><code>date("min hour day month wday")</code> → a cron guard (ER7 <code>dateTest</code>): boolean
+  test on the current time. Conveniences <code>day(s)</code>, <code>month(s)</code>, <code>wday(s)</code> fill
+  the leading <code>*</code> fields. Fields support <code>*</code>, ranges (<code>8-17</code>, wrapping
+  <code>10-2</code>), lists (<code>1,3,5</code>), steps (<code>10/2</code>, <code>10-20/3</code>), names (<code>fri</code>, <code>jan</code>),
+  and <code>last</code>/<code>lastw</code> on the day field. Used as guards: <code>motion:breached &amp;
+  wday('fri-sat') =&gt; …</code>.</li>
+<li><code>exit(code)</code> → stop the run with the given exit code (default <code>0</code>), so a rule
+  can terminate the process (useful for shell test scripts).</li>
+</ul>
+<h3 id="42-a-rule-becomes-one-async-function--one-subscription">4.2 A rule becomes one async function + one subscription</h3>
+<p>ER7:</p>
+<pre><code class="language-lua">rule(&quot;when motion:breached then light:on; wait(2min); light:off&quot;)
+</code></pre>
+<p>Conceptual generated Python (the real codegen emits a function the runtime
+<code>exec</code>s; <code>compile</code> mode dumps this to a <code>.py</code>):</p>
+<pre><code class="language-python">async def rule_1(env, ev):
+    if env.get_prop(&quot;motion&quot;, &quot;breached&quot;):        # condition
+        await env.act(&quot;light&quot;, &quot;on&quot;)              # action: light:on
+        await env.sleep(120)                      # wait(2min)
+        await env.act(&quot;light&quot;, &quot;off&quot;)             # light:off
+</code></pre>
+<p>Registration (compile time) records the trigger as an entity <em>property</em>; the
+runtime subscribes to the raw HASS field behind it (<code>state</code>, <code>brightness</code>, …):</p>
+<pre><code class="language-python">register(rule_1, triggers=[(&quot;entity_field&quot;, (&quot;binary_sensor.kitchen_motion&quot;, &quot;state&quot;))])
+</code></pre>
+<p>At runtime a <code>state_changed</code> event is <strong>diffed</strong> against the previous state, and
+each changed field is materialized as a <strong>device</strong> sourceTrigger with the
+ground-truth HASS location:</p>
+<pre><code class="language-python">Event(&quot;device&quot;, {&quot;id&quot;: &quot;device_id=…&quot;, &quot;property&quot;: &quot;binary_sensor.kitchen_motion:state&quot;, &quot;value&quot;: &quot;on&quot;})
+</code></pre>
+<p>This is ER7's unified event model: <code>entity:prop</code>, <code>dev:facet</code>, and <code>#device{...}</code>
+rules subscribe to and consume the <em>same</em> <code>#device{id, property, value}</code> events,
+so "fire only on change" falls out naturally — a <code>light:value</code> rule is not run
+when only <code>light:color</code> moved. The rule's condition then re-reads the current
+value of the property.</p>
+<h3 id="43-event-matching-name">4.3 Event matching (<code>#name{...}</code>)</h3>
+<p>ER7:</p>
+<pre><code class="language-lua">rule(&quot;#myEvent{x='$v&gt;8'} =&gt; log('x is %s', v)&quot;)
+</code></pre>
+<p>Compiles to a subscription on <code>myEvent</code> plus a matcher/guard that:
+1. requires <code>data["x"]</code> to exist,
+2. binds local <code>v = data["x"]</code>,
+3. requires <code>v &gt; 8</code>.</p>
+<pre><code class="language-python">@subscribe(&quot;myEvent&quot;)
+async def rule_2(env, ev):
+    v = ev.data.get(&quot;x&quot;)                  # bind
+    if v is not None and v &gt; 8:           # constraint
+        log(&quot;x is %s&quot;, v)
+</code></pre>
+<p>Pattern matching is <strong>one-sided</strong>: the event is a ground term and the rule head
+structurally matches it, binding <code>$vars</code> and applying constraints — Erlang
+clause-head / Prolog predicate dispatch, not full bidirectional unification.
+That makes a <code>#name{...}</code> rule a reusable <em>subroutine</em>: <code>post(#do_thing{arg=1})</code>
+is a call, and <code>#do_thing{arg='$a&gt;8'} =&gt; …</code> is a guarded clause. Nested tables
+match and bind too (<code>#device{value={keyId='$kid'}}</code> binds <code>kid</code>).</p>
+<h3 id="431-posting-events-post">4.3.1 Posting events (<code>post(...)</code>)</h3>
+<p>A rule action can emit a sourceTrigger event with <code>post(...)</code>. <code>#name{k=v}</code> is
+shorthand for the table <code>{type='name', k=v, ...}</code> — both spellings compile to
+the same dict, so they are interchangeable:</p>
+<pre><code class="language-text">button:value =&gt; post(#device{id=88, property='centralSceneEvent', value={keyId=1}})
+button:value =&gt; post({type='device', id=88, property='centralSceneEvent', value={keyId=1}})
+</code></pre>
+<p><code>post</code> dispatches a <code>device</code> event with that data, re-firing any rule written
+against <code>#device{...}</code>. This is the primitive for ER7-compatibility shims: a
+EventRunner-native event is mapped to the ER7 <code>#device</code> shape by a transformation
+rule, then the (ported) ER7 rules listen for it unchanged.</p>
+<h3 id="432-raw-event-logging-syslog">4.3.2 Raw-event logging (<code>syslog(...)</code>)</h3>
+<p><code>syslog</code> turns on diagnostic logging of the raw events EventRunner receives:</p>
+<pre><code class="language-text">#startup =&gt; syslog('HASS')          -- log the events EventRunner is subscribed to
+#startup =&gt; syslog('HASS*')         -- additionally subscribe to '*' and log everything
+#startup =&gt; syslog('sourceTrigger') -- log every sourceTrigger (unified event model)
+</code></pre>
+<ul>
+<li><code>syslog('HASS')</code> logs each <code>state_changed</code> and each subscribed custom event
+  as <code>[YY-MM-DD][HH:MM:SS] [raw:&lt;type&gt;] &lt;data&gt;</code>.</li>
+<li><code>syslog('HASS*')</code> subscribes to the HASS <code>*</code> stream (all events, including
+  ones no rule references, e.g. <code>call_service</code>) and logs them once each. The
+  <code>*</code> handler only logs — it never re-fires rules, so no double dispatch.</li>
+<li><code>syslog('sourceTrigger')</code> logs the unified sourceTrigger stream as
+  <code>[YY-MM-DD][HH:MM:SS] [sourceTrigger] {type=..., ...}</code> — i.e. every
+  <code>#device{...}</code> (materialized from entity changes) and <code>#name{...}</code> event that
+  reaches the rule bus. Internal triggers (trigger vars, local vars) are
+  excluded; time triggers stay on the scheduler and emit no event.</li>
+</ul>
+<h3 id="44-rule-modifiers-deferred">4.4 Rule modifiers (deferred)</h3>
+<p>All rule modifiers (<code>single</code>, <code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>,
+<code>first_in</code>) are <strong>out of the MVP</strong> (locked §9.6). When they come back they'll
+be small gates around the generated function — <code>single</code> maps naturally to
+cancelling the rule's previous <code>asyncio.Task</code>, and <code>since</code> / <code>debounce</code> /
+<code>cooldown</code> to <code>env.sleep</code> timers — but we're not building them until the core
+loop works. <code>wait(sec)</code> is <em>not</em> a modifier and stays in scope.</p>
+<h3 id="45-variables-and-scope">4.5 Variables and scope</h3>
+<ul>
+<li><code>local x = ...</code> → Python locals inside the generated function.</li>
+<li>bare assignment to an unknown name → a shared rule-store (ER7 "global
+  EventScript variable"), written through <code>env</code>; a bare name in an expression
+  or as the object of <code>:prop</code> resolves to it (<code>btn = 'device_id=…'</code> then
+  <code>btn:central</code>).</li>
+<li>trigger variables (<code>er.triggerVars.x</code>) → a store whose writes post an internal
+  event, which re-fires any rule whose condition reads <code>x</code> (ER7 parity).</li>
+<li><code>$var</code> → the persistent <strong>file store</strong> (<code>[runner] vars_file</code>); a write posts
+  an internal event that re-fires rules reading <code>$var</code>. ER7's <code>$$var</code>
+  (QuickApp-scoped vars) is dropped.</li>
+</ul>
+<p>A rule <strong>head</strong> is side-effect-free (scanHead whitelist): it may contain names,
+property reads, events, comparisons and time atoms, but <strong>not function calls</strong>;
+<code>post(...) =&gt; …</code> is rejected at registration.</p>
+<h2 id="5-hass-integration">5. HASS integration</h2>
+<p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
+emulator and the (future) real client are interchangeable.</p>
+<pre><code class="language-python">class HassBackend(Protocol):
+    async def get_states(self) -&gt; dict[str, State]: ...
+    async def call_service(self, domain, service, data) -&gt; None: ...
+    def subscribe(self, event_type, handler) -&gt; None: ...   # handler(Event)
+    # clock (see §6)
+    def time(self) -&gt; float: ...
+    async def sleep(self, sec) -&gt; None: ...
+    def call_later(self, delay, cb) -&gt; Handle: ...
+</code></pre>
+<ul>
+<li><strong>Real backend (deferred):</strong> <code>websocket-client</code> speaking the HASS WebSocket
+  API — <code>get_states</code>, <code>subscribe_events</code> (<code>state_changed</code>, custom events),
+  <code>call_service</code>. Translates <code>state_changed</code> → internal entity events.</li>
+<li><strong>Emulated backend (now):</strong> see §6.</li>
+</ul>
+<p>Trigger discovery is done at compile time on the condition AST (ER7's
+<code>scanHead</code>): entity property reads → <code>entity:&lt;id&gt;</code> subscription; <code>#name</code> →
+<code>name</code> subscription; <code>@</code>/<code>@@</code>/<code>..</code> → scheduler; trigger vars → trigger-var
+subscription.</p>
+<h2 id="6-emulation-no-real-hass">6. Emulation (no real HASS)</h2>
+<p><code>FakeHass</code> implements <code>HassBackend</code> in-process:</p>
+<ul>
+<li><code>states: dict[str, State]</code> — the entity store.</li>
+<li><code>set_state(entity_id, state, attributes)</code> — updates and emits <code>state_changed</code>.</li>
+<li><code>call_service</code> — mutates <code>states</code> (so <code>light:on</code> flips the stored state and
+  re-fires rules), defaulting to a per-domain service table.</li>
+<li><code>fire_event(event_type, data)</code> — pushes a custom event through the bus.</li>
+<li>a <strong>virtual clock</strong>: <code>sleep</code>/<code>call_later</code> fast-forward in tests, exactly like
+  flua's <code>--step</code> (deadline-ordered fast-forward), so <code>@07:00</code> + <code>since 2min</code>
+  tests run in milliseconds and are fully deterministic.</li>
+</ul>
+<pre><code class="language-python">hass = FakeHass()
+hass.set_state(&quot;binary_sensor.kitchen_motion&quot;, &quot;off&quot;)
+hass.set_state(&quot;light.kitchen&quot;, &quot;off&quot;)
+
+er = EventRunner(hass)
+er.defvars({&quot;kitchen&quot;: {&quot;motion&quot;: &quot;binary_sensor.kitchen_motion&quot;,
+                        &quot;light&quot;:  &quot;light.kitchen&quot;}})
+er.eval(&quot;when kitchen.motion:breached then kitchen.light:on&quot;)
+
+hass.set_state(&quot;binary_sensor.kitchen_motion&quot;, &quot;on&quot;)   # rule fires
+assert hass.states[&quot;light.kitchen&quot;].state == &quot;on&quot;
+</code></pre>
+<p>Time-travel helper for tests:</p>
+<pre><code class="language-python">await hass.advance(120)   # virtual clock +120s, drains timers deterministically
+</code></pre>
+<p>The virtual clock is the test clock; the CLI drives the same <code>HassBackend</code>
+clock seam with real <code>asyncio</code> time. One seam, two clocks (locked §9.4).</p>
+<p>The virtual clock starts at <code>now() = 0</code> by default. <code>[runner] clock</code> pins the
+scheduler's time-of-day in <strong>both</strong> modes — <code>"HH:MM[:SS]"</code> or
+<code>"YYYY-MM-DDTHH:MM[:SS]"</code>. Offline it sets the virtual clock's absolute start;
+online it is translated into a <code>+/-</code> offset from the wall clock (full date+
+time), so a live run against a real HASS can still exercise <code>@HH:MM</code> /
+<code>T1..T2</code> at a chosen virtual time. <code>sleep</code>/<code>wait()</code> keep their normal timing,
+event timestamps are untouched, and <strong>log line timestamps follow the clock</strong>
+(so a rule at virtual 07:00:05 logs <code>[27-12-20][07:00:05]</code>).</p>
+<p>In offline mode <code>[runner] speed = N</code> runs the virtual clock <code>N</code>× real time — a
+background ticker advances it, so <code>@@interval</code>, <code>@HH:MM</code>, <code>wait()</code> and time
+windows elapse fast without manual <code>advance()</code> calls. The ticker starts <em>after</em>
+startup rules, so <code>#startup</code> still sees the pinned time.</p>
+<p><code>speed = "instant"</code> (offline only) is the discrete-event driver: instead of a
+fixed rate it jumps straight to each timer's next deadline and fires it, so a
+finite week-long schedule runs in milliseconds. Because daily/interval triggers
+re-schedule themselves, the queue never empties with repeating timers — instant
+mode then keeps going until Ctrl-C (or until the queue truly drains).</p>
+<p><code>exit = "42"</code> (or a rules-file <code>%%exit 42</code> header) bounds an offline run: the
+virtual clock schedules a stop after <code>42</code> hours (a bare number is hours; <code>90m</code>,
+<code>30s</code>, <code>2d</code> suffixes are accepted). It pairs with <code>speed</code>/<code>instant</code> so a week
+of schedules runs fast and then exits.</p>
+<p><strong>Solar constants</strong> — <code>sunrise</code>, <code>sunset</code>, <code>dawn</code>, <code>dusk</code> are integer
+seconds-since-midnight (the ER7 <code>sunCalc</code> NOAA port), recomputed at midnight.
+They work both as values (<code>sunset - HHMM()</code>) and as daily triggers (<code>@sunset</code>,
+<code>@sunset+00:10</code>). Coordinates come from <code>[location]</code> in <code>eventrunner.toml</code>
+(<code>latitude</code>, <code>longitude</code>); online, <code>zone.home</code> is the fallback. Without a
+location the constants are <code>nil</code> and <code>@sunset</code> triggers never schedule.</p>
+<h2 id="7-proposed-package-layout">7. Proposed package layout</h2>
+<pre><code>EventRunner/
+  pyproject.toml
+  src/eventrunner/
+    __init__.py
+    cli.py                    # run / compile / sim
+    runtime.py                # rule registry, dispatch, env
+    compiler/
+      tokenizer.py
+      parser.py               # EventScript -&gt; AST
+      codegen.py              # AST -&gt; Python source / code object
+    model.py                  # Event, State, Entity
+    hass/
+      backend.py              # HassBackend protocol
+      fake.py                 # emulated HASS + virtual clock
+      ws.py                   # (later) real WebSocket client
+    props.py                  # property vocabulary / entity adapters
+    builtins.py               # log, fmt, math, table fns, post, cancel
+    triggers.py               # daily/interval/window scheduling
+  tests/
+    test_rules.py             # pytest + FakeHass + virtual clock
+  test/                       # existing HASS container env (integration, later)
+  docs/ER-spec.md
+</code></pre>
+<p>The compiler is the reuse point between the two entry modes:
+<code>eventrunner compile rules.es</code> writes <code>.py</code>; <code>eventrunner run/sim</code> compiles to a code
+object and executes it — both go through the same <code>parser → codegen</code>.</p>
+<h2 id="8-milestones-mvp-order">8. Milestones (MVP order)</h2>
+<ol>
+<li><strong>Backend seam + fake HASS</strong> (<code>model</code>, <code>hass/backend</code>, <code>hass/fake</code>, virtual
+   clock) — no DSL yet.</li>
+<li><strong>Tokenizer + parser</strong> for the MVP grammar subset.</li>
+<li><strong>Codegen</strong> (<code>wait</code> → <code>await</code>, property ops, events, <code>log</code>).</li>
+<li><strong>Runtime</strong> (registry, trigger discovery, dispatch, trigger vars).</li>
+<li><strong>CLI</strong> (<code>run</code>, <code>compile</code>, <code>sim</code>) + a handful of ported ER7 example rules
+   as tests (motion-lights, door-alert, morning-routine).</li>
+<li><strong>Real WebSocket backend</strong> (stretch, once the seam is proven).</li>
+</ol>
+<h2 id="9-decisions">9. Decisions</h2>
+<p>Architectural decisions are recorded as ADRs in
+<a href="decisions/README.html"><code>decisions/</code></a>; the two foundational ones are
+<a href="decisions/0001-compile-eventscript-to-python.html">0001</a> and
+<a href="decisions/0002-deployment-portability.html">0002</a>. This section is the
+condensed list of what's locked.</p>
+<p>Locked 2026-12-18:</p>
+<ol>
+<li><strong>Package name</strong> — <code>eventrunner</code>.</li>
+<li><strong>Binding</strong> — both <code>defvars</code> paths and raw <code>entity_id</code>s; <code>defvars</code> takes
+   precedence (§3.1).</li>
+<li><strong>Value semantics</strong> — lenient: coerce to numbers where possible, else the
+   raw string; comparisons coerce too (§3.2).</li>
+<li><strong>Time</strong> — runtime-owned scheduler (not HASS <code>time_changed</code>); virtual clock
+   for tests, real clock in the CLI (§6).</li>
+<li><strong>Compile target</strong> — one codegen, two entry points: AOT <code>compile</code> emits
+   <code>.py</code>, runtime <code>run</code>/<code>eval</code> compiles in memory (§7).</li>
+<li><strong>Modifiers</strong> — deferred; not in the MVP (§2, §4.4).</li>
+</ol>
+<p>Still open (small):</p>
+<ul>
+<li><strong>Which ER7 examples/tests to port first</strong> as the acceptance set. Proposal:
+  <code>motion-lights</code>, <code>door-alert</code>, <code>morning-routine</code> (clean HASS mapping; cover
+  event, time, and <code>wait</code> paths).</li>
+<li><strong>Action-language breadth</strong> — proposal stands at <code>if/else</code> + <code>for</code> +
+  assignment; <code>while</code> / <code>case</code> / lambdas deferred.</li>
+</ul>
+<hr />
+<p><em>Next: skeleton <code>src/eventrunner</code> (§7) — <code>HassBackend</code> + <code>FakeHass</code> + virtual clock,
+then the tokenizer/parser for the MVP subset. I'll proceed with the two
+still-open proposals above unless you redirect.</em></p>
+</body>
+</html>
