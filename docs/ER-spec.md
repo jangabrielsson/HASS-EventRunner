@@ -400,6 +400,19 @@ so "fire only on change" falls out naturally — a `light:value` rule is not run
 when only `light:color` moved. The rule's condition then re-reads the current
 value of the property.
 
+### 4.2a Groups, `%%disabled`, `enable`/`disable`
+
+A rule may carry a `%%group NAME` directive; `enable(name)` / `disable(name)`
+(from a rule action, or `er.enable_group`/`er.disable_group` from the host)
+toggle every rule in the group. `%%disabled` registers a rule in the disabled
+state.
+
+Disabling is **destructive**: it cancels the rule's in-flight `asyncio.Task`s
+(running or `wait`-ing) and every `post(event, time)` it has scheduled into the
+future — each rule tracks its post timers in `_post_timers`. `enable()` only
+clears the flag; a later trigger re-runs the rule fresh. This matches ER7's
+`killTimers()`, which cancels both `setTimeout` timers and queued `postR` events.
+
 ### 4.3 Event matching (`#name{...}`)
 
 ER7:

@@ -59,7 +59,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -142,6 +142,15 @@ class Env:
         """Declare a bare EventScript global as a trigger variable
         (``triggerVar x, y;``)."""
         self.runner.triggerVar(name)
+
+    def enable(self, name: str) -> None:
+        """Enable every rule in the group ``name`` (``enable('holiday')``)."""
+        self.runner.enable_group(name)
+
+    def disable(self, name: str) -> None:
+        """Disable every rule in the group ``name``, cancelling their in-flight
+        runs, waits and future posts (``disable('holiday')``)."""
+        self.runner.disable_group(name)
 
     async def sleep(self, seconds: float) -> None:
         await self.runner.backend.sleep(seconds)
@@ -302,6 +311,7 @@ class Rule:
         group: str | None = None,
         verbosity: str = "normal",
         start_at_load: bool = False,
+        disabled: bool = False,
     ):
         self.runner = runner
         self.fn = fn
@@ -312,8 +322,9 @@ class Rule:
         self.id = 0  # assigned at registration
         self.result: Any = None
         self.on_done: Callable[[Any], Any] | None = None
-        self.disabled = False
+        self.disabled = disabled
         self._tasks: set[asyncio.Task] = set()
+        self._post_timers: set[Any] = set()  # future posts to cancel on disable
 
     def _start_task(self, event: Event | None) -> asyncio.Task | None:
         if self.disabled:
@@ -340,16 +351,22 @@ class Rule:
         return self
 
     def disable(self) -> "Rule":
+        """Disable and cancel any in-flight runs, waits, and future posts."""
         self.disabled = True
+        self._cancel_pending()
         return self
 
     def terminate(self) -> "Rule":
-        """Disable and cancel any in-flight runs."""
-        self.disabled = True
+        """Disable and cancel any in-flight runs, waits, and future posts."""
+        return self.disable()
+
+    def _cancel_pending(self) -> None:
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
-        return self
+        for handle in list(self._post_timers):
+            handle.cancel()
+        self._post_timers.clear()
 
     def state(self) -> str:
         return "disabled" if self.disabled else "enabled"
@@ -535,6 +552,7 @@ class EventRunner:
             group=opts.get("group"),
             verbosity=opts.get("verbosity", "normal"),
             start_at_load=start,
+            disabled=opts.get("disabled", False),
         )
         rule.id = len(self._rules) + 1
         self._rules.append(rule)
@@ -1385,7 +1403,20 @@ class EventRunner:
         if delay <= 0:
             self.post(event)
             return None
-        return self._schedule(delay, lambda: self.post(event))
+        rule = _current_rule.get()
+        holder: list[Any] = []
+
+        def fire_post() -> None:
+            handle = holder[0]
+            if rule is not None:
+                rule._post_timers.discard(handle)
+            self.post(event)
+
+        handle = self._schedule(delay, fire_post)
+        holder.append(handle)
+        if rule is not None:
+            rule._post_timers.add(handle)
+        return handle
 
     def syslog(self, category: str) -> None:
         """Enable diagnostic logging (``syslog('HASS'/'HASS*'/'sourceTrigger')``)."""

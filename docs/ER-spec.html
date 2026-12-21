@@ -550,6 +550,16 @@ rules subscribe to and consume the <em>same</em> <code>#device{id, property, val
 so "fire only on change" falls out naturally — a <code>light:value</code> rule is not run
 when only <code>light:color</code> moved. The rule's condition then re-reads the current
 value of the property.</p>
+<h3 id="42a-groups-disabled-enabledisable">4.2a Groups, <code>%%disabled</code>, <code>enable</code>/<code>disable</code></h3>
+<p>A rule may carry a <code>%%group NAME</code> directive; <code>enable(name)</code> / <code>disable(name)</code>
+(from a rule action, or <code>er.enable_group</code>/<code>er.disable_group</code> from the host)
+toggle every rule in the group. <code>%%disabled</code> registers a rule in the disabled
+state.</p>
+<p>Disabling is <strong>destructive</strong>: it cancels the rule's in-flight <code>asyncio.Task</code>s
+(running or <code>wait</code>-ing) and every <code>post(event, time)</code> it has scheduled into the
+future — each rule tracks its post timers in <code>_post_timers</code>. <code>enable()</code> only
+clears the flag; a later trigger re-runs the rule fresh. This matches ER7's
+<code>killTimers()</code>, which cancels both <code>setTimeout</code> timers and queued <code>postR</code> events.</p>
 <h3 id="43-event-matching-name">4.3 Event matching (<code>#name{...}</code>)</h3>
 <p>ER7:</p>
 <pre><code class="language-lua">rule(&quot;#myEvent{x='$v&gt;8'} =&gt; log('x is %s', v)&quot;)

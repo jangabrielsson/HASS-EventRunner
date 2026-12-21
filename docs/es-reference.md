@@ -65,8 +65,22 @@ ignored.
 | `%%speed instant` | Offline: jump straight to each timer's deadline (fast-forward). |
 | `%%exit 42` | Offline: stop after 42 virtual hours (`42h`, `90m`, `30s`, `2d` also accepted). |
 | `%%start` | Mark the next rule to evaluate once at startup. |
+| `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
 | `%%verbose` / `%%silent` / `%%normal` | Logging for the next rule. |
+
+Rules in a `%%group` can be switched on and off together:
+
+```text
+%%group holiday
+@sunset => lights:on
+
+@00:00 & wday('sat') => enable('holiday')
+@00:00 & wday('mon') => disable('holiday')
+```
+
+`disable(name)` cancels a group's in-flight runs, waits **and** scheduled
+`post(event, time)`s, then stops it from triggering; `enable(name)` re-arms it.
 
 ---
 
@@ -365,6 +379,7 @@ for i, v in ipairs(t) do ... end -- array part only
 | `trueFor(duration, expr)` | Head guard: true once `expr` has been continuously true for `duration` (§5). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
+| `enable(name)` / `disable(name)` | Enable/disable a `%%group` (§2). `disable` also cancels its runs, waits and future posts. |
 | `HHMM()` / `HHMMSS()` | Time-of-day strings. With a time argument, format a short time (`HHMM(sunset)`) or a long time (`HHMM(midnight+3600)`). |
 | `timeparts([time])` | Date parts table `{year, month, day, hour, min, sec, wday, yday}` (current, or a long time). `wday` 1=Sun..7=Sat. |
 | `strftime(fmt[, time])` | Format a date/time with Python `strftime` codes (`%Y-%m-%d`, `%A`). |

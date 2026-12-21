@@ -98,6 +98,10 @@ ignored.</p>
 <td>Mark the next rule to evaluate once at startup.</td>
 </tr>
 <tr>
+<td><code>%%disabled</code></td>
+<td>Register the next rule <strong>disabled</strong> (it won't trigger until <code>enable</code>d).</td>
+</tr>
+<tr>
 <td><code>%%group NAME</code></td>
 <td>Put the next rule in a named group.</td>
 </tr>
@@ -107,6 +111,15 @@ ignored.</p>
 </tr>
 </tbody>
 </table>
+<p>Rules in a <code>%%group</code> can be switched on and off together:</p>
+<pre><code class="language-text">%%group holiday
+@sunset =&gt; lights:on
+
+@00:00 &amp; wday('sat') =&gt; enable('holiday')
+@00:00 &amp; wday('mon') =&gt; disable('holiday')
+</code></pre>
+<p><code>disable(name)</code> cancels a group's in-flight runs, waits <strong>and</strong> scheduled
+<code>post(event, time)</code>s, then stops it from triggering; <code>enable(name)</code> re-arms it.</p>
 <hr />
 <h2 id="3-devices-and-properties">3. Devices and properties</h2>
 <p>You address a <strong>device</strong> (or entity), then read, write, or act on a
@@ -493,6 +506,10 @@ for i, v in ipairs(t) do ... end -- array part only
 <tr>
 <td><code>exit(code)</code></td>
 <td>Terminates the whole run with exit <code>code</code> (<code>exit(0)</code>, <code>exit(1)</code>).</td>
+</tr>
+<tr>
+<td><code>enable(name)</code> / <code>disable(name)</code></td>
+<td>Enable/disable a <code>%%group</code> (§2). <code>disable</code> also cancels its runs, waits and future posts.</td>
 </tr>
 <tr>
 <td><code>HHMM()</code> / <code>HHMMSS()</code></td>

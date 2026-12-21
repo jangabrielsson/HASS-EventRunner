@@ -47,6 +47,16 @@ def test_read_rules_verbosity(tmp_path):
     assert rules[1][1] == {"verbosity": "silent"}
 
 
+def test_read_rules_disabled_directive(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%disabled\n%%group lights\nmotion:breached => light:on\n\ndoor:isOpen => alarm:on\n")
+    rules = read_rules(f).rules
+    assert rules == [
+        ("motion:breached => light:on", {"disabled": True, "group": "lights"}),
+        ("door:isOpen => alarm:on", {}),
+    ]
+
+
 def test_read_rules_file_level_settings(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text(
