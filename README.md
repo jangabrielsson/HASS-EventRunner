@@ -90,6 +90,7 @@ docs/decisions/       architectural decision records (ADRs)
 ## CLI
 
 ```
+eventrunner-cli setup [DIR]                 scaffold AGENTS.md, .vscode, examples + syntax highlighting
 eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                                 [--token TOKEN | --token-file PATH]
                                 [--clock TIME] [--speed N]
@@ -98,6 +99,12 @@ eventrunner-cli compile FILE.es           print compiled Python for each rule
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
 eventrunner …` does the same thing from a checkout.
+
+`eventrunner-cli setup` writes a starter `AGENTS.md`, `eventrunner.toml`,
+`rules.es`, and `.vscode/` task/association files into a directory, and installs
+a small EventScript grammar into VS Code's user extensions so `.es` files get
+syntax highlighting without a marketplace release (reload the window to enable
+it).
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per

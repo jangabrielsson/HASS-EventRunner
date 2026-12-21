@@ -39,6 +39,13 @@ ws = ["websockets>=12"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+eventrunner = [
+    "_setup/*",
+    "_setup/*/*",
+    "_setup/*/*/*",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

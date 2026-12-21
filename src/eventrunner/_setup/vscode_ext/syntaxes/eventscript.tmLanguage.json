@@ -1,0 +1,101 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "EventScript",
+  "scopeName": "source.eventscript",
+  "fileTypes": ["es"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#directives" },
+    { "include": "#events" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#variables" },
+    { "include": "#properties" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-dash.eventscript", "match": "--.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.eventscript",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.eventscript", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.eventscript",
+          "begin": "'",
+          "end": "'"
+        }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        {
+          "name": "keyword.other.directive.eventscript",
+          "match": "^\\s*%%[A-Za-z][A-Za-z0-9]*(:[^\\s]*)?"
+        }
+      ]
+    },
+    "events": {
+      "patterns": [
+        { "name": "entity.name.type.event.eventscript", "match": "#[A-Za-z_][A-Za-z0-9_]*" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.time.eventscript", "match": "\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b" },
+        { "name": "constant.numeric.duration.eventscript", "match": "\\b\\d+(?:\\.\\d+)?(?:sec|min|hr|h|d)\\b" },
+        { "name": "constant.numeric.float.eventscript", "match": "\\b\\d+\\.\\d+\\b" },
+        { "name": "constant.numeric.integer.eventscript", "match": "\\b\\d+\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.eventscript",
+          "match": "\\b(if|then|else|elseif|end|while|do|loop|for|in|repeat|until|return|break|local|function|triggerVar)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        { "name": "constant.language.eventscript", "match": "\\b(true|false|nil)\\b" },
+        {
+          "name": "invalid.deprecated.eventscript",
+          "match": "\\b(single|since|debounce|cooldown|every|first_in|case)\\b"
+        }
+      ]
+    },
+    "variables": {
+      "patterns": [
+        { "name": "variable.other.eventscript", "match": "\\$+[A-Za-z_][A-Za-z0-9_]*" }
+      ]
+    },
+    "properties": {
+      "patterns": [
+        {
+          "name": "support.type.property-name.eventscript",
+          "match": "(?<=\\w):[A-Za-z_][A-Za-z0-9_]*(?::[A-Za-z_][A-Za-z0-9_]*)?"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.eventscript",
+          "match": "=>|===|==|~=|!=|>=|<=|\\+\\+|\\+=|-=|\\*=|/=|%=|\\.\\.|\\?\\?|->|>>|\\|\\||\\+\\+|<|>|=|&|\\||!|\\+|\\*|/|%|\\^|@|@@|\\$|\\.|:|,|;|\\(|\\)|\\{|\\}|\\[|\\]|-"
+        }
+      ]
+    }
+  }
+}

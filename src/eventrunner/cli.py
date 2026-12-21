@@ -64,12 +64,22 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    from . import setup as setup_mod
+
+    return setup_mod.run(args.dir)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser_obj = argparse.ArgumentParser(
         prog="eventrunner",
         description="EventRunner-style rules for Home Assistant",
     )
     sub = parser_obj.add_subparsers(dest="command", required=True)
+
+    setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
+    setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")
+    setup_parser.set_defaults(func=cmd_setup)
 
     compile_parser = sub.add_parser("compile", help="compile an EventScript rule file to Python")
     compile_parser.add_argument("file")

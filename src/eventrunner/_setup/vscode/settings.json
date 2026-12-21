@@ -1,0 +1,9 @@
+{
+  "files.associations": {
+    "*.es": "eventscript"
+  },
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true
+  }
+}

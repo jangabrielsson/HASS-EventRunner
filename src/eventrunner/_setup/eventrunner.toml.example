@@ -1,0 +1,20 @@
+# eventrunner.toml — EventRunner configuration (example)
+
+# Home Assistant connection (leave as-is to run offline with the fake backend).
+[hass]
+# url = "ws://localhost:8123/api/websocket"
+# token = "YOUR_LONG_LIVED_ACCESS_TOKEN"
+
+# Runner settings.
+[runner]
+rules_file = "rules.es"      # where your EventScript rules live
+# vars_file = "vars.json"    # persistent $var storage (optional)
+
+# Optional: entity bindings (names used in rules).
+# [bindings]
+# light = "light.kitchen"
+
+# Optional: coordinates for sunrise/sunset.
+# [location]
+# latitude = 59.33
+# longitude = 18.07

@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "eventrunner: run (offline)",
+      "type": "shell",
+      "command": "eventrunner-cli run eventrunner.toml --offline",
+      "problemMatcher": []
+    },
+    {
+      "label": "eventrunner: compile rules",
+      "type": "shell",
+      "command": "eventrunner-cli compile rules.es",
+      "problemMatcher": []
+    }
+  ]
+}
