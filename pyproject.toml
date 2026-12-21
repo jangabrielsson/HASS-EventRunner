@@ -3,11 +3,34 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "eventrunner"
+name = "eventrunner-cli"
 version = "0.1.0"
-description = "EventRunner-style home-automation rules for Home Assistant"
+description = "EventRunner-style home-automation rules for Home Assistant (CLI service)"
+authors = [{name = "Jan Gabrielsson", email = "jan@gabrielsson.com"}]
+license = "MIT"
+readme = "README.md"
 requires-python = ">=3.11"
+keywords = ["home assistant", "hass", "automation", "rules", "eventrunner", "eventscript"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Home Automation",
+]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/jangabrielsson/HASS-EventRunner"
+Documentation = "https://github.com/jangabrielsson/HASS-EventRunner/blob/main/docs/es-reference.md"
+Issues = "https://github.com/jangabrielsson/HASS-EventRunner/issues"
+
+# The distribution is ``eventrunner-cli`` (so the PyPI name stays free for a
+# future Home Assistant-native ``eventrunner``); the console command matches.
+[project.scripts]
+eventrunner-cli = "eventrunner.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "websockets>=12"]

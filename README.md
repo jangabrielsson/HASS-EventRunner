@@ -90,11 +90,14 @@ docs/decisions/       architectural decision records (ADRs)
 ## CLI
 
 ```
-eventrunner run CONFIG.toml [--offline] [--rules FILE] [--url URL]
-                      [--token TOKEN | --token-file PATH]
-                      [--clock TIME] [--speed N]
-eventrunner compile FILE.es               print compiled Python for each rule
+eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
+                                [--token TOKEN | --token-file PATH]
+                                [--clock TIME] [--speed N]
+eventrunner-cli compile FILE.es           print compiled Python for each rule
 ```
+
+Installed by `pip install eventrunner-cli`; before packaging, `python -m
+eventrunner …` does the same thing from a checkout.
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per
