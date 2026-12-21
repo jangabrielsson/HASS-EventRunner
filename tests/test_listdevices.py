@@ -78,8 +78,8 @@ def test_hometable_groups_by_room(caplog):
         text = er.eval("return hometable()")
         assert "livingRoom = {" in text
         assert "noRoom = {" in text
-        assert "  kitchenLight = 'device_id=dev1'," in text
-        assert "  motionSensor = 'device_id=dev2'," in text
+        assert "  kitchenLight = 'device_id=dev1',  -- light" in text
+        assert "  motionSensor = 'device_id=dev2',  -- binary_sensor_motion" in text
 
     run(main())
 

@@ -80,6 +80,14 @@ class Device:
                 return e.entity_id
         return self.entities[0].entity_id if self.entities else None
 
+    def primary_type(self) -> str | None:
+        """The primary entity's type string (``<domain>_<device_class>`` or domain)."""
+        entity = self.primary_entity()
+        for e in self.entities:
+            if e.entity_id == entity:
+                return e.type
+        return None
+
 
 class DeviceTable:
     """The auto-generated device table (HomeTable) plus lookups."""

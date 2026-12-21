@@ -802,7 +802,9 @@ class EventRunner:
             lines.append(f"{identifier} = {{")
             for dev in sorted(by_room[room], key=lambda d: d.name):
                 dev_identifier = self._device_table.identifier_of(dev)
-                lines.append(f"  {dev_identifier} = {dev.id!r},")
+                dev_type = dev.primary_type()
+                comment = f"  -- {dev_type}" if dev_type else ""
+                lines.append(f"  {dev_identifier} = {dev.id!r},{comment}")
             lines.append("}")
 
         text = "\n".join(lines)
