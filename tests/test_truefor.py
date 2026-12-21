@@ -117,6 +117,27 @@ def test_truefor_trigger_variable():
     run(main())
 
 
+def test_truefor_state_via_trigger_var_events():
+    # On/off events keep the state in a triggerVar (non-persistent), so
+    # trueFor can test "on for 5 min" even though the device is stateless.
+    async def main():
+        er = EventRunner()
+        er.eval("triggerVar pump")
+        er.eval("pump = false")
+        rule = er.rule("trueFor(00:05, pump) => return 'pump5'")
+        er.rule("#pump_on  => pump = true")
+        er.rule("#pump_off => pump = false")
+
+        er.backend.fire_event("pump_on", {})
+        await settle(er)
+        assert rule.result is None
+
+        await settle(er, 300)
+        assert rule.result == "pump5"
+
+    run(main())
+
+
 def test_truefor_requires_two_arguments():
     async def main():
         er = EventRunner()

@@ -54,6 +54,11 @@ def test_local_without_values():
     assert parse("local x") == [ast.Local(["x"], None)]
 
 
+def test_trigger_var_declaration():
+    assert parse("triggerVar a, b") == [ast.TriggerVar(["a", "b"])]
+    assert parse("triggerVar pump") == [ast.TriggerVar(["pump"])]
+
+
 def test_if_with_else_body():
     assert parse("if 5 > 3 then return 1 else return 2 end") == [
         ast.If(

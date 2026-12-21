@@ -101,6 +101,29 @@ def _truefor_expr(node: ast.Call, tvars: frozenset[str], async_mode: bool, local
     return f"env.trueFor({duration}, {inner}, {id(node)})"
 
 
+def _assign_lvalue(
+    node: ast.Expr, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]
+) -> str:
+    """Render an assignment target as a writable lvalue.
+
+    A bare or trigger-var name renders as ``env.name`` (a write through the
+    shared global store, so ``pump = true`` writes a registered trigger var); a
+    local renders as a plain Python name; ``t.x`` / ``t[i]`` recurse.
+    """
+    if isinstance(node, ast.Name):
+        if node.name in locals:
+            return node.name
+        return f"env.{node.name}"
+    if isinstance(node, ast.Attr):
+        return f"({_expr(node.obj, tvars, async_mode, locals)}.{node.name})"
+    if isinstance(node, ast.Index):
+        return (
+            f"({_expr(node.obj, tvars, async_mode, locals)}"
+            f"[{_expr(node.index, tvars, async_mode, locals)}])"
+        )
+    raise NotImplementedError(f"cannot assign to {type(node).__name__}")
+
+
 def _expr(
     node: ast.Expr,
     tvars: frozenset[str] = frozenset(),
@@ -213,7 +236,7 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         return [pad + "return (" + ", ".join(values) + ")"]
 
     if isinstance(node, ast.Assign):
-        return [pad + f"{_expr(node.target, tvars, async_mode, locals)} = {_expr(node.value, tvars, async_mode, locals)}"]
+        return [pad + f"{_assign_lvalue(node.target, tvars, async_mode, locals)} = {_expr(node.value, tvars, async_mode, locals)}"]
 
     if isinstance(node, ast.Local):
         if node.values is None:
@@ -222,11 +245,14 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         values = ", ".join(_expr(v, tvars, async_mode, locals) for v in node.values)
         return [pad + f"{names} = {values}"]
 
+    if isinstance(node, ast.TriggerVar):
+        return [pad + f"env.triggerVar({_dq(name)})" for name in node.names]
+
     if isinstance(node, ast.Compound):
         op_sym = _COMPOUND_OPS.get(node.op)
         if op_sym is None:
             raise NotImplementedError(f"Compound operator {node.op!r} not supported")
-        return [pad + f"{_expr(node.target, tvars, async_mode, locals)} {op_sym} {_expr(node.value, tvars, async_mode, locals)}"]
+        return [pad + f"{_assign_lvalue(node.target, tvars, async_mode, locals)} {op_sym} {_expr(node.value, tvars, async_mode, locals)}"]
 
     if isinstance(node, ast.If):
         lines = [pad + f"if {_expr(node.cond, tvars, async_mode, locals)}:"]

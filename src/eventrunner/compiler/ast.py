@@ -233,6 +233,12 @@ class SetVar(Stmt):
 
 
 @dataclass(frozen=True)
+class TriggerVar(Stmt):
+    """``triggerVar a, b, …`` — declare bare globals as trigger variables."""
+    names: list[str]
+
+
+@dataclass(frozen=True)
 class Rule:
     """A whole rule: condition expression + action statements."""
     cond: Expr

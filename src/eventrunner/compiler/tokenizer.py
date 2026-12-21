@@ -137,6 +137,7 @@ _KEYWORDS: dict[str, tuple[str, Any]] = {
     "cooldown": ("cooldown", "cooldown"),
     "every": ("every", "every"),
     "first_in": ("first_in", "first_in"),
+    "triggerVar": ("triggervar", "triggervar"),
     "nil": ("nil", False),
     "true": ("true", True),
     "false": ("false", False),

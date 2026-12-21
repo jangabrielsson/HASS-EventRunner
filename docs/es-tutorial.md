@@ -214,17 +214,20 @@ timer elapses with `expr` still true.
 `expr` must be something with a **state you can read back** — a property like
 `light:isOn`, or a remembered value. A one-shot event has no state, so
 `trueFor(00:05, #button)` is meaningless. If your device only emits separate
-"on" and "off" events, remember the state in a `$var` and test that:
+"on" and "off" events, remember the state in a **trigger variable** and test
+that:
 
 ```text
-#pump_on  => $pump = true
-#pump_off => $pump = false
-trueFor(00:05, $pump) => log("pump on for 5 min")
+triggerVar pump             -- non-persistent global; writes re-fire rules
+
+#pump_on  => pump = true
+#pump_off => pump = false
+trueFor(00:05, pump) => log("pump on for 5 min")
 ```
 
-Writing `$pump` re-fires any rule that reads it (§6), so `trueFor(00:05, $pump)`
-works exactly like a property trigger — `$pump` keeps the state across the two
-events.
+Writing `pump` re-fires any rule that reads it, so `trueFor(00:05, pump)` works
+exactly like a property trigger — the trigger variable keeps the state across
+the two events (unlike `$var`, it isn't written to disk).
 
 ---
 

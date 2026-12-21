@@ -72,3 +72,37 @@ def test_double_dollar_rejected():
         er.eval("$$count = 5")
     with pytest.raises(ParseError):
         er.eval("return $$count")
+
+
+def test_trigger_var_declaration():
+    # triggerVar x tags a bare global: a rule writing x re-fires rules reading x.
+    async def main():
+        er = EventRunner()
+        er.eval("triggerVar pump")
+        er.eval("pump = false")
+        rule = er.rule("pump == true => return 'on'")
+
+        er.eval("pump = true")
+        await drain()
+        assert rule.result == "on"
+
+    run(main())
+
+
+def test_trigger_var_declaration_multiple():
+    async def main():
+        er = EventRunner()
+        er.eval("triggerVar a, b")
+        assert er._trigger_var_names == {"a", "b"}
+
+    run(main())
+
+
+def test_trigger_var_is_not_persistent():
+    # triggerVar lives in the script store, not the $var file store.
+    er = EventRunner()
+    er.eval("triggerVar pump")
+    er.eval("pump = true")
+    assert er._script_vars["pump"] is True
+    assert er.localVars.pump is None
+

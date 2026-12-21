@@ -119,6 +119,9 @@ class Env:
 
     def __setattr__(self, name: str, value: Any) -> None:
         self.runner._script_vars[name] = value
+        if name in self.runner._trigger_var_names:
+            # A bare write to a registered trigger var re-fires its rules.
+            self.runner.post(Event(_TriggerVarEvent, {"name": name, "value": value}))
 
     def __getattr__(self, name: str) -> Any:
         value = self.runner._script_vars.get(name)
@@ -133,7 +136,12 @@ class Env:
         return value
 
     def get_trigger(self, name: str) -> Any:
-        return self.runner.triggerVars.get(name)
+        return self.runner._script_vars.get(name)
+
+    def triggerVar(self, name: str) -> None:
+        """Declare a bare EventScript global as a trigger variable
+        (``triggerVar x, y;``)."""
+        self.runner.triggerVar(name)
 
     async def sleep(self, seconds: float) -> None:
         await self.runner.backend.sleep(seconds)
@@ -217,27 +225,32 @@ class Env:
 
 
 class TriggerVars:
-    """A store whose writes post a trigger-variable event (ER7 ``er.triggerVars``)."""
+    """Facade over the script-variable store whose writes tag the name as a
+    trigger variable and post a trigger-variable event (ER7 ``er.triggerVars``).
+
+    ``er.triggerVars.x = v`` (host side) is ER7's ``er.triggerVars.x = v``:
+    it defines ``x`` as a trigger var and fires rules reading ``x``. The value
+    lives in the same store as a bare EventScript global, so a rule writing
+    ``x = v`` (with ``x`` registered via ``er.triggerVar('x')``) fires too.
+    """
 
     def __init__(self, runner: "EventRunner"):
         object.__setattr__(self, "_runner", runner)
-        object.__setattr__(self, "_vars", {})
 
     def __setattr__(self, name: str, value: Any) -> None:
-        self._vars[name] = value
-        self._runner.post(Event(_TriggerVarEvent, {"name": name, "value": value}))
+        self._runner._set_trigger_var(name, value)
 
     def __getattr__(self, name: str) -> Any:
-        return self._vars.get(name)
+        return self._runner._script_vars.get(name)
 
     def __setitem__(self, name: str, value: Any) -> None:
         self.__setattr__(name, value)
 
     def __getitem__(self, name: str) -> Any:
-        return self._vars[name]
+        return self._runner._script_vars[name]
 
     def get(self, name: str) -> Any:
-        return self._vars.get(name)
+        return self._runner._script_vars.get(name)
 
 
 class LocalVars:
@@ -442,6 +455,7 @@ class EventRunner:
         self._bindings: dict[str, Any] = {}
         self._local_vars: dict[str, Any] = {}
         self._script_vars: dict[str, Any] = {}  # ER7 "global EventScript variable" store
+        self._trigger_var_names: set[str] = set()  # bare globals tagged as trigger vars
         self._entity_device: dict[str, str | None] = {}
         self._device_entities: dict[str, list[str]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
@@ -486,7 +500,7 @@ class EventRunner:
             raise ValueError(
                 "function calls are not allowed in a rule head (scanHead whitelist)"
             )
-        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        trigger_vars = frozenset(self._trigger_var_names)
         fn = self._compile(codegen.generate_rule(rule_ast, trigger_vars))
         return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False))
 
@@ -504,7 +518,7 @@ class EventRunner:
 
     def _register_python_rule(self, trigger: str, fn: Callable[..., Any], opts: dict[str, Any]) -> Rule:
         cond = self._parse_condition(trigger)
-        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        trigger_vars = frozenset(self._trigger_var_names)
         py_src = codegen.generate_python_action_rule(cond, trigger_vars)
         namespace = dict(self._evaluator.builtins)
         namespace["_action"] = _make_action(fn)
@@ -526,7 +540,7 @@ class EventRunner:
         self._rules.append(rule)
         if rule.group is not None:
             self._groups.setdefault(rule.group, []).append(rule)
-        trigger_vars = frozenset(self.triggerVars._vars.keys())
+        trigger_vars = frozenset(self._trigger_var_names)
         for kind, name in self._scan(cond, trigger_vars):
             if kind == "event":
                 self._event_subs.setdefault(name, []).append(rule)
@@ -635,6 +649,27 @@ class EventRunner:
     def defvars(self, bindings: dict[str, Any]) -> None:
         """Bind names to entity ids (or lists of entity ids), ER7's HomeTable."""
         self._bindings.update(bindings)
+
+    def triggerVar(self, name: str, init: Any = None) -> "EventRunner":
+        """Register a bare EventScript global ``name`` as a trigger variable
+        (ER7 ``er.triggerVar``): writes to ``name`` from a rule post an internal
+        event, so ``name`` can be used as a trigger.
+
+        Unlike ``$var`` (the persistent file store), trigger vars are plain
+        in-memory globals. Optional ``init`` sets the initial value without
+        firing rules.
+        """
+        self._trigger_var_names.add(name)
+        if init is not None:
+            self._script_vars[name] = init
+        return self
+
+    def _set_trigger_var(self, name: str, value: Any) -> None:
+        """Set a trigger var from the host (``er.triggerVars.x = v``): tag the
+        name, store the value, and fire rules reading ``name``."""
+        self._trigger_var_names.add(name)
+        self._script_vars[name] = value
+        self.post(Event(_TriggerVarEvent, {"name": name, "value": value}))
 
     def entity(self, entity_id: str) -> "Entity":
         """Return a typed handle to an entity, for use inside ``@er.when`` actions."""

@@ -633,8 +633,11 @@ not an <code>#event{…}</code> atom (those bind from the current event and re-f
   EventScript variable"), written through <code>env</code>; a bare name in an expression
   or as the object of <code>:prop</code> resolves to it (<code>btn = 'device_id=…'</code> then
   <code>btn:central</code>).</li>
-<li>trigger variables (<code>er.triggerVars.x</code>) → a store whose writes post an internal
-  event, which re-fires any rule whose condition reads <code>x</code> (ER7 parity).</li>
+<li>trigger variables → a bare global tagged as a trigger: <code>triggerVar x, y;</code>
+  (EventScript) or <code>er.triggerVar('x')</code> (host). Trigger vars and bare globals
+  share one store; writing a trigger var — <code>x = v</code> in a rule, or
+  <code>er.triggerVars.x = v</code> from the host — posts an internal event that re-fires
+  any rule reading <code>x</code> (ER7 parity). They are <strong>not</strong> persistent.</li>
 <li><code>$var</code> → the persistent <strong>file store</strong> (<code>[runner] vars_file</code>); a write posts
   an internal event that re-fires rules reading <code>$var</code>. ER7's <code>$$var</code>
   (QuickApp-scoped vars) is dropped.</li>

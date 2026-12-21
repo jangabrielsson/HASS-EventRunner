@@ -163,14 +163,17 @@ timer elapses with <code>expr</code> still true.</p>
 <p><code>expr</code> must be something with a <strong>state you can read back</strong> — a property like
 <code>light:isOn</code>, or a remembered value. A one-shot event has no state, so
 <code>trueFor(00:05, #button)</code> is meaningless. If your device only emits separate
-"on" and "off" events, remember the state in a <code>$var</code> and test that:</p>
-<pre><code class="language-text">#pump_on  =&gt; $pump = true
-#pump_off =&gt; $pump = false
-trueFor(00:05, $pump) =&gt; log(&quot;pump on for 5 min&quot;)
+"on" and "off" events, remember the state in a <strong>trigger variable</strong> and test
+that:</p>
+<pre><code class="language-text">triggerVar pump             -- non-persistent global; writes re-fire rules
+
+#pump_on  =&gt; pump = true
+#pump_off =&gt; pump = false
+trueFor(00:05, pump) =&gt; log(&quot;pump on for 5 min&quot;)
 </code></pre>
-<p>Writing <code>$pump</code> re-fires any rule that reads it (§6), so <code>trueFor(00:05, $pump)</code>
-works exactly like a property trigger — <code>$pump</code> keeps the state across the two
-events.</p>
+<p>Writing <code>pump</code> re-fires any rule that reads it, so <code>trueFor(00:05, pump)</code> works
+exactly like a property trigger — the trigger variable keeps the state across
+the two events (unlike <code>$var</code>, it isn't written to disk).</p>
 <hr />
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>

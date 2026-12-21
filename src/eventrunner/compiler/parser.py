@@ -495,6 +495,8 @@ class _Parser:
             return self.parse_return()
         if t == "local":
             return self.parse_local()
+        if t == "triggervar":
+            return self.parse_trigger_var()
         if t == "if":
             return self.parse_if()
         if t == "for":
@@ -534,6 +536,15 @@ class _Parser:
             self.stream.next()
             values = self.parse_expr_list()
         return ast.Local(names, values)
+
+    def parse_trigger_var(self) -> ast.TriggerVar:
+        """Parse ``triggerVar a, b, …`` — a trigger-variable declaration."""
+        self.stream.next()  # 'triggerVar'
+        names = [self._expect_name()]
+        while self.stream.peek() is not None and self.stream.peek().type == "comma":
+            self.stream.next()
+            names.append(self._expect_name())
+        return ast.TriggerVar(names)
 
     def parse_if(self) -> ast.If:
         self.stream.next()  # 'if'

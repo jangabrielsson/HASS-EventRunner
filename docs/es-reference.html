@@ -372,13 +372,17 @@ and combine it only with pure guards:</p>
 <p><code>trueFor</code> needs a <strong>stateful</strong> condition — something you can read back, such as
 a property (<code>light:isOn</code>) or a remembered value. A one-shot event has no state,
 so <code>trueFor(00:05, #button)</code> is meaningless. If a device only emits separate
-"on" and "off" events, remember the state in a <code>$var</code> and test that:</p>
-<pre><code class="language-text">#pump_on  =&gt; $pump = true
-#pump_off =&gt; $pump = false
-trueFor(00:05, $pump) =&gt; log(&quot;pump on for 5 min&quot;)
+"on" and "off" events, remember the state in a <strong>trigger variable</strong> and test
+that:</p>
+<pre><code class="language-text">triggerVar pump             -- non-persistent global; writes re-fire rules
+
+#pump_on  =&gt; pump = true
+#pump_off =&gt; pump = false
+trueFor(00:05, pump) =&gt; log(&quot;pump on for 5 min&quot;)
 </code></pre>
-<p>Writing <code>$pump</code> re-fires any rule that reads it, so <code>trueFor(00:05, $pump)</code>
-works like a property trigger — <code>$pump</code> keeps the state across the events.</p>
+<p>Writing <code>pump</code> re-fires any rule that reads it, so <code>trueFor(00:05, pump)</code>
+works like a property trigger — the trigger variable keeps the state across the
+events without persisting it.</p>
 <h3 id="custom-events">Custom events</h3>
 <p>Home Assistant bus events match with <code>#name{...}</code>. The fields bind <code>$vars</code>
 and may carry constraints:</p>
@@ -422,6 +426,11 @@ keyAttribute='pressed'}})</code> is the bridge for button/remote events (§12).<
 <td>All rules; exists from the point of assignment onward.</td>
 </tr>
 <tr>
+<td>Trigger</td>
+<td><code>triggerVar x</code></td>
+<td>Non-persistent global; writing <code>x</code> re-fires rules that read it.</td>
+</tr>
+<tr>
 <td>Persistent</td>
 <td><code>$x = 1</code>, read <code>$x</code></td>
 <td>Saved to <code>vars_file</code>, survives restarts.</td>
@@ -429,7 +438,9 @@ keyAttribute='pressed'}})</code> is the bridge for button/remote events (§12).<
 </tbody>
 </table>
 <p>A bare name used as the object of <code>:prop</code> also resolves against script globals
-(<code>btn = 'device_id=…'</code> then <code>btn:on</code>).</p>
+(<code>btn = 'device_id=…'</code> then <code>btn:on</code>). A <code>triggerVar</code> is a script global whose
+<em>writes</em> post an internal event, so it can act as a trigger; unlike <code>$var</code> it is
+not written to disk.</p>
 <hr />
 <h2 id="7-control-flow">7. Control flow</h2>
 <pre><code class="language-text">if cond then ... elseif cond then ... else ... end

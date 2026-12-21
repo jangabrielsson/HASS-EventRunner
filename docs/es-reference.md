@@ -270,16 +270,20 @@ trueFor(00:05, light:isOn) & wday('fri') => log("on 5 min on a Friday")
 `trueFor` needs a **stateful** condition — something you can read back, such as
 a property (`light:isOn`) or a remembered value. A one-shot event has no state,
 so `trueFor(00:05, #button)` is meaningless. If a device only emits separate
-"on" and "off" events, remember the state in a `$var` and test that:
+"on" and "off" events, remember the state in a **trigger variable** and test
+that:
 
 ```text
-#pump_on  => $pump = true
-#pump_off => $pump = false
-trueFor(00:05, $pump) => log("pump on for 5 min")
+triggerVar pump             -- non-persistent global; writes re-fire rules
+
+#pump_on  => pump = true
+#pump_off => pump = false
+trueFor(00:05, pump) => log("pump on for 5 min")
 ```
 
-Writing `$pump` re-fires any rule that reads it, so `trueFor(00:05, $pump)`
-works like a property trigger — `$pump` keeps the state across the events.
+Writing `pump` re-fires any rule that reads it, so `trueFor(00:05, pump)`
+works like a property trigger — the trigger variable keeps the state across the
+events without persisting it.
 
 ### Custom events
 
@@ -323,10 +327,13 @@ keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 |---|---|---|
 | Local | `local x = 1` | The rule that declares it. |
 | Script global | `x = 1` (bare assignment) | All rules; exists from the point of assignment onward. |
+| Trigger | `triggerVar x` | Non-persistent global; writing `x` re-fires rules that read it. |
 | Persistent | `$x = 1`, read `$x` | Saved to `vars_file`, survives restarts. |
 
 A bare name used as the object of `:prop` also resolves against script globals
-(`btn = 'device_id=…'` then `btn:on`).
+(`btn = 'device_id=…'` then `btn:on`). A `triggerVar` is a script global whose
+*writes* post an internal event, so it can act as a trigger; unlike `$var` it is
+not written to disk.
 
 ---
 
