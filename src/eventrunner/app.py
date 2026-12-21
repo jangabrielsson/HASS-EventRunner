@@ -42,9 +42,12 @@ def read_rules(path: str | Path) -> RulesFile:
     """Parse ``rules.es`` into file-level settings and ``(source, options)`` pairs.
 
     Format:
-      - ``%%clock VALUE`` / ``%%speed N`` are file-level settings.
+      - ``%%include FILE`` splices another rules file in place (see
+        :func:`_expand_includes`).
+      - ``%%clock VALUE`` / ``%%speed N`` / ``%%exit N`` are file-level settings
+        (top-level file only).
       - Other ``%%directive`` lines apply to the next rule (``%%start``,
-        ``%%group NAME``, ``%%verbose`` / ``%%silent``).
+        ``%%disabled``, ``%%group NAME``, ``%%verbose`` / ``%%silent``).
       - A rule begins at column 0; indented lines continue it (multi-line).
       - Blank lines and ``--`` comments are ignored.
     """
@@ -61,7 +64,7 @@ def read_rules(path: str | Path) -> RulesFile:
             lines = []
             pending = {}
 
-    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+    for raw in _expand_includes(path):
         stripped = raw.strip()
         if not stripped or stripped.startswith("--"):
             continue
@@ -110,6 +113,52 @@ def _split_directive(directive: str) -> tuple[str, str]:
     if match is None:
         return directive.strip(), ""
     return match.group(1), match.group(2).strip()
+
+
+def _strip_quotes(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def _expand_includes(
+    path: str | Path, seen: set[Path] | None = None, is_top: bool = True
+) -> list[str]:
+    """Expand ``%%include FILE`` lines into a flattened line list.
+
+    ``%%include FILE`` splices the target file's lines in place, resolved
+    relative to the including file's directory, recursively. Each file is
+    expanded at most once (by resolved path), which also breaks include
+    cycles. File-level directives (``%%clock`` / ``%%speed`` / ``%%exit``) in an
+    *included* file are ignored — those settings belong to the top-level file
+    only.
+    """
+    if seen is None:
+        seen = set()
+    path = Path(path).resolve()
+    if path in seen:
+        return []  # already included (or a cycle)
+    seen.add(path)
+
+    lines: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("%%"):
+            directive = stripped[2:].strip()
+            directive = directive.split("--", 1)[0].rstrip()
+            name, value = _split_directive(directive)
+            if name == "include":
+                if not value:
+                    raise ValueError(f"%%include needs a file path (in {path})")
+                target = (path.parent / _strip_quotes(value)).resolve()
+                if not target.is_file():
+                    raise ValueError(f"%%include file not found: {value!r} (from {path})")
+                lines.extend(_expand_includes(target, seen, is_top=False))
+                continue
+            if not is_top and name in _FILE_DIRECTIVES:
+                continue  # file-level settings only apply to the top file
+        lines.append(raw)
+    return lines
 
 
 def _apply_file_directive(settings: dict[str, Any], directive: str) -> None:

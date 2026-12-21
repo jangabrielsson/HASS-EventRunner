@@ -60,6 +60,7 @@ ignored.
 
 | Directive | Meaning |
 |---|---|
+| `%%include FILE` | Splice another rules file in place (see below). |
 | `%%clock 2027-12-20T07:00:00` | Pin the time-of-day. Offline: the virtual clock starts there. Online: becomes a ± offset. |
 | `%%speed 60` | Offline: run the virtual clock 60× real time. |
 | `%%speed instant` | Offline: jump straight to each timer's deadline (fast-forward). |
@@ -68,6 +69,20 @@ ignored.
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
 | `%%verbose` / `%%silent` / `%%normal` | Logging for the next rule. |
+
+`%%include FILE` loads another rules file as if its lines were typed in place —
+useful for shared libraries or splitting a large file:
+
+```text
+%%include lib/buttons.es
+%%include rules/lights.es
+```
+
+The path is relative to the file that contains the directive. Each file is
+included **once** (by resolved path), so repeat includes and include cycles are
+harmless. `%%clock` / `%%speed` / `%%exit` inside an included file are ignored —
+those belong to the top-level file only; rule-level directives (`%%group`,
+`%%start`, …) in an included file work normally.
 
 Rules in a `%%group` can be switched on and off together:
 

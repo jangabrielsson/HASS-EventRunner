@@ -413,6 +413,17 @@ future — each rule tracks its post timers in `_post_timers`. `enable()` only
 clears the flag; a later trigger re-runs the rule fresh. This matches ER7's
 `killTimers()`, which cancels both `setTimeout` timers and queued `postR` events.
 
+### 4.2b `%%include FILE` (rules-file splicing)
+
+The rules loader (`app.read_rules`) expands `%%include FILE` before splitting
+directives/rules: the target file's lines are spliced in place, relative to the
+including file's directory, recursively. Each file is expanded **once** (by
+resolved path), so repeat includes and cycles are no-ops. File-level directives
+(`%%clock`/`%%speed`/`%%exit`) are honored only from the top-level file; rule-level
+directives in included files apply normally. This is plain file I/O, so it works
+identically in the CLI and in a HASS add-on/native integration (the rules live
+in the mounted/accessed config directory).
+
 ### 4.3 Event matching (`#name{...}`)
 
 ER7:

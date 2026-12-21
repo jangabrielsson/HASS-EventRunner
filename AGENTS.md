@@ -41,8 +41,9 @@ Rules to follow:
   `single`, `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
 - A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
-- `%%` header directives (`%%clock`, `%%speed`, `%%exit`) take either
-  `%%name value` or `%%name:value`.
+- `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
+  `%%group`, `%%start`, `%%disabled`) take either `%%name value` or
+  `%%name:value`.
 
 ## If you are working on the codebase
 

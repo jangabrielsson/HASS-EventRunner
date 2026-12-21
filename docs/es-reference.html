@@ -78,6 +78,10 @@ ignored.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>%%include FILE</code></td>
+<td>Splice another rules file in place (see below).</td>
+</tr>
+<tr>
 <td><code>%%clock 2027-12-20T07:00:00</code></td>
 <td>Pin the time-of-day. Offline: the virtual clock starts there. Online: becomes a ± offset.</td>
 </tr>
@@ -111,6 +115,16 @@ ignored.</p>
 </tr>
 </tbody>
 </table>
+<p><code>%%include FILE</code> loads another rules file as if its lines were typed in place —
+useful for shared libraries or splitting a large file:</p>
+<pre><code class="language-text">%%include lib/buttons.es
+%%include rules/lights.es
+</code></pre>
+<p>The path is relative to the file that contains the directive. Each file is
+included <strong>once</strong> (by resolved path), so repeat includes and include cycles are
+harmless. <code>%%clock</code> / <code>%%speed</code> / <code>%%exit</code> inside an included file are ignored —
+those belong to the top-level file only; rule-level directives (<code>%%group</code>,
+<code>%%start</code>, …) in an included file work normally.</p>
 <p>Rules in a <code>%%group</code> can be switched on and off together:</p>
 <pre><code class="language-text">%%group holiday
 @sunset =&gt; lights:on
