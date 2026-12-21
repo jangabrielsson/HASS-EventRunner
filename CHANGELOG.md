@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-21
+
+### Changed
+- hometable(): annotate each device with its type
+- hometable() test
+- hometable(): camelCase room keys as top-level assignments for dotted paths
+- Add hometable() — generate a per-room device table literal
+- hass_server: document Mac-host Matter Server for LAN discovery
+- hass_server: add Matter Server container (./hass.sh matter)
+- hue test rules improvments
+- Gate rule declaration log on %%silent verbosity
+- Add listdevices([withEntities]) + area registry for room names
+- Add %%include FILE directive (include-once, relative paths)
+- Include LICENSE in the VS Code extension package
+- Add extension icon
+- new logo
+- Publish VS Code extension via release workflow (marketplace)
+- Add 'setup' command: scaffold AGENTS.md/.vscode + EventScript syntax highlighting
+- Add %%disabled directive and enable/disable group functions (disable cancels runs+posts)
+- Add triggerVar declaration; unify trigger vars with ES globals
+- note trueFor needs a stateful condition (on/off event pattern)
+- Add trueFor(duration, expr) continuously-true head guard
+- render markdown to committed HTML (release prestep)
+- Add time functions: HHMM/HHMMSS time arg, timeparts/strftime/mktime; full-second now
+- backfill 0.1.1 changelog section
+
+### Fixed
+- release script handles the first release without a base tag
+
 ## [0.1.1] - 2026-12-21
 
 ### Changed
