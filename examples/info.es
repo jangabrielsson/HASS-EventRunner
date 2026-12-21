@@ -1,1 +1,2 @@
-listdevices(true)
+--listdevices(true)
+hometable()
