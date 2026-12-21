@@ -67,7 +67,8 @@ grep "__version__" "$VERSION_FILE"
 grep "^version" pyproject.toml
 
 # 4. changelog: generate the [NEW] section from the commits since v$CURRENT
-#    (conventional-commit subjects, grouped Added/Changed/Fixed).
+#    (conventional-commit subjects, grouped Added/Changed/Fixed). On the
+#    first release there is no base tag, so fall back to the whole history.
 python3 - "$CURRENT" "$NEW" <<'PYEOF'
 import re
 import subprocess
@@ -75,13 +76,19 @@ import sys
 from datetime import date
 
 current, new = sys.argv[1], sys.argv[2]
+range_ = f"v{current}..HEAD"
+probe = subprocess.run(
+    ["git", "rev-parse", "--verify", f"v{current}"], capture_output=True
+)
+if probe.returncode != 0:
+    range_ = "HEAD"  # first release: no base tag yet
 log = subprocess.run(
-    ["git", "log", "--pretty=format:%s", f"v{current}..HEAD"],
+    ["git", "log", "--pretty=format:%s", range_],
     capture_output=True,
     text=True,
 )
 if log.returncode != 0:
-    sys.exit(f"no commits since tag v{current} — tag the base first")
+    sys.exit(f"could not read git log for {range_}")
 subjects = [line for line in log.stdout.splitlines() if line.strip()]
 groups = {"Added": [], "Changed": [], "Fixed": []}
 for subject in subjects:
