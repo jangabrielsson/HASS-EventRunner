@@ -1,8 +1,10 @@
 """``eventrunner-cli setup`` — scaffold a rules project.
 
-Writes starter files into a target directory and installs the EventScript
-syntax-highlighting extension into VS Code's user extension directory, so
-``.es`` rule files get colored without a marketplace release.
+Writes starter files into a target directory: ``AGENTS.md`` (rule-authoring
+guidance for agents), ``eventrunner.toml`` + ``rules.es``, and ``.vscode/``
+task/association files. The ``.vscode/extensions.json`` recommends the
+EventRunner syntax-highlighting extension (published to the Marketplace by
+the repository's release workflow).
 """
 
 from __future__ import annotations
@@ -11,8 +13,6 @@ import shutil
 from pathlib import Path
 
 _TEMPLATES = Path(__file__).resolve().parent / "_setup"
-_EXTENSION_ID = "eventrunner.eventscript"
-_EXTENSION_VERSION = "0.0.0"
 
 
 def _copy_if_absent(src: Path, dst: Path) -> bool:
@@ -24,20 +24,6 @@ def _copy_if_absent(src: Path, dst: Path) -> bool:
     return True
 
 
-def _install_vscode_extension() -> Path:
-    """Install the grammar into ``~/.vscode/extensions`` (idempotent)."""
-    target = (
-        Path.home()
-        / ".vscode"
-        / "extensions"
-        / f"{_EXTENSION_ID}-{_EXTENSION_VERSION}"
-    )
-    if target.exists():
-        shutil.rmtree(target)
-    shutil.copytree(_TEMPLATES / "vscode_ext", target)
-    return target
-
-
 def run(target: str | Path = ".") -> int:
     """Scaffold the project and return the process exit code."""
     target = Path(target).expanduser().resolve()
@@ -46,15 +32,13 @@ def run(target: str | Path = ".") -> int:
     written: list[str] = []
     skipped: list[str] = []
 
-    for name in ("AGENTS.md",):
-        if _copy_if_absent(_TEMPLATES / name, target / name):
-            written.append(name)
-        else:
-            skipped.append(name)
+    if _copy_if_absent(_TEMPLATES / "AGENTS.md", target / "AGENTS.md"):
+        written.append("AGENTS.md")
+    else:
+        skipped.append("AGENTS.md")
 
     for name in ("eventrunner.toml", "rules.es"):
-        src = _TEMPLATES / f"{name}.example"
-        if _copy_if_absent(src, target / name):
+        if _copy_if_absent(_TEMPLATES / f"{name}.example", target / name):
             written.append(name)
         else:
             skipped.append(name)
@@ -66,13 +50,11 @@ def run(target: str | Path = ".") -> int:
         else:
             skipped.append(f".vscode/{name}")
 
-    ext_dir = _install_vscode_extension()
-
     print(f"eventrunner: setup -> {target}")
     for name in written:
         print(f"  wrote {name}")
     for name in skipped:
         print(f"  kept {name} (already exists)")
-    print(f"  installed VS Code extension -> {ext_dir}")
-    print("  reload the VS Code window to enable .es syntax highlighting")
+    print("  .vscode/extensions.json recommends GsonSoft-development.eventrunner")
+    print("  (install it from the VS Code Marketplace for .es syntax highlighting)")
     return 0

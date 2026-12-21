@@ -1,13 +1,12 @@
-"""``eventrunner-cli setup`` scaffolding + bundled VS Code extension."""
+"""``eventrunner-cli setup`` scaffolding + the VS Code extension manifest."""
 
 import json
+from pathlib import Path
 
 from eventrunner import setup
 
 
-def test_setup_scaffolds_project(tmp_path, monkeypatch):
-    # Redirect HOME so the VS Code extension install doesn't touch the real user.
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_setup_scaffolds_project(tmp_path):
     proj = tmp_path / "proj"
 
     assert setup.run(proj) == 0
@@ -19,13 +18,8 @@ def test_setup_scaffolds_project(tmp_path, monkeypatch):
     assert (proj / ".vscode" / "tasks.json").is_file()
     assert (proj / ".vscode" / "extensions.json").is_file()
 
-    ext = tmp_path / ".vscode" / "extensions" / "eventrunner.eventscript-0.0.0"
-    assert (ext / "syntaxes" / "eventscript.tmLanguage.json").is_file()
-    assert (ext / "language-configuration.json").is_file()
 
-
-def test_setup_is_idempotent(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_setup_is_idempotent(tmp_path):
     proj = tmp_path / "proj"
 
     setup.run(proj)
@@ -36,9 +30,21 @@ def test_setup_is_idempotent(tmp_path, monkeypatch):
     assert (proj / "rules.es").read_text() == "log('mine')\n"
 
 
-def test_grammar_is_valid(tmp_path):
-    grammar = setup._TEMPLATES / "vscode_ext" / "syntaxes" / "eventscript.tmLanguage.json"
-    data = json.loads(grammar.read_text(encoding="utf-8"))
-    assert data["scopeName"] == "source.eventscript"
-    assert "es" in data["fileTypes"]
-    assert "repository" in data
+def test_setup_recommends_marketplace_extension(tmp_path):
+    setup.run(tmp_path / "proj")
+    rec = json.loads((tmp_path / "proj" / ".vscode" / "extensions.json").read_text())
+    assert rec["recommendations"] == ["GsonSoft-development.eventrunner"]
+
+
+def test_vscode_extension_is_valid():
+    repo_root = Path(setup.__file__).resolve().parent.parent.parent
+    pkg = json.loads((repo_root / "vscode" / "package.json").read_text(encoding="utf-8"))
+    assert pkg["name"] == "eventrunner"
+    assert pkg["publisher"] == "GsonSoft-development"
+    assert pkg["contributes"]["languages"][0]["id"] == "eventscript"
+
+    grammar = json.loads(
+        (repo_root / "vscode" / "syntaxes" / "eventscript.tmLanguage.json").read_text(encoding="utf-8")
+    )
+    assert grammar["scopeName"] == "source.eventscript"
+    assert "es" in grammar["fileTypes"]

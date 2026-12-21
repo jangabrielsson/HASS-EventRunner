@@ -13,6 +13,10 @@ dist/
 .ruff_cache/
 .codewhale/
 
+# VS Code extension build artifacts
+*.vsix
+vscode/node_modules/
+
 # macOS
 .DS_Store
 

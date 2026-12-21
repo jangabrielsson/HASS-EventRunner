@@ -1,0 +1,42 @@
+{
+  "name": "eventrunner",
+  "displayName": "EventRunner",
+  "description": "EventScript syntax highlighting for EventRunner (.es) rule files for Home Assistant.",
+  "version": "0.1.1",
+  "publisher": "GsonSoft-development",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jangabrielsson/HASS-EventRunner"
+  },
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "home assistant",
+    "eventrunner",
+    "eventscript",
+    "hass",
+    "automation"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "eventscript",
+        "aliases": ["EventScript", "eventscript"],
+        "extensions": [".es"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "eventscript",
+        "scopeName": "source.eventscript",
+        "path": "./syntaxes/eventscript.tmLanguage.json"
+      }
+    ]
+  }
+}

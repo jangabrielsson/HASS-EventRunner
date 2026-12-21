@@ -101,10 +101,10 @@ Installed by `pip install eventrunner-cli`; before packaging, `python -m
 eventrunner …` does the same thing from a checkout.
 
 `eventrunner-cli setup` writes a starter `AGENTS.md`, `eventrunner.toml`,
-`rules.es`, and `.vscode/` task/association files into a directory, and installs
-a small EventScript grammar into VS Code's user extensions so `.es` files get
-syntax highlighting without a marketplace release (reload the window to enable
-it).
+`rules.es`, and `.vscode/` task/association files into a directory. Its
+`.vscode/extensions.json` recommends `GsonSoft-development.eventrunner`, the VS
+Code extension that colors `.es` files (published to the Marketplace by the
+release workflow).
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per
