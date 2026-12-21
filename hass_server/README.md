@@ -76,12 +76,25 @@ Apple's `container` CLI puts each container in its own micro-VM on an isolated
 use the Matter container's IP (e.g. `ws://192.168.64.3:5580/ws`). `localhost`
 inside the HASS container is the HASS container itself.
 
-> **Commissioning caveat:** the macOS vmnet network is NAT'd, not bridged to
-> your LAN, so full Matter/Thread *device* pairing (which needs L2 mDNS and
-> IPv6 between the Matter Server, a Thread border router, and the device)
-> usually won't complete here. Use this for the Matter Server connection and
-> software bring-up; for real commissioning, run HAOS in a VM with bridged
-> networking.
+> **LAN discovery doesn't work from the container.** Apple's `container` CLI
+> puts each container in its own micro-VM on an isolated NAT'd `192.168.64.0/24`
+> network, so mDNS and local IPv6 never reach your home LAN. The containerized
+> Matter Server therefore **cannot discover a LAN bridge like an IKEA Dirigera**
+> (verified: the Mac sees `_matter._tcp` on the LAN, the vmnet can't).
+>
+> For real device discovery/commissioning, run the Matter Server **on the Mac
+> host** (on the home LAN) and point Home Assistant at it:
+>
+> ```sh
+> python3 -m venv ~/.matter-venv
+> ~/.matter-venv/bin/pip install python-matter-server
+> ~/.matter-venv/bin/matter-server --storage-path ~/matter-data --port 5580
+> ```
+>
+> then use `ws://192.168.50.221:5580/ws` in Home Assistant (your Mac's LAN IP,
+> from `ipconfig getifaddr en0`). The robust alternative for full Matter/Thread
+> is running Home Assistant OS in a VM (UTM / VMware Fusion) with bridged
+> networking so it gets a real IP on your home LAN.
 
 ## Notes
 
