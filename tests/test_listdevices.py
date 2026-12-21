@@ -61,3 +61,24 @@ def test_listdevices_requires_refresh():
         assert er.eval("return listdevices()") == 0
 
     run(main())
+
+
+def test_hometable_groups_by_room(caplog):
+    caplog.set_level(logging.INFO, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        er.backend.register_area("area_1", "Living room")
+        er.backend.register_device("dev1", name="Kitchen light", area_id="area_1")
+        er.backend.register_device("dev2", name="Motion sensor")
+        er.backend.register_entity("light.kitchen", device_id="dev1")
+        er.backend.register_entity("binary_sensor.motion", device_id="dev2", device_class="motion")
+        await er.refresh_registry()
+
+        text = er.eval("return hometable()")
+        assert "Living room" in text
+        assert "No room" in text
+        assert "kitchenLight = 'device_id=dev1'" in text
+        assert "motionSensor = 'device_id=dev2'" in text
+
+    run(main())

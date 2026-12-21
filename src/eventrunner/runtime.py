@@ -59,7 +59,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -155,6 +155,10 @@ class Env:
     def listdevices(self, with_entities: bool = False) -> int:
         """Log the available devices (``listdevices(true)`` adds their entities)."""
         return self.runner.list_devices(with_entities)
+
+    def hometable(self) -> str:
+        """Log a `$hometable` literal grouping devices by room; returns the text."""
+        return self.runner.make_hometable()
 
     async def sleep(self, seconds: float) -> None:
         await self.runner.backend.sleep(seconds)
@@ -771,6 +775,32 @@ class EventRunner:
                         entity.facet or "-",
                     )
         return len(devices)
+
+    def make_hometable(self) -> str:
+        """Log (and return) a ``$hometable`` literal grouping devices by room.
+
+        Device keys are the auto-generated identifiers; values are the
+        ``device_id=…`` strings; rooms are quoted-string keys (``"No room"`` for
+        devices without an area).
+        """
+        by_room: dict[str, list[Device]] = {}
+        for dev in self._device_table.all():
+            room = self._area_name(dev.area_id) or "No room"
+            by_room.setdefault(room, []).append(dev)
+
+        lines = ["$hometable = {"]
+        for room in sorted(by_room):
+            lines.append(f"  [{room!r}] = {{")
+            for dev in sorted(by_room[room], key=lambda d: d.name):
+                identifier = self._device_table.identifier_of(dev)
+                lines.append(f"    {identifier} = {dev.id!r},")
+            lines.append("  },")
+        lines.append("}")
+
+        text = "\n".join(lines)
+        for line in lines:
+            logger.info("%s", line)
+        return text
 
     # -- persistent file variables ($var) -------------------------------
     def _get_local_var(self, name: str) -> Any:

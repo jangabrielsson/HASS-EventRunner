@@ -139,3 +139,10 @@ class DeviceTable:
 
     def all(self) -> list[Device]:
         return list(self._by_id.values())
+
+    def identifier_of(self, device: "Device") -> str:
+        """The auto-generated identifier for *device*, or a sanitized fallback."""
+        for identifier, device_id_ in self._names.items():
+            if device_id_ == device.id:
+                return identifier
+        return to_identifier(device.name)
