@@ -143,6 +143,23 @@ def test_register_bare_expression(caplog):
     assert caplog.text.index("before") < caplog.text.index("after")
 
 
+def test_register_silent_rule_logs_nothing(caplog):
+    # %%silent suppresses the rule/expr declaration log (errors still logged).
+    caplog.set_level(logging.INFO, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        _register(er, "go == 1 => log('x')", {"verbosity": "silent"})
+        _register(er, "go == 2 => log('y')", {})
+        await drain()
+
+    run(main())
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert not any("go == 1" in m for m in messages)
+    assert any("go == 2" in m for m in messages)
+
+
 def test_shutdown_clears_registries():
     async def main():
         er = EventRunner()

@@ -68,7 +68,7 @@ ignored.
 | `%%start` | Mark the next rule to evaluate once at startup. |
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
-| `%%verbose` / `%%silent` / `%%normal` | Logging for the next rule. |
+| `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule. |
 
 `%%include FILE` loads another rules file as if its lines were typed in place —
 useful for shared libraries or splitting a large file:
@@ -83,6 +83,11 @@ included **once** (by resolved path), so repeat includes and include cycles are
 harmless. `%%clock` / `%%speed` / `%%exit` inside an included file are ignored —
 those belong to the top-level file only; rule-level directives (`%%group`,
 `%%start`, …) in an included file work normally.
+
+`%%verbose` / `%%silent` / `%%normal` set the **internal** logging level of the
+next rule (silent < normal < verbose). `%%silent` suppresses that rule's own
+declaration and lifecycle messages; your own `log(...)` calls and errors still
+print. `%%verbose` is currently a placeholder for extra per-rule diagnostics.
 
 Rules in a `%%group` can be switched on and off together:
 

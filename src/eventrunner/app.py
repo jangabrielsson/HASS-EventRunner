@@ -192,13 +192,16 @@ def _read_token(hass: dict[str, Any], base: Path) -> str:
 
 
 def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
+    verbosity = opts.get("verbosity", "normal")
     try:
         er.rule(source, **opts)
-        logger.info("[eventrunner] rule: %s", source)
+        if verbosity != "silent":
+            logger.info("[eventrunner] rule: %s", source)
     except parser.ParseError:
         # No ``=>`` — a bare expression/statement, evaluated in place.
         er.eval(source)
-        logger.info("[eventrunner] expr: %s", source)
+        if verbosity != "silent":
+            logger.info("[eventrunner] expr: %s", source)
     except Exception as exc:  # noqa: BLE001 — report and continue
         logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
 

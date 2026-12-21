@@ -111,7 +111,7 @@ ignored.</p>
 </tr>
 <tr>
 <td><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code></td>
-<td>Logging for the next rule.</td>
+<td>Internal logging level for the next rule.</td>
 </tr>
 </tbody>
 </table>
@@ -125,6 +125,10 @@ included <strong>once</strong> (by resolved path), so repeat includes and includ
 harmless. <code>%%clock</code> / <code>%%speed</code> / <code>%%exit</code> inside an included file are ignored —
 those belong to the top-level file only; rule-level directives (<code>%%group</code>,
 <code>%%start</code>, …) in an included file work normally.</p>
+<p><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code> set the <strong>internal</strong> logging level of the
+next rule (silent &lt; normal &lt; verbose). <code>%%silent</code> suppresses that rule's own
+declaration and lifecycle messages; your own <code>log(...)</code> calls and errors still
+print. <code>%%verbose</code> is currently a placeholder for extra per-rule diagnostics.</p>
 <p>Rules in a <code>%%group</code> can be switched on and off together:</p>
 <pre><code class="language-text">%%group holiday
 @sunset =&gt; lights:on
