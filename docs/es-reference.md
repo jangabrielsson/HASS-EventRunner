@@ -266,6 +266,18 @@ post(#alarm{level='high'})
 post({type='alarm', level='high'})    -- equivalent long form
 ```
 
+`post(event, time)` schedules a **future** post and returns a timer reference:
+
+```text
+local t = post(#alarm{}, 5min)   -- in 5 minutes (relative)
+post(#alarm{}, midnight + 3600)  -- at 01:00 today (absolute long time)
+cancel(t)                        -- cancel the scheduled post
+```
+
+`time` semantics: `0` (or omitted) is now; a value above the 2026 epoch is an
+absolute long time; anything else is seconds from now; a negative value means
+"never post".
+
 `post(#device{id='device_id=…', property='centralSceneEvent', value={keyId=1,
 keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 
@@ -307,7 +319,8 @@ for i, v in ipairs(t) do ... end -- array part only
 | `log(fmt, ...)` | Logs a `%`-formatted line (also `log.red(...)`, `log.green(...)`, …). |
 | `fmt(fmt, ...)` | Returns the formatted string without logging. |
 | `wait(sec)` | Pauses the rule for `sec` seconds (`wait(2min)`). |
-| `post(event)` | Emits a source trigger (see §5). |
+| `post(event)` / `post(event, time)` | Emits a source trigger (see §5). With `time`, schedules a future post and returns a timer ref. |
+| `cancel(ref)` | Cancels a scheduled `post(event, time)` (its timer ref). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
 | `HHMM()` / `HHMMSS()` | Current time-of-day strings. |
@@ -324,10 +337,27 @@ for i, v in ipairs(t) do ... end -- array part only
 | `math.abs/max/min/floor/ceil/sqrt` | Math helpers. |
 | `json.encode(v)` / `json.decode(s)` | JSON round-trip. |
 
-The solar constants `sunrise`, `sunset`, `dawn`, `dusk` are plain integers —
-seconds since midnight, recomputed daily. They're meant for the `@sunset`
-triggers and for numeric comparisons (`sunset > 16*3600`). (`HHMM()` returns a
-**string** for logging, so don't do arithmetic on it.)
+Two kinds of time appear as constants:
+
+- **Short time** — seconds since midnight: `now`, `sunrise`, `sunset`, `dawn`,
+  `dusk` (`HH*3600 + MM*60`, minute resolution). `now` is read live; the solar
+  ones are recomputed at midnight.
+- **Long time** — the local epoch (seconds since 1970): `midnight` is the long
+  time of the last midnight, so `midnight + now` is the current long time.
+
+Three prefix operators build long times from a short time or a duration (they
+bind tightly, so use parens to add: `+/(10:00+05:00)`):
+
+| Operator | Meaning |
+|---|---|
+| `+/X` | X seconds from now (`+/10:00` = in 10 hours). |
+| `t/X` | X today (`t/10:00` = 10:00 today, even if passed). |
+| `n/X` | the next X (`n/10:00` = today's 10:00, or tomorrow's if passed). |
+
+They accept the solar names too: `t/sunset` is today's sunset, and `n/sunset`
+is the *next* sunset (tomorrow's value is recomputed, not reused).
+
+(`HHMM()` returns a **string** for logging, so don't do arithmetic on it.)
 
 ---
 

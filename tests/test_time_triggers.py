@@ -89,6 +89,90 @@ def test_solar_constants_as_values():
     run(main())
 
 
+def test_now_constant():
+    # `now` is seconds since midnight (minute resolution), read live from the clock.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("15:30:45"))))
+        assert er.eval("return now") == 15 * 3600 + 30 * 60
+        await er.backend.advance(65)  # 15:31:50
+        assert er.eval("return now") == 15 * 3600 + 31 * 60
+
+    run(main())
+
+
+def test_midnight_constant():
+    # `midnight` is the long time (epoch) of the last midnight; + now is the clock.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:30:45"))))
+        m = er.eval("return midnight")
+        assert m == int(er.backend.now()) - (int(er.backend.now()) % 86400)
+        assert er.eval("return midnight + now") == m + 7 * 3600 + 30 * 60
+
+    run(main())
+
+
+def test_time_operators():
+    # +/X = now + X; t/X = today at X; n/X = next X (today or tomorrow).
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:00:00"))))
+        now = er.eval("return midnight + now")
+        assert er.eval("return +/10:00") == now + 36000
+        assert er.eval("return t/10:00") == er.eval("return midnight") + 36000
+        # 07:00 < 10:00, so the next 10:00 is today
+        assert er.eval("return n/10:00") == er.eval("return midnight") + 36000
+
+    run(main())
+
+
+def test_next_time_rolls_to_tomorrow():
+    # n/10:00 after 10:00 today returns 10:00 tomorrow.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T11:00:00"))))
+        assert er.eval("return n/10:00") == er.eval("return midnight") + 86400 + 36000
+
+    run(main())
+
+
+def test_time_operator_precedence():
+    # n/X binds tightly: n/10:00 - 05:00 == (n/10:00) - 05:00.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:00:00"))))
+        assert er.eval("return n/10:00 - 05:00") == er.eval("return n/10:00") - 18000
+
+    run(main())
+
+
+def test_next_solar_uses_tomorrows_value():
+    # n/sunset after today's sunset returns tomorrow's actual sunset.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T18:00:00"))))
+        er.set_location(59.3293, 18.0686)
+        tomorrow = er._solar_for("sunset", er._date_of(er.backend.now() + 86400))
+        assert er.eval("return n/sunset") == er.eval("return midnight") + 86400 + tomorrow
+        # t/sunset is today's sunset as a long time
+        assert er.eval("return t/sunset") == er.eval("return midnight") + er._solar["sunset"]
+
+    run(main())
+
+
 def test_sunset_with_guard():
     # @sunset & wday('mon') -> the & stays outside the trigger; guard gates the body.
     from eventrunner.clock import VirtualClock, parse_clock

@@ -132,6 +132,12 @@ def wday(spec: str) -> bool:
     return _date_test("* * * * " + spec)(display_now())
 
 
+def cancel(ref: Any) -> None:
+    """Cancel a scheduled ``post(event, time)`` (a timer reference)."""
+    if ref is not None and hasattr(ref, "cancel"):
+        ref.cancel()
+
+
 def rnd(a: int, b: int) -> int:
     """Random integer in ``[a, b]`` (inclusive)."""
     return _random.randint(int(a), int(b))

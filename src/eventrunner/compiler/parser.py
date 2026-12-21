@@ -54,7 +54,7 @@ _INCVAR_OPS = {
     "modulo": "mod",
 }
 
-_EXPR_START_TYPES = {"number", "string", "true", "false", "nil", "identifier", "event", "lpar", "daily", "interv", "lbra", "gv", "qv", "pv"}
+_EXPR_START_TYPES = {"number", "string", "true", "false", "nil", "identifier", "event", "lpar", "daily", "interv", "lbra", "gv", "qv", "pv", "today", "nexttime", "plustime"}
 
 # Leading tokens for syntax that belongs to a later slice of the compiler.
 _UNSUPPORTED_LEADING = {
@@ -80,9 +80,6 @@ _UNSUPPORTED_LEADING = {
     "case_arrow": "case expressions are not yet supported",
     "match": "match operators are not yet supported",
     "rule": "rules are not yet supported",
-    "today": "today triggers are not yet supported",
-    "nexttime": "nexttime triggers are not yet supported",
-    "plustime": "plustime triggers are not yet supported",
 }
 
 
@@ -221,6 +218,15 @@ class _Parser:
         if tok is not None and tok.type == "op" and tok.value == "not":
             self.stream.next()
             return ast.Unary("not", self.parse_unary())
+        if tok is not None and tok.type == "today":
+            self.stream.next()
+            return ast.Today(self.parse_unary())
+        if tok is not None and tok.type == "nexttime":
+            self.stream.next()
+            return ast.NextTime(self.parse_unary())
+        if tok is not None and tok.type == "plustime":
+            self.stream.next()
+            return ast.PlusTime(self.parse_unary())
         return self.parse_pow()
 
     def parse_pow(self) -> ast.Expr:

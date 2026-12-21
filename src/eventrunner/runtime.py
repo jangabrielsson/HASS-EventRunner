@@ -30,6 +30,7 @@ from .props import (
     LIST_ALL as _LIST_ALL,
     LIST_ANY as _LIST_ANY,
     PROP_ATTRIBUTE as _PROP_ATTRIBUTE,
+    SOLAR_NAMES as _SOLAR_NAMES,
     STATE_PROPS as _STATE_PROPS,
     as_number as _as_number,
     brightness_pct as _brightness_pct,
@@ -45,7 +46,9 @@ logger = logging.getLogger("eventrunner")
 
 _TriggerVarEvent = "__trigger_var__"
 
-_SOLAR_NAMES = ("sunrise", "sunset", "dawn", "dusk")
+# ``post(event, time)``: times above the local-epoch of 2026-01-01 are absolute
+# (long time); times below are seconds from now.
+_POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
@@ -115,6 +118,10 @@ class Env:
         value = self.runner._script_vars.get(name)
         if value is None and name in _SOLAR_NAMES:
             value = self.runner._solar.get(name)
+        if value is None and name == "now":
+            value = self.runner._now_value()
+        if value is None and name == "midnight":
+            value = self.runner._midnight_value()
         if value is None:
             value = self.runner._evaluator.builtins.get(name)
         return value
@@ -128,9 +135,13 @@ class Env:
     def match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
         return self.runner._match_event(event, name, fields)
 
-    def post_event(self, ev: Any) -> None:
-        """Emit a sourceTrigger event from a rule (``post(#type{...})``)."""
-        self.runner.post_event(ev)
+    def post_event(self, ev: Any, time: Any = None) -> Any:
+        """Emit a sourceTrigger event from a rule (``post(#type{...})``).
+
+        ``time`` schedules a future post: absolute long time (> 2026 epoch) or
+        seconds-from-now. Returns a timer reference for ``cancel(ref)``.
+        """
+        return self.runner.post_event(ev, time)
 
     def syslog(self, category: str) -> None:
         """Enable raw-event logging (``syslog('HASS')``)."""
@@ -155,6 +166,22 @@ class Env:
 
     def between(self, start: Any, stop: Any) -> bool:
         return self.runner._in_window(self.runner._now_secs(), start, stop)
+
+    def plus_time(self, seconds: Any) -> float:
+        """``+/X`` — long time X seconds from now."""
+        return self.runner._long_now() + float(seconds)
+
+    def today(self, seconds: Any) -> float:
+        """``t/X`` — long time at X today (midnight + X)."""
+        return self.runner._midnight(self.runner._long_now()) + float(seconds)
+
+    def next_time(self, seconds: Any) -> float:
+        """``n/X`` — long time of the next X (today, or tomorrow if passed)."""
+        return self.runner._next_time_of_day(float(seconds))
+
+    def next_solar(self, name: str) -> float | None:
+        """``n/sunset`` — long time of the next solar event (today or tomorrow)."""
+        return self.runner._next_solar(name)
 
     # -- persistent file variables ($var) --------------------------------
     def get_var(self, name: str) -> Any:
@@ -1008,6 +1035,42 @@ class EventRunner:
     def _now_secs(self) -> int:
         return int(self.backend.now()) % 86400
 
+    def _now_value(self) -> int:
+        """Current time-of-day as ``HH*3600 + MM*60`` (minute resolution).
+
+        Same granularity as the solar constants, so ``now > sunset`` works.
+        """
+        return (int(self.backend.now()) % 86400) // 60 * 60
+
+    def _midnight_value(self) -> int:
+        """Long time (local epoch) of the last midnight; ``midnight + now`` is now."""
+        now = int(self.backend.now())
+        return now - (now % 86400)
+
+    def _long_now(self) -> float:
+        return self.backend.now()
+
+    def _next_time_of_day(self, seconds: float) -> float:
+        """Long time of the next ``seconds`` time-of-day (today or tomorrow)."""
+        now = self.backend.now()
+        target = self._midnight(now) + (seconds % 86400.0)
+        if target <= now:
+            target += 86400.0
+        return target
+
+    def _next_solar(self, name: str) -> float | None:
+        """Long time of the next solar event (``n/sunset`` etc.)."""
+        now = self.backend.now()
+        today = self._date_of(now)
+        for offset in (0, 1, 2):
+            secs = self._solar_for(name, today + timedelta(days=offset))
+            if secs is None:
+                continue
+            target = self._midnight(now) + offset * 86400.0 + secs
+            if target > now:
+                return target
+        return None
+
     def _date_of(self, now: float) -> date:
         return date(1970, 1, 1) + timedelta(days=int(now) // 86400)
 
@@ -1199,17 +1262,35 @@ class EventRunner:
         # Let in-flight cancellations unwind one tick.
         await asyncio.sleep(0)
 
-    def post_event(self, ev: Any) -> None:
+    def post_event(self, ev: Any, time: Any = None) -> Any:
         """Emit a sourceTrigger event from a rule action.
 
         ``#name{k=v}`` is shorthand for ``{type='name', k=v, ...}``; both forms
         arrive as a :class:`Table` or ``dict`` carrying a ``type`` key.
+
+        ``time`` schedules the post: ``0``/``nil`` is now, ``< 0`` is not
+        posted, a value above the 2026 epoch is an absolute long time, and
+        anything else is seconds from now. Returns a timer ref for ``cancel()``.
         """
         data = _to_dict(ev)
         if "type" not in data:
             raise ValueError("post() event table needs a 'type' key")
         event_type = data.pop("type")
-        self.post(Event(event_type, data))
+        event = Event(event_type, data)
+        if time is None:
+            self.post(event)
+            return None
+        t = _as_number(time)
+        if t is None:
+            self.post(event)
+            return None
+        if t < 0:
+            return None  # negative time -> never posted
+        delay = (t - self.backend.now()) if t > _POST_ABS_THRESHOLD else t
+        if delay <= 0:
+            self.post(event)
+            return None
+        return self._schedule(delay, lambda: self.post(event))
 
     def syslog(self, category: str) -> None:
         """Enable diagnostic logging (``syslog('HASS'/'HASS*'/'sourceTrigger')``)."""

@@ -18,6 +18,7 @@ to reproduce Lua's "multiple return truncates to first value" semantics.
 from __future__ import annotations
 
 from eventrunner.compiler import ast
+from eventrunner.props import SOLAR_NAMES as _SOLAR_NAMES
 
 __all__ = ["generate", "generate_rule"]
 
@@ -159,6 +160,15 @@ def _expr(
             f"env.between({_expr(node.start, tvars, async_mode, locals)}, "
             f"{_expr(node.stop, tvars, async_mode, locals)})"
         )
+    if isinstance(node, ast.PlusTime):
+        return f"env.plus_time({_expr(node.operand, tvars, async_mode, locals)})"
+    if isinstance(node, ast.Today):
+        return f"env.today({_expr(node.operand, tvars, async_mode, locals)})"
+    if isinstance(node, ast.NextTime):
+        if isinstance(node.operand, ast.Name) and node.operand.name in _SOLAR_NAMES:
+            # ``n/sunset`` re-queries the sun for the target day (tomorrow differs).
+            return f"env.next_solar({_dq(node.operand.name)})"
+        return f"env.next_time({_expr(node.operand, tvars, async_mode, locals)})"
     if isinstance(node, ast.Table):
         array_parts = []
         hash_parts = []

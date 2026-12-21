@@ -93,6 +93,9 @@ TRANSFORMS: dict[str, Any] = {
 # -- boolean/state predicates and list reduce ----------------------------
 STATE_PROPS = set({"state", "isOn", "isOff", "breached", "safe", "isOpen", "isClosed"})
 
+# The solar constants (recomputed at midnight; usable as ``n/sunset`` etc.).
+SOLAR_NAMES = ("sunrise", "sunset", "dawn", "dusk")
+
 # list reduce: 'any' for existentially-true props, 'all' for universally-true.
 LIST_ANY = set({"isOn", "breached", "isOpen", "isAnyOff"})
 LIST_ALL = set({"isOff", "safe", "isClosed", "isAllOn", "isDead"})

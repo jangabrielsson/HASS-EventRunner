@@ -117,6 +117,24 @@ class Between(Expr):
 
 
 @dataclass(frozen=True)
+class PlusTime(Expr):
+    """``+/X`` — long time X seconds from now."""
+    operand: Expr
+
+
+@dataclass(frozen=True)
+class Today(Expr):
+    """``t/X`` — long time at X today (midnight + X)."""
+    operand: Expr
+
+
+@dataclass(frozen=True)
+class NextTime(Expr):
+    """``n/X`` — long time of the next X (today or tomorrow)."""
+    operand: Expr
+
+
+@dataclass(frozen=True)
 class GlobalVar(Expr):
     """``$var`` (HASS-global) or ``$$var`` (EventRunner-local persistent) reference."""
     name: str

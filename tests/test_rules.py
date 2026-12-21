@@ -226,6 +226,64 @@ def test_post_dict_event():
     run(main())
 
 
+def test_post_relative_time():
+    # post(event, seconds) schedules a future post.
+    async def main():
+        er = EventRunner()
+        caught = er.rule("#alarm{} => return 'fired'")
+        er.eval("post(#alarm{}, 5)")
+        await er.backend.advance(4)
+        await settle(er)
+        assert caught.result is None
+        await er.backend.advance(2)
+        await settle(er)
+        assert caught.result == "fired"
+
+    run(main())
+
+
+def test_post_absolute_time():
+    # post(event, midnight + N) uses absolute long time (epoch).
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("2027-12-20T07:00:00"))))
+        caught = er.rule("#alarm{} => return 'fired'")
+        er.eval("post(#alarm{}, midnight + 60)")
+        await er.backend.advance(61)
+        await settle(er)
+        assert caught.result == "fired"
+
+    run(main())
+
+
+def test_post_cancel():
+    # cancel(ref) cancels a scheduled post.
+    async def main():
+        er = EventRunner()
+        caught = er.rule("#alarm{} => return 'fired'")
+        er.eval("local t = post(#alarm{}, 10); cancel(t)")
+        await er.backend.advance(11)
+        await settle(er)
+        assert caught.result is None
+
+    run(main())
+
+
+def test_post_negative_time_noop():
+    # A negative time means the event is never posted.
+    async def main():
+        er = EventRunner()
+        caught = er.rule("#alarm{} => return 'fired'")
+        er.eval("post(#alarm{}, -5)")
+        await er.backend.advance(10)
+        await settle(er)
+        assert caught.result is None
+
+    run(main())
+
+
 def test_post_nested_table_value():
     # A nested table value in #device{...} matches structurally.
     async def main():
