@@ -40,6 +40,7 @@ class FakeHass(HassBackend):
         self._services: dict[tuple[str, str], Callable[[dict[str, Any]], None]] = {}
         self._registry: dict[str, dict[str, Any]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
+        self._areas: dict[str, dict[str, Any]] = {}
 
     # -- state -----------------------------------------------------------
     @property
@@ -101,11 +102,18 @@ class FakeHass(HassBackend):
         if area_id is not None:
             d["area_id"] = area_id
 
+    def register_area(self, area_id: str, name: str) -> None:
+        """Add area metadata (mirrors the area registry)."""
+        self._areas.setdefault(area_id, {"area_id": area_id, "name": name})
+
     async def get_entity_registry(self) -> dict[str, dict[str, Any]]:
         return {eid: dict(e) for eid, e in self._registry.items()}
 
     async def get_device_registry(self) -> dict[str, dict[str, Any]]:
         return dict(self._devices)
+
+    async def get_area_registry(self) -> dict[str, dict[str, Any]]:
+        return dict(self._areas)
 
     # -- services --------------------------------------------------------
     def register_service(

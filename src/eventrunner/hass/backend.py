@@ -42,6 +42,10 @@ class HassBackend(ABC):
     async def get_device_registry(self) -> dict[str, dict[str, Any]]:
         """Return ``device_id -> device metadata``."""
 
+    @abstractmethod
+    async def get_area_registry(self) -> dict[str, dict[str, Any]]:
+        """Return ``area_id -> area metadata`` (``name``, …)."""
+
     # -- actions ---------------------------------------------------------
     @abstractmethod
     async def call_service(

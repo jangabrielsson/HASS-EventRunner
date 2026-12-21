@@ -403,6 +403,7 @@ for i, v in ipairs(t) do ... end -- array part only
 | `day(s)` / `month(s)` / `wday(s)` | Cron guards on one field (§11). |
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
+| `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
 | `size(t)` | Number of elements. |
 | `rnd(a, b)` | Random integer in `[a, b]`. |
 | `pairs(t)` / `ipairs(t)` | Iterate a table (§9). |

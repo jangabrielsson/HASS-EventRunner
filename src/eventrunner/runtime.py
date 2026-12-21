@@ -59,7 +59,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -151,6 +151,10 @@ class Env:
         """Disable every rule in the group ``name``, cancelling their in-flight
         runs, waits and future posts (``disable('holiday')``)."""
         self.runner.disable_group(name)
+
+    def listdevices(self, with_entities: bool = False) -> int:
+        """Log the available devices (``listdevices(true)`` adds their entities)."""
+        return self.runner.list_devices(with_entities)
 
     async def sleep(self, seconds: float) -> None:
         await self.runner.backend.sleep(seconds)
@@ -476,6 +480,7 @@ class EventRunner:
         self._entity_device: dict[str, str | None] = {}
         self._device_entities: dict[str, list[str]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
+        self._areas: dict[str, dict[str, Any]] = {}
         self._device_table = DeviceTable([], {})
         self._last_event: dict[tuple[str, str], Any] = {}
         self._truefor_states: dict[tuple[int, int], dict[str, Any]] = {}
@@ -708,6 +713,7 @@ class EventRunner:
                 inverted.setdefault(device_id, []).append(entity_id)
         self._device_entities = inverted
         self._devices = await self.backend.get_device_registry()
+        self._areas = await self.backend.get_area_registry()
         # Some integrations (Hue) put ``device_class`` on the state attributes
         # rather than the registry entry; fall back so facets classify correctly.
         fallback: dict[str, str] = {}
@@ -740,6 +746,31 @@ class EventRunner:
     def device(self, name_or_id: str) -> Device | None:
         """Resolve a device by auto-name, HASS name, or ``device_id=…`` id."""
         return self._device_table.by_name(name_or_id) or self._device_table.by_id(name_or_id)
+
+    def _area_name(self, area_id: str | None) -> str | None:
+        """Resolve an ``area_id`` to its area name, or ``None``."""
+        if not area_id:
+            return None
+        return (self._areas.get(area_id) or {}).get("name")
+
+    def list_devices(self, with_entities: bool = False) -> int:
+        """Log the device table (optionally with each device's entities).
+
+        Returns the number of devices logged.
+        """
+        devices = self._device_table.all()
+        for dev in devices:
+            room = self._area_name(dev.area_id) or dev.area_id or "-"
+            logger.info("%s  %s  %s", dev.name, dev.id, room)
+            if with_entities:
+                for entity in dev.entities:
+                    logger.info(
+                        "    %s  %s [%s]",
+                        entity.entity_id,
+                        entity.type,
+                        entity.facet or "-",
+                    )
+        return len(devices)
 
     # -- persistent file variables ($var) -------------------------------
     def _get_local_var(self, name: str) -> Any:

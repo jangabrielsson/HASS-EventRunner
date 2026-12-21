@@ -107,6 +107,10 @@ class WebsocketHass(HassBackend):
         _, devices = await self._call(type="config/device_registry/list")
         return {d["id"]: d for d in devices}
 
+    async def get_area_registry(self) -> dict[str, dict[str, Any]]:
+        _, areas = await self._call(type="config/area_registry/list")
+        return {a.get("area_id", a.get("id")): a for a in areas}
+
     # -- actions ---------------------------------------------------------
     async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
         await self._call(type="call_service", domain=domain, service=service, service_data=data)

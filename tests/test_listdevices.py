@@ -1,0 +1,63 @@
+"""``listdevices()`` — log the available devices (and optionally entities)."""
+
+import asyncio
+import logging
+
+from eventrunner.runtime import EventRunner
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def _messages(caplog):
+    return [r.getMessage() for r in caplog.records]
+
+
+def test_listdevices_logs_summary(caplog):
+    caplog.set_level(logging.INFO, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        er.backend.register_area("area_1", "Living room")
+        er.backend.register_device("dev1", name="Kitchen light", area_id="area_1")
+        er.backend.register_device("dev2", name="Motion sensor")
+        er.backend.register_entity("light.kitchen", device_id="dev1")
+        er.backend.register_entity("binary_sensor.motion", device_id="dev2", device_class="motion")
+        await er.refresh_registry()
+
+        assert er.eval("return listdevices()") == 2
+
+    run(main())
+
+    messages = _messages(caplog)
+    assert any("Kitchen light  device_id=dev1  Living room" in m for m in messages)
+    assert any("Motion sensor  device_id=dev2  -" in m for m in messages)
+
+
+def test_listdevices_with_entities(caplog):
+    caplog.set_level(logging.INFO, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        er.backend.register_device("dev1", name="Kitchen light")
+        er.backend.register_entity("light.kitchen", device_id="dev1")
+        er.backend.register_entity("sensor.kitchen_battery", device_id="dev1", device_class="battery")
+        await er.refresh_registry()
+
+        er.eval("listdevices(true)")
+
+    run(main())
+
+    messages = _messages(caplog)
+    assert any("light.kitchen  light [value]" in m for m in messages)
+    assert any("sensor.kitchen_battery  sensor_battery [bat]" in m for m in messages)
+
+
+def test_listdevices_requires_refresh():
+    async def main():
+        er = EventRunner()
+        # No registry refresh -> the device table is empty.
+        assert er.eval("return listdevices()") == 0
+
+    run(main())
