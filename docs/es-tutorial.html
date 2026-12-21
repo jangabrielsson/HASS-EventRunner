@@ -152,6 +152,26 @@ offline and pin the clock, then speed it up:</p>
 </code></pre>
 <p><code>exit(code)</code> stops the process with that exit code.</p>
 <hr />
+<h2 id="11-truefor--has-been-true-for-a-while">11. <code>trueFor</code> — "has been true for a while"</h2>
+<p>Some automations should fire only after a condition has <em>stayed</em> true for a
+while — for example, "the light has been on for five minutes":</p>
+<pre><code class="language-text">trueFor(00:05, light:isOn) =&gt; log(&quot;light on for 5 min&quot;)
+</code></pre>
+<p><code>trueFor(duration, expr)</code> is a <strong>stateful</strong> guard: when <code>expr</code> changes, a true
+value starts a timer and a false value cancels it. The rule runs once if the
+timer elapses with <code>expr</code> still true.</p>
+<p><code>expr</code> must be something with a <strong>state you can read back</strong> — a property like
+<code>light:isOn</code>, or a remembered value. A one-shot event has no state, so
+<code>trueFor(00:05, #button)</code> is meaningless. If your device only emits separate
+"on" and "off" events, remember the state in a <code>$var</code> and test that:</p>
+<pre><code class="language-text">#pump_on  =&gt; $pump = true
+#pump_off =&gt; $pump = false
+trueFor(00:05, $pump) =&gt; log(&quot;pump on for 5 min&quot;)
+</code></pre>
+<p>Writing <code>$pump</code> re-fires any rule that reads it (§6), so <code>trueFor(00:05, $pump)</code>
+works exactly like a property trigger — <code>$pump</code> keeps the state across the two
+events.</p>
+<hr />
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
 <li><strong><a href="es-reference.html">es-reference.md</a></strong> — the full language and property

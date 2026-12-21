@@ -198,6 +198,36 @@ A rule can end the whole run — useful for shell test scripts:
 
 ---
 
+## 11. `trueFor` — "has been true for a while"
+
+Some automations should fire only after a condition has *stayed* true for a
+while — for example, "the light has been on for five minutes":
+
+```text
+trueFor(00:05, light:isOn) => log("light on for 5 min")
+```
+
+`trueFor(duration, expr)` is a **stateful** guard: when `expr` changes, a true
+value starts a timer and a false value cancels it. The rule runs once if the
+timer elapses with `expr` still true.
+
+`expr` must be something with a **state you can read back** — a property like
+`light:isOn`, or a remembered value. A one-shot event has no state, so
+`trueFor(00:05, #button)` is meaningless. If your device only emits separate
+"on" and "off" events, remember the state in a `$var` and test that:
+
+```text
+#pump_on  => $pump = true
+#pump_off => $pump = false
+trueFor(00:05, $pump) => log("pump on for 5 min")
+```
+
+Writing `$pump` re-fires any rule that reads it (§6), so `trueFor(00:05, $pump)`
+works exactly like a property trigger — `$pump` keeps the state across the two
+events.
+
+---
+
 ## Where to go next
 
 - **[es-reference.md](es-reference.md)** — the full language and property

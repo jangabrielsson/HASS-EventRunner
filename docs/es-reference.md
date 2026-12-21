@@ -267,6 +267,20 @@ and combine it only with pure guards:
 trueFor(00:05, light:isOn) & wday('fri') => log("on 5 min on a Friday")
 ```
 
+`trueFor` needs a **stateful** condition — something you can read back, such as
+a property (`light:isOn`) or a remembered value. A one-shot event has no state,
+so `trueFor(00:05, #button)` is meaningless. If a device only emits separate
+"on" and "off" events, remember the state in a `$var` and test that:
+
+```text
+#pump_on  => $pump = true
+#pump_off => $pump = false
+trueFor(00:05, $pump) => log("pump on for 5 min")
+```
+
+Writing `$pump` re-fires any rule that reads it, so `trueFor(00:05, $pump)`
+works like a property trigger — `$pump` keeps the state across the events.
+
 ### Custom events
 
 Home Assistant bus events match with `#name{...}`. The fields bind `$vars`
