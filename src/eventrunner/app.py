@@ -16,6 +16,7 @@ from typing import Any
 
 from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration
 from .compiler import parser
+from .compiler.tokenizer import TokenizeError
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
 from .model import Event
@@ -242,15 +243,24 @@ def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     verbosity = opts.get("verbosity", "normal")
     try:
         er.rule(source, **opts)
-        if verbosity != "silent":
-            logger.info("[eventrunner] rule: %s", source)
-    except parser.ParseError:
-        # No ``=>`` — a bare expression/statement, evaluated in place.
-        er.eval(source)
-        if verbosity != "silent":
-            logger.info("[eventrunner] expr: %s", source)
+    except parser.ParseError as rule_err:
+        # No ``=>`` — try a bare expression/statement, evaluated in place.
+        try:
+            er.eval(source)
+        except (parser.ParseError, TokenizeError):
+            # Neither a rule nor an expression: report the rule-parse error,
+            # which is usually more specific than "unexpected <token>".
+            logger.info("[eventrunner] ERROR in rule %r:\n%s", source, rule_err)
+        except Exception as exc:  # noqa: BLE001 — report and continue
+            logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
+        else:
+            if verbosity != "silent":
+                logger.info("[eventrunner] expr: %s", source)
     except Exception as exc:  # noqa: BLE001 — report and continue
         logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
+    else:
+        if verbosity != "silent":
+            logger.info("[eventrunner] rule: %s", source)
 
 
 async def run(

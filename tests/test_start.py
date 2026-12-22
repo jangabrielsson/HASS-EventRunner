@@ -206,6 +206,24 @@ def test_register_silent_rule_logs_nothing(caplog):
     assert any("go == 2" in m for m in messages)
 
 
+def test_register_bad_source_logs_clean_error(caplog):
+    # A source that is neither a rule nor an expression logs the rule-parse
+    # error with line:col + caret, not a Python traceback.
+    caplog.set_level(logging.INFO, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        _register(er, "@sunset &k day('mon') => log('Monday!')", {})
+        await drain()
+
+    run(main())
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("Expected '=>'" in m for m in messages)
+    assert any("^" in m for m in messages)
+    assert not any("Traceback" in m for m in messages)
+
+
 def test_shutdown_clears_registries():
     async def main():
         er = EventRunner()
