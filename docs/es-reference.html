@@ -539,6 +539,10 @@ for i, v in ipairs(t) do ... end -- array part only
 <td>Terminates the whole run with exit <code>code</code> (<code>exit(0)</code>, <code>exit(1)</code>).</td>
 </tr>
 <tr>
+<td><code>service('domain.service', data)</code></td>
+<td>Raw HASS service call, e.g. <code>service('tts.speak', {entity_id=…, message=…})</code>.</td>
+</tr>
+<tr>
 <td><code>enable(name)</code> / <code>disable(name)</code></td>
 <td>Enable/disable a <code>%%group</code> (§2). <code>disable</code> also cancels its runs, waits and future posts.</td>
 </tr>

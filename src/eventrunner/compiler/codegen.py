@@ -325,6 +325,14 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
             and len(node.expr.args) == 1
         ):
             return [pad + f"await env.sleep({_expr(node.expr.args[0], tvars, async_mode, locals)})"]
+        if (
+            async_mode
+            and isinstance(node.expr, ast.Call)
+            and isinstance(node.expr.func, ast.Name)
+            and node.expr.func.name == "service"
+        ):
+            args = ", ".join(_expr(a, tvars, async_mode, locals) for a in node.expr.args)
+            return [pad + f"await env.service({args})"]
         return [pad + _expr(node.expr, tvars, async_mode, locals)]
 
     raise NotImplementedError(f"Unknown statement node {type(node).__name__}")

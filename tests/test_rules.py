@@ -69,6 +69,34 @@ def test_cron_guard_requires_string_spec():
     run(main())
 
 
+def test_raw_service_call():
+    # service('domain.service', {…}) sends a raw HASS service call.
+    async def main():
+        er = EventRunner()
+        calls = []
+        er.backend.register_service("tts", "speak", lambda d: calls.append(d))
+        er.triggerVars.go = 0
+        er.rule(
+            "go == 1 => service('tts.speak', "
+            "{entity_id='tts.google_en_com', cache=true, message='Hello world'})"
+        )
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert calls == [{"entity_id": "tts.google_en_com", "cache": True, "message": "Hello world"}]
+
+    run(main())
+
+
+def test_raw_service_requires_domain_service():
+    async def main():
+        er = EventRunner()
+        with pytest.raises(ValueError, match="domain.service"):
+            await er.call_hass_service("speak")
+
+    run(main())
+
+
 def test_exit_requests_exit_code():
     async def main():
         er = EventRunner()

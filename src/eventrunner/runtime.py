@@ -59,7 +59,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -187,6 +187,10 @@ class Env:
 
     async def act(self, obj: str, name: str) -> None:
         await self.runner._act(obj, name)
+
+    async def service(self, name: str, data: Any = None) -> None:
+        """Call a raw HASS service: ``service('tts.speak', {entity_id=…, message=…})``."""
+        await self.runner.call_hass_service(name, data)
 
     # -- time ------------------------------------------------------------
     def daily(self, times: list[Any]) -> bool:
@@ -1149,6 +1153,21 @@ class EventRunner:
                 or _ACTION_SERVICE.get(name, name)
             )
             await self.backend.call_service(domain, service, {"entity_id": entity_id})
+
+    async def call_hass_service(self, name: str, data: Any = None) -> None:
+        """Call a raw HASS service (``domain.service``) with optional data."""
+        if not isinstance(name, str) or "." not in name:
+            raise ValueError(f"service() expects 'domain.service', got {name!r}")
+        domain, service = name.split(".", 1)
+        if data is None:
+            payload: dict[str, Any] = {}
+        elif isinstance(data, Table):
+            payload = dict(data.hash)
+        elif isinstance(data, dict):
+            payload = dict(data)
+        else:
+            raise TypeError(f"service() data must be a table or dict, got {type(data).__name__}")
+        await self.backend.call_service(domain, service, payload)
 
     def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
         device = self._resolve_device(binding_name)

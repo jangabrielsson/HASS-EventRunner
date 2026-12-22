@@ -413,6 +413,7 @@ for i, v in ipairs(t) do ... end -- array part only
 | `trueFor(duration, expr)` | Head guard: true once `expr` has been continuously true for `duration` (§5). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
+| `service('domain.service', data)` | Raw HASS service call, e.g. `service('tts.speak', {entity_id=…, message=…})`. |
 | `enable(name)` / `disable(name)` | Enable/disable a `%%group` (§2). `disable` also cancels its runs, waits and future posts. |
 | `HHMM()` / `HHMMSS()` | Time-of-day strings. With a time argument, format a short time (`HHMM(sunset)`) or a long time (`HHMM(midnight+3600)`). |
 | `timeparts([time])` | Date parts table `{year, month, day, hour, min, sec, wday, yday}` (current, or a long time). `wday` 1=Sun..7=Sat. |
