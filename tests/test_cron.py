@@ -63,6 +63,25 @@ def test_last_day():
     assert f(_now(2024, 2, 28)) is False
 
 
+def test_last_week_range():
+    # lastw-last = the last week of the month (last-6 .. last).
+    f = date_test("* * lastw-last * *")
+    # Feb 2024 is a leap year: 29 days -> lastw = 23, last = 29.
+    assert f(_now(2024, 2, 22)) is False
+    assert f(_now(2024, 2, 23)) is True
+    assert f(_now(2024, 2, 29)) is True
+    # Jan 2024 has 31 days -> lastw = 25, last = 31.
+    assert f(_now(2024, 1, 24)) is False
+    assert f(_now(2024, 1, 25)) is True
+    assert f(_now(2024, 1, 31)) is True
+
+
+def test_lastw_day():
+    f = date_test("* * lastw * *")
+    assert f(_now(2024, 2, 23)) is True    # 29 - 6
+    assert f(_now(2024, 2, 24)) is False
+
+
 def test_missing_fields_default_to_any():
     assert date_test("0 12")(_now(2024, 6, 21, 12, 0)) is True
     assert date_test("0 12")(_now(2024, 6, 21, 13, 0)) is False

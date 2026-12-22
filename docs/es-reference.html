@@ -677,7 +677,9 @@ Each field supports:</p>
 <li><code>1,3,5</code> — list</li>
 <li><code>10/2</code>, <code>10-20/3</code> — step</li>
 <li>names: <code>jan</code>–<code>dec</code>, <code>sun</code>–<code>sat</code></li>
-<li><code>last</code> / <code>lastw</code> — day-of-month field only</li>
+<li><code>last</code> / <code>lastw</code> — day-of-month field only; <code>last</code> is the last day, <code>lastw</code>
+  its first day of the last week (<code>last-6</code>), and <code>lastw-last</code> is the whole last
+  week</li>
 </ul>
 <p><code>date</code> takes the full five fields; <code>day</code>/<code>month</code>/<code>wday</code> fill the leading <code>*</code>s
 for you.</p>

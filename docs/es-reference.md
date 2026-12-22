@@ -500,7 +500,9 @@ Each field supports:
 - `1,3,5` — list
 - `10/2`, `10-20/3` — step
 - names: `jan`–`dec`, `sun`–`sat`
-- `last` / `lastw` — day-of-month field only
+- `last` / `lastw` — day-of-month field only; `last` is the last day, `lastw`
+  its first day of the last week (`last-6`), and `lastw-last` is the whole last
+  week
 
 `date` takes the full five fields; `day`/`month`/`wday` fill the leading `*`s
 for you.

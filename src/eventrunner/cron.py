@@ -3,8 +3,9 @@
 A spec is five space-separated fields: ``min hour day month wday``. Each field
 supports ``*``, single values, ranges (``8-17``, wrapping ``10-2``), lists
 (``1,3,5``), steps (``10/2``, ``10-20/3``), and names (``fri``, ``jan``). The
-day field also accepts ``last`` (last day of month) and ``lastw`` (first day of
-the last week). Weekdays are 1=Sunday … 7=Saturday.
+day field also accepts ``last`` (last day of month), ``lastw`` (first day of
+the last week), and the ``lastw-last`` range (the whole last week). Weekdays
+are 1=Sunday … 7=Saturday.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import calendar
 import datetime
 from functools import lru_cache
-from typing import Callable
+from typing import Any, Callable
 
 _WDAYS = {"sun": 1, "mon": 2, "tue": 3, "wed": 4, "thu": 5, "fri": 6, "sat": 7}
 _MONTHS = {
@@ -45,8 +46,13 @@ def _resolve(token: str, names: dict[str, int]) -> int:
     raise ValueError(f"Bad date specifier {token!r}")
 
 
-def _expand(word: str, lo: int, hi: int, names: dict[str, int]) -> list[int]:
-    """Expand one comma-free word (``3``, ``3-5``, ``10/2``, ``10-20/3``)."""
+def _expand(word: str, lo: int, hi: int, names: dict[str, int]) -> list[Any]:
+    """Expand one comma-free word (``3``, ``3-5``, ``10/2``, ``10-20/3``).
+
+    In the day field, a range whose endpoint is ``last`` / ``lastw`` is kept as
+    an unresolved ``(start, stop)`` pair so it can be evaluated against the
+    actual month length (``lastw-last`` = the last week).
+    """
     step = 1
     if "/" in word:
         word, _, step_s = word.partition("/")
@@ -55,6 +61,13 @@ def _expand(word: str, lo: int, hi: int, names: dict[str, int]) -> list[int]:
         start_s, _, stop_s = word.partition("-")
         start = _resolve(start_s, names)
         stop = _resolve(stop_s, names)
+        if start in (_LAST, _LASTW) or stop in (_LAST, _LASTW):
+            if step != 1:
+                raise ValueError(f"illegal date interval {word!r}")
+            for v in (start, stop):
+                if v not in (_LAST, _LASTW) and not (lo <= v <= hi):
+                    raise ValueError(f"illegal date interval {word!r}")
+            return [(start, stop)]
     else:
         value = _resolve(word, names)
         if step > 1:
@@ -75,7 +88,7 @@ def _expand(word: str, lo: int, hi: int, names: dict[str, int]) -> list[int]:
 
 
 @lru_cache(maxsize=None)
-def _parse(spec: str) -> tuple[tuple[frozenset[int], ...], frozenset[int]]:
+def _parse(spec: str) -> tuple[tuple[frozenset[int], ...], frozenset[Any]]:
     fields = spec.split()
     if len(fields) > 5:
         raise ValueError(f"date spec has more than 5 fields: {spec!r}")
@@ -83,7 +96,7 @@ def _parse(spec: str) -> tuple[tuple[frozenset[int], ...], frozenset[int]]:
         fields.append("*")
 
     sets: list[frozenset[int]] = []
-    day_flags: set[int] = set()
+    day_flags: set[Any] = set()
     for i, field in enumerate(fields):
         lo, hi, names = _FIELDS[i]
         if field == "*":
@@ -91,7 +104,7 @@ def _parse(spec: str) -> tuple[tuple[frozenset[int], ...], frozenset[int]]:
         values: set[int] = set()
         for word in field.split(","):
             for v in _expand(word, lo, hi, names):
-                if i == 2 and v in (_LAST, _LASTW):
+                if i == 2 and (v in (_LAST, _LASTW) or isinstance(v, tuple)):
                     day_flags.add(v)
                 else:
                     values.add(v)
@@ -105,7 +118,30 @@ def _now_dt(now: float) -> datetime.datetime:
     )
 
 
-def _matches(parsed: tuple[tuple[frozenset[int], ...], frozenset[int]], now: float) -> bool:
+def _day_value(v: Any, last: int) -> int:
+    """Resolve a day token (concrete, ``last`` or ``lastw``) to a day number."""
+    if v == _LAST:
+        return last
+    if v == _LASTW:
+        return last - 6
+    return v
+
+
+def _day_flag_match(day_flags: frozenset[Any], day: int, last: int) -> bool:
+    for flag in day_flags:
+        if isinstance(flag, tuple):
+            start = _day_value(flag[0], last)
+            stop = _day_value(flag[1], last)
+            if start <= day <= stop:
+                return True
+        elif flag == _LAST and day == last:
+            return True
+        elif flag == _LASTW and day == last - 6:
+            return True
+    return False
+
+
+def _matches(parsed: tuple[tuple[frozenset[int], ...], frozenset[Any]], now: float) -> bool:
     sets, day_flags = parsed
     dt = _now_dt(now)
     if dt.minute not in sets[0]:
@@ -114,9 +150,8 @@ def _matches(parsed: tuple[tuple[frozenset[int], ...], frozenset[int]], now: flo
         return False
     if dt.day not in sets[2]:
         last = calendar.monthrange(dt.year, dt.month)[1]
-        if _LAST not in day_flags or dt.day != last:
-            if _LASTW not in day_flags or dt.day != last - 6:
-                return False
+        if not _day_flag_match(day_flags, dt.day, last):
+            return False
     if dt.month not in sets[3]:
         return False
     wday = ((dt.weekday() + 1) % 7) + 1  # 1=Sunday … 7=Saturday
