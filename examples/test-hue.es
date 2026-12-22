@@ -1,3 +1,6 @@
+-- Test of Hue button integration
+-- Run against a HASS instancve with Hue integration setup
+
 --syslog('HASS*')
 %%include integration.es
 
