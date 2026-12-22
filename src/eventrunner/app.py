@@ -126,6 +126,7 @@ def read_rules(path: str | Path) -> RulesFile:
 _DIRECTIVES = {
     "start": ("start", True),
     "disabled": ("disabled", True),
+    "catchup": ("catchup", True),
     "verbose": ("verbosity", "verbose"),
     "silent": ("verbosity", "silent"),
     "normal": ("verbosity", "normal"),

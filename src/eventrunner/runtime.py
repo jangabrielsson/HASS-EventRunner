@@ -190,7 +190,9 @@ class Env:
 
     # -- time ------------------------------------------------------------
     def daily(self, times: list[Any]) -> bool:
-        return self.runner._now_secs() in times
+        if self.runner._now_secs() in times:
+            return True
+        return self.runner._catchup_daily(times)
 
     def interval(self, seconds: Any) -> bool:
         return True  # fires only when scheduled; the condition is always true
@@ -488,6 +490,7 @@ class EventRunner:
         self._device_table = DeviceTable([], {})
         self._last_event: dict[tuple[str, str], Any] = {}
         self._truefor_states: dict[tuple[int, int], dict[str, Any]] = {}
+        self._catchup_rules: set[int] = set()  # rule ids with a pending %%catchup fire
         self._state_changed_sub = None
         self._event_backend_subs: set[str] = set()
         self._raw_log = False
@@ -585,6 +588,9 @@ class EventRunner:
             elif kind == "daily":
                 for t in name:
                     self._schedule_daily_expr(rule, t)
+                if opts.get("catchup") and any(self._daily_passed(t) for t in name):
+                    self._catchup_rules.add(rule.id)
+                    rule.fire(None)  # catch up a missed firing
             elif kind == "interval":
                 seconds = self._const(name)
                 if seconds is not None:
@@ -1364,6 +1370,25 @@ class EventRunner:
             if expr.op == "sub":
                 return left - right
         return None
+
+    def _daily_passed(self, expr: ast.Expr) -> bool:
+        """True if a ``@`` time has already passed today (used by ``%%catchup``)."""
+        now = self._now_secs()
+        if isinstance(expr, ast.Num):
+            return 0 <= expr.value < now
+        secs = self._eval_daily_expr(expr, self._date_of(self.backend.now()))
+        return secs is not None and secs < now
+
+    def _catchup_daily(self, times: list[Any]) -> bool:
+        """During a ``%%catchup`` fire, treat a passed ``@`` time as matching."""
+        rule = _current_rule.get()
+        if rule is None or rule.id not in self._catchup_rules:
+            return False
+        now = self._now_secs()
+        if any(isinstance(t, (int, float)) and 0 <= t < now for t in times):
+            self._catchup_rules.discard(rule.id)
+            return True
+        return False
 
     def _schedule_interval(self, rule: Rule, seconds: float) -> None:
         self._schedule(seconds, lambda: self._fire_interval(rule, seconds))

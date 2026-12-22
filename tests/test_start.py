@@ -65,6 +65,13 @@ def test_read_rules_disabled_directive(tmp_path):
     ]
 
 
+def test_read_rules_catchup_directive(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%catchup\n@10:00 => log('x')\n")
+    rules = read_rules(f).rules
+    assert rules == [("@10:00 => log('x')", {"catchup": True})]
+
+
 def test_read_rules_file_default_directive(tmp_path):
     # %%%silent sets a file-scoped default; a per-rule %%verbose overrides it.
     f = tmp_path / "rules.es"

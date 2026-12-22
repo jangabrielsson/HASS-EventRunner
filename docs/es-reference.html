@@ -102,6 +102,10 @@ ignored.</p>
 <td>Mark the next rule to evaluate once at startup.</td>
 </tr>
 <tr>
+<td><code>%%catchup</code></td>
+<td>Fire the next rule's <code>@</code> trigger once at load if its time has already passed today.</td>
+</tr>
+<tr>
 <td><code>%%disabled</code></td>
 <td>Register the next rule <strong>disabled</strong> (it won't trigger until <code>enable</code>d).</td>
 </tr>
@@ -365,7 +369,7 @@ fires).</p>
 <tbody>
 <tr>
 <td><code>@HH:MM</code> (or <code>@HH:MM:SS</code>)</td>
-<td>Daily at that time.</td>
+<td>Daily at that time. A list works too: <code>@{10:00, 12:00}</code>.</td>
 </tr>
 <tr>
 <td><code>@@interval</code></td>

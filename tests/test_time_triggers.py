@@ -42,6 +42,35 @@ def test_daily_now_offset_fires_once():
     run(main())
 
 
+def test_daily_catchup_fires_passed_time_at_load():
+    # %%catchup runs the rule once at load if a @ time has already passed today.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("11:00:00"))))
+        rule = er.rule("@10:00 => return 'fired'", catchup=True)
+        for _ in range(8):
+            await asyncio.sleep(0)
+        assert rule.result == "fired"
+
+    run(main())
+
+
+def test_daily_catchup_ignores_future_time():
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("09:00:00"))))
+        rule = er.rule("@10:00 => return 'fired'", catchup=True)
+        for _ in range(8):
+            await asyncio.sleep(0)
+        assert rule.result is None  # 10:00 is still ahead
+
+    run(main())
+
+
 def test_daily_trigger_with_clock_start():
     # Starting the virtual clock at 06:59 makes @07:00 fire after 60s.
     from eventrunner.clock import VirtualClock, parse_clock

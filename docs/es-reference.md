@@ -66,6 +66,7 @@ ignored.
 | `%%speed instant` | Offline: jump straight to each timer's deadline (fast-forward). |
 | `%%exit 42` | Offline: stop after 42 virtual hours (`42h`, `90m`, `30s`, `2d` also accepted). |
 | `%%start` | Mark the next rule to evaluate once at startup. |
+| `%%catchup` | Fire the next rule's `@` trigger once at load if its time has already passed today. |
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
 | `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule. |
@@ -264,7 +265,7 @@ motion:breached & wday('fri-sat') => log("weekend motion")
 
 | Trigger | Meaning |
 |---|---|
-| `@HH:MM` (or `@HH:MM:SS`) | Daily at that time. |
+| `@HH:MM` (or `@HH:MM:SS`) | Daily at that time. A list works too: `@{10:00, 12:00}`. |
 | `@@interval` | Repeat every interval (`@@5s`, `@@00:01:00`). |
 | `22:00..06:00` | Time window (see below). |
 | `@sunrise` / `@sunset` / `@dawn` / `@dusk` | Daily at that solar time. Offsets: `@sunset+00:10`. |

@@ -42,7 +42,7 @@ Rules to follow:
 - A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
 - `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
-  `%%group`, `%%start`, `%%disabled`) take either `%%name value` or
+  `%%group`, `%%start`, `%%disabled`, `%%catchup`) take either `%%name value` or
   `%%name:value`; `%%%name` sets a file-scoped default for a rule directive.
 
 ## If you are working on the codebase
