@@ -881,7 +881,9 @@ class EventRunner:
             return [name]  # raw entity_id fallback (spec §3.1)
         if isinstance(value, (list, tuple)):
             return list(value)
-        return [value]
+        if isinstance(value, str):
+            return [value]
+        return []  # a Table (e.g. hometable room) is not an entity id
 
     def _lookup_binding(self, parts: list[str]) -> Any:
         """Walk a dotted path (``kitchen.sensor``) through nested tables.
@@ -915,9 +917,8 @@ class EventRunner:
             if value.startswith("device_id="):
                 return self._device_table.by_id(value)
             return self._device_table.by_name(value)
-        if value is None:
-            return self._device_table.by_name(name)
-        return None
+        # Not a string binding (None / Table / list): fall back to the auto-name.
+        return self._device_table.by_name(name)
 
     def _device_class(self, device: Any) -> str | None:
         """The device's class string: its primary entity's ``type``."""
@@ -1011,7 +1012,7 @@ class EventRunner:
         entities = self._resolve_entities(obj)
         if len(entities) > 1:
             raise NotImplementedError(f"list aggregate {name!r} not supported")
-        return self._read_prop(entities[0], name)
+        return self._read_prop(entities[0], name) if entities else None
 
     def _read_prop(self, entity_id: str, name: str) -> Any:
         return self._read_state_prop(entity_id, self.backend.get_state_sync(entity_id), name)

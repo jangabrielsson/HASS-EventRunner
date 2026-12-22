@@ -41,6 +41,24 @@ def test_demo_house_end_to_end():
     run(main())
 
 
+def test_device_name_not_shadowed_by_room_table():
+    # A room Table (from hometable) with the same name as a device must not
+    # shadow the quoted device name.
+    async def main():
+        er = EventRunner()
+        er.backend.register_area("v", "Vardagsrum")
+        er.backend.register_device("sonos_dev", name="Vardagsrum", area_id="v")
+        er.backend.register_entity("media_player.vardagsrum", device_id="sonos_dev")
+        er.backend.set_state("media_player.vardagsrum", "playing")
+        await er.refresh_registry()
+        er.eval(er.make_hometable())  # creates the 'vardagsrum' room Table
+
+        assert er._resolve_device("vardagsrum") is not None
+        assert er.eval("return 'vardagsrum':state") is False  # 'playing' != 'on'
+
+    run(main())
+
+
 def test_to_identifier():
     assert to_identifier("Outdoor sensor") == "outdoorSensor"
     assert to_identifier("Virtual Device 2") == "virtualDevice2"
