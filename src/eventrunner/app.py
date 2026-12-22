@@ -78,7 +78,7 @@ def read_rules(path: str | Path) -> RulesFile:
     def emit() -> None:
         nonlocal lines, pending
         if lines:
-            source = " ".join(_strip_comment(line.strip()) for line in lines)
+            source = "\n".join(_strip_comment(line.strip()) for line in lines)
             base = file_defaults.get(current_file, {}) if current_file else {}
             opts = dict(base)
             opts.update(pending)

@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Optional
 
 from eventrunner.compiler import ast
+from eventrunner.compiler.source import format_source_error
 from eventrunner.compiler.tokenizer import Token, TokenStream, tokenize
 
 __all__ = ["ParseError", "parse", "parse_rule"]
@@ -19,10 +20,40 @@ __all__ = ["ParseError", "parse", "parse_rule"]
 class ParseError(Exception):
     """Raised when the parser encounters syntax it does not understand."""
 
-    def __init__(self, message: str, pos: int) -> None:
+    def __init__(self, message: str, pos: int, source: str | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.pos = pos
+        self.source = source
+
+    def __str__(self) -> str:
+        if self.source is not None:
+            return format_source_error(self.source, self.pos, self.message)
+        return self.message
+
+
+# token type -> friendly name for error messages
+_TOKEN_TEXT = {
+    "lbra": "{",
+    "rbra": "}",
+    "lpar": "(",
+    "rpar": ")",
+    "lsqb": "[",
+    "rsqb": "]",
+    "assign": "=",
+    "rule": "=>",
+    "colon": ":",
+    "dot": ".",
+    "comma": ",",
+    "semicolon": ";",
+    "then": "then",
+    "end": "end",
+    "identifier": "identifier",
+}
+
+
+def _token_text(type_: str) -> str:
+    return _TOKEN_TEXT.get(type_, type_)
 
 
 # token value (op) -> ast.Binary.op
@@ -97,22 +128,28 @@ def _is_expr_start(tok: Optional[Token]) -> bool:
 class _Parser:
     """Recursive-descent parser over a :class:`TokenStream`."""
 
-    def __init__(self, stream: TokenStream) -> None:
+    def __init__(self, stream: TokenStream, source: str | None = None) -> None:
         self.stream = stream
+        self.source = source
 
     # ------------------------------------------------------------------ utils
 
     def _err(self, message: str, tok: Optional[Token]) -> None:
-        pos = -1 if tok is None else tok.pos
-        raise ParseError(message, pos)
+        if tok is not None:
+            pos = tok.pos
+        elif self.stream.last is not None:
+            pos = self.stream.last.pos + len(self.stream.last.text)
+        else:
+            pos = -1
+        raise ParseError(message, pos, self.source)
 
     def _expect_type(self, type_: str) -> Token:
         tok = self.stream.peek()
         if tok is not None and tok.type == type_:
             return self.stream.next()  # type: ignore[return-value]
         if tok is None:
-            self._err(f"Expected {type_!r}, got end of input", None)
-        self._err(f"Expected {type_!r}, got {tok.type} ({tok.text!r})", tok)
+            self._err(f"Expected {_token_text(type_)!r}, got end of input", None)
+        self._err(f"Expected {_token_text(type_)!r}, got {_token_text(tok.type)} ({tok.text!r})", tok)
 
     def _expect_name(self) -> str:
         tok = self.stream.peek()
@@ -121,7 +158,7 @@ class _Parser:
             return tok.value
         if tok is None:
             self._err("Expected identifier, got end of input", None)
-        self._err(f"Expected identifier, got {tok.type} ({tok.text!r})", tok)
+        self._err(f"Expected identifier, got {_token_text(tok.type)} ({tok.text!r})", tok)
 
     # ------------------------------------------------------------ expressions
 
@@ -710,9 +747,9 @@ class _Parser:
 
 def parse(source: str) -> list[ast.Stmt]:
     """Parse EventScript *source* into a list of top-level statements."""
-    return _Parser(TokenStream(tokenize(source))).parse_program()
+    return _Parser(TokenStream(tokenize(source)), source).parse_program()
 
 
 def parse_rule(source: str) -> ast.Rule:
     """Parse a single EventScript rule (``COND => ACTION`` or ``when COND then ACTION``)."""
-    return _Parser(TokenStream(tokenize(source))).parse_rule()
+    return _Parser(TokenStream(tokenize(source)), source).parse_rule()

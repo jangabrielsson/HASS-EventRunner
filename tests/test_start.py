@@ -42,7 +42,7 @@ def test_read_rules_directives_and_multiline(tmp_path):
     )
     rules = read_rules(f).rules
     assert rules == [
-        ("motion:breached => light:on; wait(15sec); light:off", {"start": True, "group": "lights"}),
+        ("motion:breached =>\nlight:on;\nwait(15sec);\nlight:off", {"start": True, "group": "lights"}),
         ("door:isOpen => alarm:on", {}),
     ]
 

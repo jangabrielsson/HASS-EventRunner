@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from .source import format_source_error
+
 __all__ = ["Token", "TokenizeError", "tokenize", "TokenStream"]
 
 
@@ -31,10 +33,16 @@ class Token:
 class TokenizeError(Exception):
     """Raised when source text cannot be tokenized."""
 
-    def __init__(self, message: str, pos: int) -> None:
+    def __init__(self, message: str, pos: int, source: str | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.pos = pos
+        self.source = source
+
+    def __str__(self) -> str:
+        if self.source is not None:
+            return format_source_error(self.source, self.pos, self.message)
+        return self.message
 
 
 # ---------------------------------------------------------------------------
@@ -296,16 +304,21 @@ def tokenize(source: str) -> list[Token]:
                     f"Tokenizer rule {pattern.pattern!r} matched zero characters "
                     f"at position {pos}",
                     pos,
+                    source,
                 )
             pos = match.end()
-            token = handler(match)
+            try:
+                token = handler(match)
+            except TokenizeError as exc:
+                exc.source = source
+                raise
             if token is not None:
                 tokens.append(token)
             break
         else:
             ch = source[pos]
             raise TokenizeError(
-                f"Unexpected character {ch!r} at position {pos}", pos
+                f"Unexpected character {ch!r} at position {pos}", pos, source
             )
 
     return tokens
@@ -317,6 +330,7 @@ class TokenStream:
     def __init__(self, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.pos = 0
+        self.last: Token | None = None
 
     def peek(self, n: int = 1) -> Token | None:
         """Return the token at index ``pos + n - 1``, or ``None``."""
@@ -330,6 +344,7 @@ class TokenStream:
         token = self.tokens[self.pos] if self.pos < len(self.tokens) else None
         if token is not None:
             self.pos += 1
+            self.last = token
         return token
 
     def match(self, *types: str) -> Token | None:
@@ -337,6 +352,7 @@ class TokenStream:
         token = self.peek()
         if token is not None and token.type in types:
             self.pos += 1
+            self.last = token
             return token
         return None
 

@@ -194,6 +194,15 @@ def test_unexpected_character():
     assert "Unexpected character" in excinfo.value.message
 
 
+def test_tokenize_error_renders_line_col_and_caret():
+    with pytest.raises(TokenizeError) as excinfo:
+        tokenize("a = 1\nb = ~\n")
+    text = str(excinfo.value)
+    assert "2:" in text
+    assert "b = ~" in text
+    assert "^" in text
+
+
 # --- TokenStream ----------------------------------------------------------------
 
 

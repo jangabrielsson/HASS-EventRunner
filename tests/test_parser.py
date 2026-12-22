@@ -161,6 +161,15 @@ def test_bare_call_statement():
 # --- errors -------------------------------------------------------------------
 
 
+def test_parse_error_renders_line_col_and_caret():
+    with pytest.raises(ParseError) as excinfo:
+        parse("light:on\nlight:off =\n")
+    text = str(excinfo.value)
+    assert "2:" in text
+    assert "light:off =" in text
+    assert "^" in text
+
+
 def test_extra_expression_after_return_is_an_error():
     with pytest.raises(ParseError):
         parse("return 1 2")
