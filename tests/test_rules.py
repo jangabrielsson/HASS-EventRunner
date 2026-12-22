@@ -59,6 +59,16 @@ def test_cron_guard_in_head():
     run(main())
 
 
+def test_cron_guard_requires_string_spec():
+    # wday(sun) (bare name -> nil) should raise a clear error, not silently nil.
+    async def main():
+        er = EventRunner()
+        with pytest.raises(TypeError, match="expects a string spec"):
+            er.eval("return wday(sun)")
+
+    run(main())
+
+
 def test_exit_requests_exit_code():
     async def main():
         er = EventRunner()

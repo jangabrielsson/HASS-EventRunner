@@ -159,24 +159,31 @@ def mktime(parts: Any) -> float:
     return datetime_to_epoch(dt)
 
 
+def _require_spec(name: str, spec: Any) -> str:
+    """A cron guard's spec must be a string (e.g. ``wday('fri')``, not ``wday(fri)``)."""
+    if not isinstance(spec, str):
+        raise TypeError(f"{name}() expects a string spec, got {spec!r}")
+    return spec
+
+
 def date(spec: str) -> bool:
     """Cron guard: ``date("min hour day month wday")`` matches the current time."""
-    return _date_test(spec)(display_now())
+    return _date_test(_require_spec("date", spec))(display_now())
 
 
 def day(spec: str) -> bool:
     """Cron guard on the day-of-month field (``day('1,3,5')``)."""
-    return _date_test("* * " + spec)(display_now())
+    return _date_test("* * " + _require_spec("day", spec))(display_now())
 
 
 def month(spec: str) -> bool:
     """Cron guard on the month field (``month('jan-feb')``)."""
-    return _date_test("* * * " + spec)(display_now())
+    return _date_test("* * * " + _require_spec("month", spec))(display_now())
 
 
 def wday(spec: str) -> bool:
     """Cron guard on the weekday field (``wday('fri-sat')``, 1=Sun..7=Sat)."""
-    return _date_test("* * * * " + spec)(display_now())
+    return _date_test("* * * * " + _require_spec("wday", spec))(display_now())
 
 
 def cancel(ref: Any) -> None:
