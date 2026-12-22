@@ -30,6 +30,21 @@ def load_config(path: str | Path) -> dict[str, Any]:
         return tomllib.load(fh)
 
 
+def _speed_scale(speed_value: Any, offline: bool) -> tuple[bool, float | None]:
+    """Resolve the offline speed to ``(instant, scale)``.
+
+    ``instant`` fast-forwards to each timer; a numeric value runs that many
+    × real time; no value defaults to 1× real time offline (so a pinned
+    ``%%clock`` still ticks), and no speed online (real wall clock).
+    """
+    instant = isinstance(speed_value, str) and speed_value.strip().lower() == "instant"
+    if instant:
+        return True, None
+    if speed_value is not None:
+        return False, float(speed_value)
+    return False, 1.0 if offline else None
+
+
 @dataclass
 class RulesFile:
     """A parsed ``rules.es``: file-level settings + ``(source, opts)`` rules."""
@@ -291,8 +306,7 @@ async def run(
         parsed.settings.get("speed") or runner_cfg.get("speed")
     )
     exit_value = parsed.settings.get("exit") or runner_cfg.get("exit")
-    instant = isinstance(speed_value, str) and speed_value.strip().lower() == "instant"
-    scale = None if instant else (float(speed_value) if speed_value is not None else None)
+    instant, scale = _speed_scale(speed_value, offline)
     stop = stop_event if stop_event is not None else asyncio.Event()
     ticker: asyncio.Task | None = None
 
@@ -315,7 +329,10 @@ async def run(
         if instant:
             logger.info("[eventrunner] offline mode (FakeHass) instant")
         elif scale is not None and scale > 0:
-            logger.info("[eventrunner] offline mode (FakeHass) x%s speed", speed_value)
+            if speed_value is None:
+                logger.info("[eventrunner] offline mode (FakeHass) real time")
+            else:
+                logger.info("[eventrunner] offline mode (FakeHass) x%s speed", speed_value)
         else:
             logger.info("[eventrunner] offline mode (FakeHass)")
     else:

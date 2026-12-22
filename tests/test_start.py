@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from eventrunner.app import _register, read_rules
+from eventrunner.app import _register, _speed_scale, read_rules
 from eventrunner.runtime import EventRunner
 
 
@@ -18,6 +18,14 @@ async def drain(n: int = 5):
 
 def run(coro):
     return asyncio.run(coro)
+
+
+def test_speed_scale():
+    assert _speed_scale(None, offline=True) == (False, 1.0)   # no speed -> 1x real time
+    assert _speed_scale(None, offline=False) == (False, None)  # online -> wall clock
+    assert _speed_scale("instant", offline=True) == (True, None)
+    assert _speed_scale("60", offline=True) == (False, 60.0)
+    assert _speed_scale(60.0, offline=True) == (False, 60.0)
 
 
 def test_read_rules_directives_and_multiline(tmp_path):

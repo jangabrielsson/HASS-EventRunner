@@ -62,7 +62,7 @@ ignored.
 |---|---|
 | `%%include FILE` | Splice another rules file in place (see below). |
 | `%%clock 2027-12-20T07:00:00` | Pin the time-of-day. Offline: the virtual clock starts there. Online: becomes a ± offset. |
-| `%%speed 60` | Offline: run the virtual clock 60× real time. |
+| `%%speed 60` | Offline: run the virtual clock 60× real time (no `%%speed` = 1× real time). |
 | `%%speed instant` | Offline: jump straight to each timer's deadline (fast-forward). |
 | `%%exit 42` | Offline: stop after 42 virtual hours (`42h`, `90m`, `30s`, `2d` also accepted). |
 | `%%start` | Mark the next rule to evaluate once at startup. |
