@@ -21,6 +21,27 @@ def test_daily_trigger():
     run(main())
 
 
+def test_daily_now_offset_fires_once():
+    # @now+5 fires 5s after load, then daily at that time-of-day (not every 5s).
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        er = EventRunner(backend=FakeHass(clock=VirtualClock(start=parse_clock("07:00:00"))))
+        rule = er.rule("@now+5 => return 'fired'")
+
+        await er.backend.advance(4)
+        assert rule.result is None
+        await er.backend.advance(1)
+        assert rule.result == "fired"
+
+        rule.result = None
+        await er.backend.advance(10)
+        assert rule.result is None  # daily, not every 5 seconds
+
+    run(main())
+
+
 def test_daily_trigger_with_clock_start():
     # Starting the virtual clock at 06:59 makes @07:00 fire after 60s.
     from eventrunner.clock import VirtualClock, parse_clock

@@ -526,6 +526,7 @@ class EventRunner:
             raise ValueError(
                 "function calls are not allowed in a rule head (scanHead whitelist)"
             )
+        rule_ast = ast.Rule(self._freeze_daily_cond(rule_ast.cond), rule_ast.action)
         trigger_vars = frozenset(self._trigger_var_names)
         fn = self._compile(codegen.generate_rule(rule_ast, trigger_vars))
         return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False))
@@ -1290,6 +1291,35 @@ class EventRunner:
         holder.append(handle)
         self._timers.append(handle)
         return handle
+
+    def _freeze_daily(self, expr: ast.Expr) -> ast.Expr:
+        """Substitute ``now`` in a ``@`` time expression with the current time-of-day.
+
+        ``now`` is dynamic, so ``@now+5`` would otherwise re-arm to "5s from every
+        firing"; freezing it at registration makes it a fixed time-of-day (fire 5s
+        after load, then daily at that time).
+        """
+        if isinstance(expr, ast.Name):
+            if expr.name == "now":
+                return ast.Num(self._now_secs())
+            return expr
+        if isinstance(expr, ast.Binary):
+            return ast.Binary(
+                expr.op, self._freeze_daily(expr.left), self._freeze_daily(expr.right)
+            )
+        return expr
+
+    def _freeze_daily_cond(self, expr: ast.Expr) -> ast.Expr:
+        """Freeze ``now`` inside every ``@`` daily trigger in a rule head."""
+        if isinstance(expr, ast.Daily):
+            return ast.Daily([self._freeze_daily(t) for t in expr.times])
+        if isinstance(expr, ast.Binary):
+            return ast.Binary(
+                expr.op, self._freeze_daily_cond(expr.left), self._freeze_daily_cond(expr.right)
+            )
+        if isinstance(expr, ast.Unary):
+            return ast.Unary(expr.op, self._freeze_daily_cond(expr.operand))
+        return expr
 
     def _schedule_daily_expr(self, rule: Rule, expr: ast.Expr) -> None:
         deadline = self._daily_deadline(expr, self.backend.now())
