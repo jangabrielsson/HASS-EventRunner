@@ -175,6 +175,7 @@ DOMAIN_FACET: dict[str, str] = {
     "light": "value",
     "switch": "value",
     "fan": "value",
+    "media_player": "value",
     "lock": "value",
     "cover": "position",
     "climate": "temp",

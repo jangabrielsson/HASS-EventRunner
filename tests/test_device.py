@@ -59,6 +59,26 @@ def test_device_name_not_shadowed_by_room_table():
     run(main())
 
 
+def test_media_player_is_primary_over_switches():
+    # A Sonos device has media_player + sub-switches; the media_player is the
+    # primary entity (so :stop targets media_stop, not a switch).
+    async def main():
+        er = EventRunner()
+        er.backend.register_device("sonos", name="Vardagsrum")
+        er.backend.register_entity("media_player.vardagsrum", device_id="sonos")
+        er.backend.register_entity("switch.vardagsrum_status_light", device_id="sonos")
+        er.backend.register_entity("switch.vardagsrum_crossfade", device_id="sonos")
+        er.backend.set_state("media_player.vardagsrum", "playing")
+        await er.refresh_registry()
+
+        dev = er._resolve_device("vardagsrum")
+        assert dev.primary_entity() == "media_player.vardagsrum"
+        assert dev.primary_type() == "media_player"
+        assert "-- media_player" in er.make_hometable()
+
+    run(main())
+
+
 def test_to_identifier():
     assert to_identifier("Outdoor sensor") == "outdoorSensor"
     assert to_identifier("Virtual Device 2") == "virtualDevice2"
