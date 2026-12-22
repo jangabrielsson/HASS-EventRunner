@@ -636,6 +636,24 @@ def test_list_property_triggers():
     run(main())
 
 
+def test_dotted_property_action():
+    # room.device:verb as an action (HT.kitchen.light:off) resolves and acts.
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+        er.eval(er.make_hometable())  # create the room script vars
+        er.triggerVars.go = 0
+        er.backend.set_state("light.kitchen", "on")
+        er.rule("go == 1 => kitchen.light:off")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.backend.get_state_sync("light.kitchen").state == "off"
+
+    run(main())
+
+
 def test_list_property_maps_to_list():
     # A non-boolean property maps over the list -> a 1-based list of values.
     async def main():

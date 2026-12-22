@@ -63,7 +63,7 @@ def read_rules(path: str | Path) -> RulesFile:
     def emit() -> None:
         nonlocal lines, pending
         if lines:
-            source = " ".join(line.strip() for line in lines)
+            source = " ".join(_strip_comment(line.strip()) for line in lines)
             base = file_defaults.get(current_file, {}) if current_file else {}
             opts = dict(base)
             opts.update(pending)
@@ -136,6 +136,20 @@ def _strip_quotes(value: str) -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         return value[1:-1]
     return value
+
+
+def _strip_comment(line: str) -> str:
+    """Strip a trailing ``--`` comment from a rule line (string-aware)."""
+    quote: str | None = None
+    for i, ch in enumerate(line):
+        if quote is not None:
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "-" and line[i : i + 2] == "--":
+            return line[:i].rstrip()
+    return line
 
 
 def _expand_includes(

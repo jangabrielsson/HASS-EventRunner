@@ -664,6 +664,8 @@ class _Parser:
             target = self.parse_name_or_call()
             if isinstance(target, ast.Call):
                 return ast.ExprStmt(target)
+            if isinstance(target, ast.Property):
+                return ast.ExprStmt(target)  # dotted property action (name.x:prop)
             nxt = self.stream.peek()
             if nxt is not None and nxt.type == "assign":
                 self.stream.next()  # '='

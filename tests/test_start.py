@@ -78,6 +78,23 @@ def test_read_rules_file_default_group(tmp_path):
     ]
 
 
+def test_read_rules_multiline_table_strips_comments(tmp_path):
+    # Trailing -- comments on continuation lines must not swallow the joined line.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "HT = {\n"
+        "  kitchen = {\n"
+        "    light = 'device_id=dev_kitchen_light',  -- light\n"
+        "    motion = 'device_id=dev_kitchen_motion',  -- motion\n"
+        "  }\n"
+        "  }\n"
+    )
+    rules = read_rules(f).rules
+    assert "-- light" not in rules[0][0]
+    assert "light = 'device_id=dev_kitchen_light'" in rules[0][0]
+    assert "motion = 'device_id=dev_kitchen_motion'" in rules[0][0]
+
+
 def test_read_rules_file_level_settings(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text(
