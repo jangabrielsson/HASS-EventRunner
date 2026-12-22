@@ -232,6 +232,27 @@ class Env:
         """The ``device_id=…`` of an entity's device, or ``nil`` if orphaned."""
         return self.runner._parent(entity)
 
+    def hassVersion(self) -> str | None:
+        """The connected Home Assistant version string (``2026.12.2``)."""
+        return self.runner._hass_config.get("version")
+
+    def hassInfo(self) -> Table:
+        """The HASS instance config as a table (``version``, ``name``, ``timezone``,
+        ``latitude``/``longitude``/``elevation``, ``currency``)."""
+        cfg = self.runner._hass_config
+        return Table(
+            [],
+            {
+                "version": cfg.get("version"),
+                "name": cfg.get("location_name"),
+                "timezone": cfg.get("time_zone"),
+                "latitude": cfg.get("latitude"),
+                "longitude": cfg.get("longitude"),
+                "elevation": cfg.get("elevation"),
+                "currency": cfg.get("currency"),
+            },
+        )
+
     def exit(self, code: int = 0) -> None:
         """Terminate the run with an exit code (``exit(0)`` / ``exit(1)``)."""
         self.runner.request_exit(code)
@@ -487,6 +508,7 @@ class EventRunner:
         self._device_entities: dict[str, list[str]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
         self._areas: dict[str, dict[str, Any]] = {}
+        self._hass_config: dict[str, Any] = {}
         self._device_table = DeviceTable([], {})
         self._last_event: dict[tuple[str, str], Any] = {}
         self._truefor_states: dict[tuple[int, int], dict[str, Any]] = {}
@@ -725,6 +747,7 @@ class EventRunner:
         self._device_entities = inverted
         self._devices = await self.backend.get_device_registry()
         self._areas = await self.backend.get_area_registry()
+        self._hass_config = await self.backend.get_config()
         # Some integrations (Hue) put ``device_class`` on the state attributes
         # rather than the registry entry; fall back so facets classify correctly.
         fallback: dict[str, str] = {}

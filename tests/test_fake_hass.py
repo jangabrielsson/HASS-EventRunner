@@ -38,6 +38,19 @@ def test_seed_demo_house():
     assert hass.states["climate.living"].attributes["current_temperature"] == 21.5
 
 
+def test_get_config():
+    async def main():
+        hass = FakeHass()
+        cfg = await hass.get_config()
+        assert cfg["version"] == "2026.12.2"
+        assert cfg["location_name"] == "Home"
+
+        hass.register_config(version="2025.1.0")
+        assert (await hass.get_config())["version"] == "2025.1.0"
+
+    run(main())
+
+
 def test_no_event_when_state_unchanged():
     hass = FakeHass()
     events = []

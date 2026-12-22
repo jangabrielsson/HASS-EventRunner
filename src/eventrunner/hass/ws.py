@@ -111,6 +111,10 @@ class WebsocketHass(HassBackend):
         _, areas = await self._call(type="config/area_registry/list")
         return {a.get("area_id", a.get("id")): a for a in areas}
 
+    async def get_config(self) -> dict[str, Any]:
+        _, config = await self._call(type="get_config")
+        return config
+
     # -- actions ---------------------------------------------------------
     async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
         await self._call(type="call_service", domain=domain, service=service, service_data=data)

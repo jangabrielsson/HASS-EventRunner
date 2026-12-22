@@ -100,3 +100,15 @@ def test_hometable_enables_dotted_path():
         assert er.eval("return livingRoom.kitchenLight") == "device_id=dev1"
 
     run(main())
+
+
+def test_hass_info():
+    async def main():
+        er = EventRunner()
+        await er.refresh_registry()
+        assert er.eval("return hassVersion()") == "2026.12.2"
+        assert er.eval("return hassInfo().name") == "Home"
+        assert er.eval("return hassInfo().timezone") == "Europe/Stockholm"
+        assert er.eval("return hassInfo().latitude") == 59.33
+
+    run(main())

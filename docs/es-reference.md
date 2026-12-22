@@ -424,6 +424,8 @@ for i, v in ipairs(t) do ... end -- array part only
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
+| `hassVersion()` | The connected Home Assistant version string. |
+| `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |
 | `size(t)` | Number of elements. |
 | `rnd(a, b)` | Random integer in `[a, b]`. |
 | `pairs(t)` / `ipairs(t)` | Iterate a table (§9). |

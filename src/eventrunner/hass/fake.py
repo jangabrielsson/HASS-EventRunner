@@ -41,6 +41,16 @@ class FakeHass(HassBackend):
         self._registry: dict[str, dict[str, Any]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
         self._areas: dict[str, dict[str, Any]] = {}
+        self._config: dict[str, Any] = {
+            "version": "2026.12.2",
+            "location_name": "Home",
+            "time_zone": "Europe/Stockholm",
+            "latitude": 59.33,
+            "longitude": 18.07,
+            "elevation": 10.0,
+            "currency": "SEK",
+            "unit_system": {"length": "km", "mass": "g", "temperature": "C", "volume": "L", "pressure": "Pa"},
+        }
 
     # -- state -----------------------------------------------------------
     @property
@@ -145,6 +155,13 @@ class FakeHass(HassBackend):
 
     async def get_area_registry(self) -> dict[str, dict[str, Any]]:
         return dict(self._areas)
+
+    async def get_config(self) -> dict[str, Any]:
+        return dict(self._config)
+
+    def register_config(self, **kwargs: Any) -> None:
+        """Override fake instance config (e.g. ``register_config(version=…)``)."""
+        self._config.update(kwargs)
 
     # -- services --------------------------------------------------------
     def register_service(

@@ -583,6 +583,14 @@ for i, v in ipairs(t) do ... end -- array part only
 <td>Logs (and returns) a hometable grouped by room — one <code>roomName = { deviceName = "device_id=…",  -- type }</code> per room, so <code>livingRoom.kitchenLight:isOn</code> works.</td>
 </tr>
 <tr>
+<td><code>hassVersion()</code></td>
+<td>The connected Home Assistant version string.</td>
+</tr>
+<tr>
+<td><code>hassInfo()</code></td>
+<td>Table of HASS instance config: <code>version</code>, <code>name</code>, <code>timezone</code>, <code>latitude</code>/<code>longitude</code>/<code>elevation</code>, <code>currency</code>.</td>
+</tr>
+<tr>
 <td><code>size(t)</code></td>
 <td>Number of elements.</td>
 </tr>
