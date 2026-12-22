@@ -38,6 +38,26 @@ reachable. Open <http://localhost:8123> to complete onboarding.
 | `./hass.sh reset`        | Stop and remove the container (keeps config)    |
 | `./hass.sh reset --wipe` | Also delete `./config` (asks for confirmation)  |
 
+## Docker (Linux / Docker Desktop)
+
+Prefer Docker? A `docker-compose.yml` is provided (uses the same
+`./config` directory):
+
+```sh
+docker compose up -d        # start
+docker compose logs -f      # follow logs
+docker compose down         # stop (config is kept)
+```
+
+Same overrides via environment or a `.env` file: `HASS_IMAGE`, `HASS_NAME`,
+`HASS_PORT`, `HASS_TZ`, `HASS_CONFIG_DIR`.
+
+**LAN device discovery** (Sonos, Matter, …): on **Linux**, uncomment
+`network_mode: host` (and comment out the `ports:` block) so SSDP/mDNS reaches
+your LAN. On **macOS** Docker Desktop, host networking is unavailable, so LAN
+discovery won't work there — use the Apple `container` setup above, or a
+bridged VM, or your real LAN Home Assistant.
+
 ## Configuration
 
 All settings are environment variables with sensible defaults:
