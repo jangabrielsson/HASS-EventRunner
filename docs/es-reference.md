@@ -421,8 +421,11 @@ for i, v in ipairs(t) do ... end -- array part only
 | `date(spec)` | Cron guard, `"min hour day month wday"`. |
 | `day(s)` / `month(s)` / `wday(s)` | Cron guards on one field (§11). |
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
+| `deviceEntities(dev)` | The entity ids of a device (`deviceEntities('device_id=…')`). |
+| `entityInfo(entity)` | Table inspecting an entity id: `id`, `domain`, `type`, `device`, `state`, `attributes`, `actions`. |
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
+| `getDevices()` | The devices as a list of tables: `{id, name, room, type, entities}`. |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |

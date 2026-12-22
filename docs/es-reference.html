@@ -574,12 +574,24 @@ for i, v in ipairs(t) do ... end -- array part only
 <td>The device's class string (e.g. <code>"light"</code>).</td>
 </tr>
 <tr>
+<td><code>deviceEntities(dev)</code></td>
+<td>The entity ids of a device (<code>deviceEntities('device_id=…')</code>).</td>
+</tr>
+<tr>
+<td><code>entityInfo(entity)</code></td>
+<td>Table inspecting an entity id: <code>id</code>, <code>domain</code>, <code>type</code>, <code>device</code>, <code>state</code>, <code>attributes</code>, <code>actions</code>.</td>
+</tr>
+<tr>
 <td><code>parent(entity)</code></td>
 <td>The <code>device_id=…</code> an entity belongs to, or <code>nil</code>.</td>
 </tr>
 <tr>
 <td><code>listdevices([withEntities])</code></td>
 <td>Logs the device table — <code>name id room</code>; <code>listdevices(true)</code> also logs each entity (<code>entity_id type [facet]</code>).</td>
+</tr>
+<tr>
+<td><code>getDevices()</code></td>
+<td>The devices as a list of tables: <code>{id, name, room, type, entities}</code>.</td>
 </tr>
 <tr>
 <td><code>hometable()</code></td>

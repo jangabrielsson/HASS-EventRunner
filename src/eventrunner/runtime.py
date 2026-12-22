@@ -236,6 +236,19 @@ class Env:
         """The ``device_id=…`` of an entity's device, or ``nil`` if orphaned."""
         return self.runner._parent(entity)
 
+    def deviceEntities(self, device: Any) -> Table:
+        """The entity ids of a device as a list (``deviceEntities('device_id=…')``)."""
+        return self.runner.entities_of(device)
+
+    def entityInfo(self, entity: Any) -> Table:
+        """Inspect an entity id: ``{id, domain, type, device, state, attributes,
+        actions}``."""
+        return self.runner.entity_info(entity)
+
+    def getDevices(self) -> Table:
+        """All devices as a list of tables: ``{id, name, room, type, entities}``."""
+        return self.runner.get_devices()
+
     def hassVersion(self) -> str | None:
         """The connected Home Assistant version string (``2026.12.2``)."""
         return self.runner._hass_config.get("version")
@@ -775,6 +788,75 @@ class EventRunner:
         if device_id is None:
             return [entity_id]
         return list(self._device_entities.get(device_id, ()))
+
+    def entities_of(self, device: Any) -> Table:
+        """Every entity id on ``device`` as a list (``device_id=…`` / auto-name / binding)."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        if dev is None:
+            return Table()
+        return Table([e.entity_id for e in dev.entities])
+
+    def get_devices(self) -> Table:
+        """All devices as a list of tables: ``{id, name, room, type, entities}``."""
+        result = Table()
+        for dev in self._device_table.all():
+            result.array.append(
+                Table(
+                    [],
+                    {
+                        "id": dev.id,
+                        "name": dev.name,
+                        "room": self._area_name(dev.area_id),
+                        "type": dev.primary_type(),
+                        "entities": Table([e.entity_id for e in dev.entities]),
+                    },
+                )
+            )
+        return result
+
+    def entity_info(self, entity: Any) -> Table | None:
+        """Inspect an entity id: id / domain / type / device / state / attributes / actions.
+
+        Returns ``nil`` when ``entity`` is not a ``domain.entity`` id.
+        """
+        if not isinstance(entity, str) or "." not in entity:
+            return None
+        domain = entity.split(".", 1)[0]
+        state = self.backend.get_state_sync(entity)
+        raw_device = self._entity_device.get(entity)
+        return Table(
+            [],
+            {
+                "id": entity,
+                "domain": domain,
+                "type": self._entity_type(entity),
+                "device": device_id(raw_device) if raw_device else None,
+                "state": state.state if state else None,
+                "attributes": (
+                    Table([], dict(state.attributes)) if state else Table([], {})
+                ),
+                "actions": self._entity_actions(domain),
+            },
+        )
+
+    def _entity_type(self, entity_id: str) -> str | None:
+        """The entity's ``<domain>_<device_class>`` type string, or ``None``."""
+        raw = self._entity_device.get(entity_id)
+        if raw is None:
+            return None
+        dev = self._device_table.by_id(device_id(raw))
+        if dev is None:
+            return None
+        for e in dev.entities:
+            if e.entity_id == entity_id:
+                return e.type
+        return None
+
+    def _entity_actions(self, domain: str) -> Table:
+        """The EventScript verbs available on ``domain`` (sorted list)."""
+        actions = set(_ACTION_SERVICE)
+        actions.update(_ACTION_SERVICE_BY_DOMAIN.get(domain, {}))
+        return Table(sorted(actions))
 
     @property
     def devices(self) -> DeviceTable:
