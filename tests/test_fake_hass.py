@@ -24,6 +24,17 @@ def test_set_state_stores_and_emits_state_changed():
     assert events[1].data["new_state"].state == "on"
 
 
+def test_seed_demo_house():
+    hass = FakeHass()
+    hass.seed_demo_house()
+
+    assert set(hass._devices) == {"dev_kitchen_light", "dev_living_motion", "dev_thermostat"}
+    assert set(hass._areas) == {"living_room", "kitchen"}
+    assert "light.kitchen" in hass._registry
+    assert hass.states["light.kitchen"].state == "off"
+    assert hass.states["climate.living"].attributes["current_temperature"] == 21.5
+
+
 def test_no_event_when_state_unchanged():
     hass = FakeHass()
     events = []

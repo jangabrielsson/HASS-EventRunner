@@ -64,6 +64,11 @@ python3 -m venv .venv
 .venv/bin/python -m eventrunner run examples/app/eventrunner.toml
 ```
 
+Offline mode seeds a small **demo house** (a kitchen light + battery, a motion
+sensor, and a thermostat) so the device table isn't empty. Try it from a rule
+file: `listdevices(true)`, `hometable()`, or `kitchenLight:isOn` / `thermostat:temp`
+all work against it.
+
 Or inspect the generated Python for a rule file:
 
 ```sh

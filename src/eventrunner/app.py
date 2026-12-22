@@ -289,6 +289,7 @@ async def run(
             else VirtualClock()
         )
         backend = FakeHass(clock=clock_obj)
+        backend.seed_demo_house()
         # ``%%exit N``: stop after N virtual hours (or 'N h/m/s' suffix).
         if exit_value is not None:
             clock_obj.call_later(parse_duration(str(exit_value)), stop.set)

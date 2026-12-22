@@ -23,6 +23,21 @@ def test_device_id():
     assert device_id("abc") == "device_id=abc"
 
 
+def test_demo_house_end_to_end():
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+
+        assert er.list_devices(False) == 3
+        assert er.eval("return kitchenLight:isOn") is False
+        assert er.eval("return kitchenLight:bat") == 80
+        assert er.eval("return livingMotion:breached") is False
+        assert er.eval("return thermostat:temp") == 21.5
+
+    run(main())
+
+
 def test_to_identifier():
     assert to_identifier("Outdoor sensor") == "outdoorSensor"
     assert to_identifier("Virtual Device 2") == "virtualDevice2"
