@@ -86,6 +86,18 @@ def test_include_rule_level_directives(tmp_path):
     assert read_rules(main).rules == [("@sunset => lights:on", {"group": "holiday"})]
 
 
+def test_include_file_default_is_scoped(tmp_path):
+    # A %%%default in an included file applies to that file only, not the parent.
+    (tmp_path / "lib.es").write_text("%%%silent\ndoor:isOpen => alarm:on\n")
+    main = tmp_path / "rules.es"
+    main.write_text("%%include lib.es\nmotion:breached => light:on\n")
+
+    assert read_rules(main).rules == [
+        ("door:isOpen => alarm:on", {"verbosity": "silent"}),
+        ("motion:breached => light:on", {}),
+    ]
+
+
 def test_include_trailing_comment_and_quotes(tmp_path):
     (tmp_path / "lib.es").write_text("door:isOpen => alarm:on\n")
     main = tmp_path / "rules.es"

@@ -420,9 +420,14 @@ directives/rules: the target file's lines are spliced in place, relative to the
 including file's directory, recursively. Each file is expanded **once** (by
 resolved path), so repeat includes and cycles are no-ops. File-level directives
 (`%%clock`/`%%speed`/`%%exit`) are honored only from the top-level file; rule-level
-directives in included files apply normally. This is plain file I/O, so it works
-identically in the CLI and in a HASS add-on/native integration (the rules live
-in the mounted/accessed config directory).
+directives in included files apply normally.
+
+A `%%%directive` sets a **file-scoped default** for a rule directive (merged
+under a per-rule `%%`, which wins). The expansion carries each line's source
+file, so `%%%` defaults are scoped to the file that declared them — an included
+file's `%%%silent` does not leak into its parent. This is plain file I/O, so it
+works identically in the CLI and in a HASS add-on/native integration (the rules
+live in the mounted/accessed config directory).
 
 ### 4.3 Event matching (`#name{...}`)
 

@@ -129,6 +129,15 @@ those belong to the top-level file only; rule-level directives (<code>%%group</c
 next rule (silent &lt; normal &lt; verbose). <code>%%silent</code> suppresses that rule's own
 declaration and lifecycle messages; your own <code>log(...)</code> calls and errors still
 print. <code>%%verbose</code> is currently a placeholder for extra per-rule diagnostics.</p>
+<p>Any rule directive can be written with an extra <code>%</code> to make it a <strong>file-scoped
+default</strong> (applies to every rule in the file unless overridden):</p>
+<pre><code class="language-text">%%%silent             -- every rule in this file defaults to silent
+rule1 =&gt; a:on
+%%verbose             -- …unless a rule overrides it
+rule2 =&gt; b:on
+</code></pre>
+<p>A <code>%%%</code> default is scoped to the file that declares it (an included file's
+<code>%%%silent</code> doesn't leak into the parent), and a per-rule <code>%%</code> always wins.</p>
 <p>Rules in a <code>%%group</code> can be switched on and off together:</p>
 <pre><code class="language-text">%%group holiday
 @sunset =&gt; lights:on

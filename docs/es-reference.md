@@ -89,6 +89,19 @@ next rule (silent < normal < verbose). `%%silent` suppresses that rule's own
 declaration and lifecycle messages; your own `log(...)` calls and errors still
 print. `%%verbose` is currently a placeholder for extra per-rule diagnostics.
 
+Any rule directive can be written with an extra `%` to make it a **file-scoped
+default** (applies to every rule in the file unless overridden):
+
+```text
+%%%silent             -- every rule in this file defaults to silent
+rule1 => a:on
+%%verbose             -- …unless a rule overrides it
+rule2 => b:on
+```
+
+A `%%%` default is scoped to the file that declares it (an included file's
+`%%%silent` doesn't leak into the parent), and a per-rule `%%` always wins.
+
 Rules in a `%%group` can be switched on and off together:
 
 ```text

@@ -46,8 +46,10 @@ def read_rules(path: str | Path) -> RulesFile:
         :func:`_expand_includes`).
       - ``%%clock VALUE`` / ``%%speed N`` / ``%%exit N`` are file-level settings
         (top-level file only).
-      - Other ``%%directive`` lines apply to the next rule (``%%start``,
-        ``%%disabled``, ``%%group NAME``, ``%%verbose`` / ``%%silent``).
+      - ``%%directive`` lines apply to the next rule (``%%start``, ``%%disabled``,
+        ``%%group NAME``, ``%%verbose`` / ``%%silent`` / ``%%normal``).
+      - ``%%%directive`` sets a file-scoped **default** for a rule directive
+        (``%%%silent``, ``%%%group NAME``), overridden by a per-rule ``%%``.
       - A rule begins at column 0; indented lines continue it (multi-line).
       - Blank lines and ``--`` comments are ignored.
     """
@@ -55,18 +57,33 @@ def read_rules(path: str | Path) -> RulesFile:
     settings: dict[str, Any] = {}
     pending: dict[str, Any] = {}
     lines: list[str] = []
+    file_defaults: dict[Path, dict[str, Any]] = {}
+    current_file: Path | None = None
 
     def emit() -> None:
         nonlocal lines, pending
         if lines:
             source = " ".join(line.strip() for line in lines)
-            rules.append((source, dict(pending)))
+            base = file_defaults.get(current_file, {}) if current_file else {}
+            opts = dict(base)
+            opts.update(pending)
+            rules.append((source, opts))
             lines = []
             pending = {}
 
-    for raw in _expand_includes(path):
+    for file, raw in _expand_includes(path):
+        if file != current_file:
+            emit()  # flush any rule from the previous file
+            current_file = file
+            pending = {}
         stripped = raw.strip()
         if not stripped or stripped.startswith("--"):
+            continue
+        if stripped.startswith("%%%"):
+            directive = stripped[3:].strip()
+            directive = directive.split("--", 1)[0].rstrip()
+            emit()  # a directive ends any previous rule
+            _apply_directive(file_defaults.setdefault(file, {}), directive, prefix="%%%")
             continue
         if stripped.startswith("%%"):
             directive = stripped[2:].strip()
@@ -123,15 +140,16 @@ def _strip_quotes(value: str) -> str:
 
 def _expand_includes(
     path: str | Path, seen: set[Path] | None = None, is_top: bool = True
-) -> list[str]:
-    """Expand ``%%include FILE`` lines into a flattened line list.
+) -> list[tuple[Path, str]]:
+    """Expand ``%%include FILE`` lines into a flattened ``(file, line)`` list.
 
     ``%%include FILE`` splices the target file's lines in place, resolved
     relative to the including file's directory, recursively. Each file is
     expanded at most once (by resolved path), which also breaks include
     cycles. File-level directives (``%%clock`` / ``%%speed`` / ``%%exit``) in an
     *included* file are ignored — those settings belong to the top-level file
-    only.
+    only. Each line carries its source file so the reader can scope per-file
+    directives (``%%%``) to the file that declared them.
     """
     if seen is None:
         seen = set()
@@ -140,7 +158,7 @@ def _expand_includes(
         return []  # already included (or a cycle)
     seen.add(path)
 
-    lines: list[str] = []
+    lines: list[tuple[Path, str]] = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         stripped = raw.strip()
         if stripped.startswith("%%"):
@@ -157,7 +175,7 @@ def _expand_includes(
                 continue
             if not is_top and name in _FILE_DIRECTIVES:
                 continue  # file-level settings only apply to the top file
-        lines.append(raw)
+        lines.append((path, raw))
     return lines
 
 
@@ -168,17 +186,17 @@ def _apply_file_directive(settings: dict[str, Any], directive: str) -> None:
     settings[name] = value
 
 
-def _apply_directive(opts: dict[str, Any], directive: str) -> None:
+def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -> None:
     name, value = _split_directive(directive)
     if name == "group":
         if not value:
-            raise ValueError("directive %%group requires a name")
+            raise ValueError(f"directive {prefix}group requires a name")
         opts["group"] = value
     elif name in _DIRECTIVES:
         key, val = _DIRECTIVES[name]
         opts[key] = val
     else:
-        raise ValueError(f"unknown directive %%{name}")
+        raise ValueError(f"unknown directive {prefix}{name}")
 
 
 def _read_token(hass: dict[str, Any], base: Path) -> str:

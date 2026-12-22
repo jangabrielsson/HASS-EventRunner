@@ -57,6 +57,27 @@ def test_read_rules_disabled_directive(tmp_path):
     ]
 
 
+def test_read_rules_file_default_directive(tmp_path):
+    # %%%silent sets a file-scoped default; a per-rule %%verbose overrides it.
+    f = tmp_path / "rules.es"
+    f.write_text("%%%silent\nx == 1 => log('x')\n%%verbose\ny == 1 => log('y')\n")
+    rules = read_rules(f).rules
+    assert rules == [
+        ("x == 1 => log('x')", {"verbosity": "silent"}),
+        ("y == 1 => log('y')", {"verbosity": "verbose"}),
+    ]
+
+
+def test_read_rules_file_default_group(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%%group lights\nx == 1 => log('x')\ny == 1 => log('y')\n")
+    rules = read_rules(f).rules
+    assert rules == [
+        ("x == 1 => log('x')", {"group": "lights"}),
+        ("y == 1 => log('y')", {"group": "lights"}),
+    ]
+
+
 def test_read_rules_file_level_settings(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text(

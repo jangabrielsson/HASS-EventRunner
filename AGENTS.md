@@ -43,7 +43,7 @@ Rules to follow:
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
 - `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
   `%%group`, `%%start`, `%%disabled`) take either `%%name value` or
-  `%%name:value`.
+  `%%name:value`; `%%%name` sets a file-scoped default for a rule directive.
 
 ## If you are working on the codebase
 

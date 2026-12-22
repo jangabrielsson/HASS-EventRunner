@@ -26,7 +26,8 @@ fetch the reference docs from the repo when you need the full language spec:
 - A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
 - `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
-  `%%group`, `%%start`, `%%disabled`) take either `%%name value` or `%%name:value`.
+  `%%group`, `%%start`, `%%disabled`) take either `%%name value` or `%%name:value`;
+  `%%%name` sets a file-scoped default for a rule directive.
 - A rule is `condition => action`. Multi-line actions indent the continuation
   lines.
 - Raw entity ids must be quoted: `'light.kitchen':isOn`; an unquoted

@@ -566,9 +566,13 @@ directives/rules: the target file's lines are spliced in place, relative to the
 including file's directory, recursively. Each file is expanded <strong>once</strong> (by
 resolved path), so repeat includes and cycles are no-ops. File-level directives
 (<code>%%clock</code>/<code>%%speed</code>/<code>%%exit</code>) are honored only from the top-level file; rule-level
-directives in included files apply normally. This is plain file I/O, so it works
-identically in the CLI and in a HASS add-on/native integration (the rules live
-in the mounted/accessed config directory).</p>
+directives in included files apply normally.</p>
+<p>A <code>%%%directive</code> sets a <strong>file-scoped default</strong> for a rule directive (merged
+under a per-rule <code>%%</code>, which wins). The expansion carries each line's source
+file, so <code>%%%</code> defaults are scoped to the file that declared them — an included
+file's <code>%%%silent</code> does not leak into its parent. This is plain file I/O, so it
+works identically in the CLI and in a HASS add-on/native integration (the rules
+live in the mounted/accessed config directory).</p>
 <h3 id="43-event-matching-name">4.3 Event matching (<code>#name{...}</code>)</h3>
 <p>ER7:</p>
 <pre><code class="language-lua">rule(&quot;#myEvent{x='$v&gt;8'} =&gt; log('x is %s', v)&quot;)
