@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-22
+
+### Changed
+- more examples
+- Add hassInfo()/hassVersion() (HASS get_config)
+- Cron guards: clear error when spec is not a string
+- Add %%catchup directive for missed daily fires
+- Fix @now+N daily trigger (freeze now at registration)
+
 ## [0.1.4] - 2026-12-22
 
 ### Changed
