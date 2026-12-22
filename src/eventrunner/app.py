@@ -282,7 +282,6 @@ async def run(
 
     hass_cfg = dict(config.get("hass", {}))
     runner_cfg = dict(config.get("runner", {}))
-    bindings = dict(config.get("bindings", {}))
     location = dict(config.get("location", {}))
 
     # CLI flags override the config file.
@@ -332,10 +331,6 @@ async def run(
         # ``%%exit N``: stop after N virtual hours (or 'N h/m/s' suffix).
         if exit_value is not None:
             clock_obj.call_later(parse_duration(str(exit_value)), stop.set)
-        # Seed bound entities so rules can read them immediately.
-        for entity_id in list(bindings.values()):
-            if isinstance(entity_id, str) and backend.get_state_sync(entity_id) is None:
-                backend.set_state(entity_id, "off")
         vars_file = None
         if instant:
             logger.info("[eventrunner] offline mode (FakeHass) instant")
@@ -361,7 +356,6 @@ async def run(
         logger.info("[eventrunner] connecting to %s", ws_url)
 
     er = EventRunner(backend, vars_file=vars_file)
-    er.defvars(bindings)
     er._exit_handler = stop.set  # exit(n) stops the run with that code
 
     # Fetch initial state + registries so entity/device reads resolve first.

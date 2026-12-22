@@ -52,13 +52,12 @@ like `motion:breached` fires **when that property changes** — in this case whe
 the sensor goes from safe to breached.
 
 Names resolve against the Home Assistant device name turned into `camelCase`
-(`"Kitchen light"` → `kitchenLight`), a `device_id=<uuid>` literal, or a
-`[bindings]` entry you define in `eventrunner.toml`:
+(`"Kitchen light"` → `kitchenLight`), a `device_id=<uuid>` literal, or a bare
+assignment you write in the rules file:
 
-```toml
-[bindings]
-motion = "Hallway motion"
-light  = "Hallway light"
+```text
+motion = 'Hallway motion'
+light  = 'Hallway light'
 ```
 
 ---

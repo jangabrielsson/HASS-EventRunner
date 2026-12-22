@@ -124,45 +124,44 @@ instance, no WebSocket) so development and tests are deterministic and offline.<
 </tbody>
 </table>
 <h3 id="31-binding-names--entities">3.1 Binding names → entities</h3>
-<p>ER7 binds names to devices with <code>defvars</code> (the HomeTable). The HASS equivalent
-binds dotted names to <code>entity_id</code>s:</p>
-<pre><code class="language-python">er.defvars({
-    &quot;kitchen&quot;: {
-        &quot;light&quot;:  &quot;light.kitchen&quot;,
-        &quot;motion&quot;: &quot;binary_sensor.kitchen_motion&quot;,
-    },
-    &quot;living&quot;: {&quot;light&quot;: &quot;light.living&quot;},
-})
-rule(&quot;when kitchen.motion:breached then kitchen.light:on&quot;)
+<p>ER7 binds names to devices with <code>defvars</code> (the HomeTable). HASS-EventRunner
+binds names in the rules file itself: a bare assignment is both a variable and
+a binding, so the <code>.es</code> file is the single source of truth.</p>
+<pre><code class="language-text">btn     = 'device_id=…'              -- a device
+kitchen = {light = 'light.kitchen'}  -- a nested table (room)
 </code></pre>
+<p>Shared definitions live in a separate file and are pulled in with <code>%%include</code>.</p>
 <p>A name in a rule resolves at <strong>compile/registration time</strong> (compile-time
 binding, exactly like ER7's <code>scanHead</code>), in this order:</p>
 <ol>
-<li><strong><code>defvars</code> path</strong> — walk the dotted name through the binding table. A leaf
-   string is an <code>entity_id</code>, a leaf list is a collection, a nested table is a
-   namespace. A defined binding <strong>always wins</strong>.</li>
-<li><strong>raw <code>entity_id</code></strong> — if the name isn't in <code>defvars</code> and looks like a valid
-   entity id (<code>domain.object_id</code>, exactly one dot), use it as one:
+<li><strong>script variable</strong> — a bare <code>name = '…'</code> assignment that ran earlier in
+the file (or an included file) is the most specific binding and wins first:
+<code>btn = 'device_id=…'</code> then <code>btn:central</code> triggers on that device. The value
+may be a string (device id / entity id / auto-name) or a nested table, so
+<code>kitchen = {light = 'light.kitchen'}</code> then <code>kitchen.light:on</code> walks the
+dotted path through it.</li>
+<li><strong>auto-name</strong> — the HASS device's name turned into <code>camelCase</code>
+   (<code>"Kitchen light"</code> → <code>kitchenLight</code>).</li>
+<li><strong>raw <code>entity_id</code></strong> — if the name isn't bound and looks like a valid entity
+   id (<code>domain.object_id</code>, exactly one dot), use it as one:
    <code>light.kitchen:on</code> is allowed.</li>
-<li><strong>script variable</strong> — otherwise, if a bare <code>name = '…'</code> assignment ran
-   earlier in the file, the name evaluates to its value (ER7 <code>scanHead</code>
-   evaluates the object expression): <code>btn = 'device_id=…'</code> then
-   <code>btn:central</code> triggers on that device. The value may also be a nested table,
-   so <code>kitchen = {light = 'light.kitchen'}</code> then <code>kitchen.light:on</code> walks the
-   dotted path through it (same walk as step 1, falling back to script vars).</li>
 <li><strong>variable</strong> — otherwise it's a plain variable (trigger var / global /
    local), as in ER7.</li>
 </ol>
+<p><code>defvars</code> remains as a Python-only API (ER7 parity and the test seam); it is
+not exposed through <code>eventrunner.toml</code>.</p>
 <p>This order applies when a name is the <strong>object of a <code>:prop</code> access</strong> (the
 thing left of <code>:</code>). A bare name not followed by <code>:</code> is an ordinary variable
 and never hits the binding table — same split ER7 makes between the HomeTable
 (device names) and script variables.</p>
 <p>HASS entity ids always have exactly one dot, so any dotted name with two or
-more segments (<code>kitchen.light.roof</code>) can only be a <code>defvars</code> path (or a compile
-error) — that kills most of the ambiguity. The only overlap is a one-dot name
-that is <em>both</em> a binding path and a real entity id; <code>defvars</code> wins there
-(ER7's HomeTable behaviour), and a quoted string (<code>"light.kitchen"</code>) is the
-escape hatch to force a raw entity id if it ever matters.</p>
+more segments (<code>kitchen.light.roof</code>) can only be a script-variable or <code>defvars</code>
+path (or a compile error) — that kills most of the ambiguity. The only overlap
+is a one-dot name that is <em>both</em> a binding path and a real entity id; a bound
+path wins there, and a quoted string (<code>"light.kitchen"</code>) is the escape hatch to
+force a raw entity id if it ever matters. A bare assignment in the file beats a
+<code>defvars</code> entry with the same name — the file is more specific than the config
+default.</p>
 <h3 id="32-property-vocabulary">3.2 Property vocabulary</h3>
 <p><code>obj:prop</code> reads/writes go through an adapter layer (ER7's <code>Props.lua</code> /
 <code>addStdProp</code>, in Python). The MVP ships a small table; anything unknown falls
@@ -348,8 +347,9 @@ hashing problem), and it mirrors HASS's device registry exactly. Users normally
 (<code>{id, name, area, entities}</code>) plus a generated identifier derived from the
 device name — non-identifier characters stripped, camelCase where appropriate,
 collisions disambiguated with a suffix.</p>
-<p><code>defvars</code> remains the manual override layer. Helpers let users build mappings at
-a higher level without touching ids:</p>
+<p>A bare assignment in the rules file overrides an auto-name; <code>defvars</code> remains a
+Python-only override layer. Helpers let users build mappings at a higher level
+without touching ids:</p>
 <pre><code class="language-text">er.device('outdoorSensor')               -&gt; 'device_id=…'
 er.devices(name='outdoor')               -&gt; ['device_id=…', …]
 er.devices(room='garden')                -&gt; ['device_id=…', …]
@@ -800,8 +800,8 @@ condensed list of what's locked.</p>
 <p>Locked 2026-12-18:</p>
 <ol>
 <li><strong>Package name</strong> — <code>eventrunner</code>.</li>
-<li><strong>Binding</strong> — both <code>defvars</code> paths and raw <code>entity_id</code>s; <code>defvars</code> takes
-   precedence (§3.1).</li>
+<li><strong>Binding</strong> — <code>.es</code> script variables, auto-names, and raw <code>entity_id</code>s;
+   <code>defvars</code> is a Python-only seam (§3.1).</li>
 <li><strong>Value semantics</strong> — lenient: coerce to numbers where possible, else the
    raw string; comparisons coerce too (§3.2).</li>
 <li><strong>Time</strong> — runtime-owned scheduler (not HASS <code>time_changed</code>); virtual clock

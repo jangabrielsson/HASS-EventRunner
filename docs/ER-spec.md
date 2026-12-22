@@ -63,37 +63,36 @@ instance, no WebSocket) so development and tests are deterministic and offline.
 
 ### 3.1 Binding names → entities
 
-ER7 binds names to devices with `defvars` (the HomeTable). The HASS equivalent
-binds dotted names to `entity_id`s:
+ER7 binds names to devices with `defvars` (the HomeTable). HASS-EventRunner
+binds names in the rules file itself: a bare assignment is both a variable and
+a binding, so the `.es` file is the single source of truth.
 
-```python
-er.defvars({
-    "kitchen": {
-        "light":  "light.kitchen",
-        "motion": "binary_sensor.kitchen_motion",
-    },
-    "living": {"light": "light.living"},
-})
-rule("when kitchen.motion:breached then kitchen.light:on")
+```text
+btn     = 'device_id=…'              -- a device
+kitchen = {light = 'light.kitchen'}  -- a nested table (room)
 ```
+
+Shared definitions live in a separate file and are pulled in with `%%include`.
 
 A name in a rule resolves at **compile/registration time** (compile-time
 binding, exactly like ER7's `scanHead`), in this order:
 
-1. **`defvars` path** — walk the dotted name through the binding table. A leaf
-   string is an `entity_id`, a leaf list is a collection, a nested table is a
-   namespace. A defined binding **always wins**.
-2. **raw `entity_id`** — if the name isn't in `defvars` and looks like a valid
-   entity id (`domain.object_id`, exactly one dot), use it as one:
+1. **script variable** — a bare ``name = '…'`` assignment that ran earlier in
+the file (or an included file) is the most specific binding and wins first:
+``btn = 'device_id=…'`` then `btn:central` triggers on that device. The value
+may be a string (device id / entity id / auto-name) or a nested table, so
+``kitchen = {light = 'light.kitchen'}`` then `kitchen.light:on` walks the
+dotted path through it.
+2. **auto-name** — the HASS device's name turned into `camelCase`
+   (`"Kitchen light"` → `kitchenLight`).
+3. **raw `entity_id`** — if the name isn't bound and looks like a valid entity
+   id (`domain.object_id`, exactly one dot), use it as one:
    `light.kitchen:on` is allowed.
-3. **script variable** — otherwise, if a bare ``name = '…'`` assignment ran
-   earlier in the file, the name evaluates to its value (ER7 `scanHead`
-   evaluates the object expression): ``btn = 'device_id=…'`` then
-   `btn:central` triggers on that device. The value may also be a nested table,
-   so ``kitchen = {light = 'light.kitchen'}`` then `kitchen.light:on` walks the
-   dotted path through it (same walk as step 1, falling back to script vars).
 4. **variable** — otherwise it's a plain variable (trigger var / global /
    local), as in ER7.
+
+`defvars` remains as a Python-only API (ER7 parity and the test seam); it is
+not exposed through `eventrunner.toml`.
 
 This order applies when a name is the **object of a `:prop` access** (the
 thing left of `:`). A bare name not followed by `:` is an ordinary variable
@@ -101,11 +100,13 @@ and never hits the binding table — same split ER7 makes between the HomeTable
 (device names) and script variables.
 
 HASS entity ids always have exactly one dot, so any dotted name with two or
-more segments (`kitchen.light.roof`) can only be a `defvars` path (or a compile
-error) — that kills most of the ambiguity. The only overlap is a one-dot name
-that is *both* a binding path and a real entity id; `defvars` wins there
-(ER7's HomeTable behaviour), and a quoted string (`"light.kitchen"`) is the
-escape hatch to force a raw entity id if it ever matters.
+more segments (`kitchen.light.roof`) can only be a script-variable or `defvars`
+path (or a compile error) — that kills most of the ambiguity. The only overlap
+is a one-dot name that is *both* a binding path and a real entity id; a bound
+path wins there, and a quoted string (`"light.kitchen"`) is the escape hatch to
+force a raw entity id if it ever matters. A bare assignment in the file beats a
+`defvars` entry with the same name — the file is more specific than the config
+default.
 
 ### 3.2 Property vocabulary
 
@@ -240,8 +241,9 @@ Startup builds a device table from the registries: one entry per HASS device
 device name — non-identifier characters stripped, camelCase where appropriate,
 collisions disambiguated with a suffix.
 
-`defvars` remains the manual override layer. Helpers let users build mappings at
-a higher level without touching ids:
+A bare assignment in the rules file overrides an auto-name; `defvars` remains a
+Python-only override layer. Helpers let users build mappings at a higher level
+without touching ids:
 
 ```text
 er.device('outdoorSensor')               -> 'device_id=…'
@@ -699,8 +701,8 @@ condensed list of what's locked.
 Locked 2026-12-18:
 
 1. **Package name** — `eventrunner`.
-2. **Binding** — both `defvars` paths and raw `entity_id`s; `defvars` takes
-   precedence (§3.1).
+2. **Binding** — `.es` script variables, auto-names, and raw `entity_id`s;
+   `defvars` is a Python-only seam (§3.1).
 3. **Value semantics** — lenient: coerce to numbers where possible, else the
    raw string; comparisons coerce too (§3.2).
 4. **Time** — runtime-owned scheduler (not HASS `time_changed`); virtual clock

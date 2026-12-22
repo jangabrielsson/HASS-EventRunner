@@ -12,3 +12,15 @@ frontend:
 automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
+
+# Serve TTS/media URLs on an address the Sonos devices can reach.
+# The container is NAT'd (192.168.64.x); the Sonos is on 192.168.50.x.
+homeassistant:
+  internal_url: "http://192.168.50.221:8123"
+
+sonos:
+  media_player:
+    hosts:
+      - 192.168.50.223   # Kontor
+      - 192.168.50.5     # Vardagsrum
+      

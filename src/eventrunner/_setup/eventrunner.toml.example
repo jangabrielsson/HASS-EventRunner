@@ -10,10 +10,6 @@
 rules_file = "rules.es"      # where your EventScript rules live
 # vars_file = "vars.json"    # persistent $var storage (optional)
 
-# Optional: entity bindings (names used in rules).
-# [bindings]
-# light = "light.kitchen"
-
 # Optional: coordinates for sunrise/sunset.
 # [location]
 # latitude = 59.33

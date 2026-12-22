@@ -876,11 +876,11 @@ class EventRunner:
             json.dump(self._local_vars, fh, indent=2)
 
     def _resolve_entities(self, name: str) -> list[str]:
-        value = self._bindings.get(name)
+        value = self._script_vars.get(name)  # file assignment overrides config
+        if value is None:
+            value = self._bindings.get(name)
         if value is None and "." in name:
             value = self._lookup_binding(name.split("."))
-        if value is None:
-            value = self._script_vars.get(name)  # bare name assigned earlier
         if value is None:
             return [name]  # raw entity_id fallback (spec §3.1)
         if isinstance(value, (list, tuple)):
@@ -892,13 +892,14 @@ class EventRunner:
     def _lookup_binding(self, parts: list[str]) -> Any:
         """Walk a dotted path (``kitchen.sensor``) through nested tables.
 
-        The head may be a ``[bindings]`` entry or a bare-assigned script var
-        holding a dict/Table. Returns ``None`` when the head is undefined, so
-        the caller falls back to treating the dotted path as a raw entity id.
+        The head may be a bare-assigned script var (the primary binding) or a
+        ``defvars`` (Python API) entry holding a dict/Table. Returns ``None``
+        when the head is undefined, so the caller falls back to treating the
+        dotted path as a raw entity id.
         """
-        value = self._bindings.get(parts[0])
+        value = self._script_vars.get(parts[0])  # file assignment overrides config
         if value is None:
-            value = self._script_vars.get(parts[0])  # bare name assigned earlier
+            value = self._bindings.get(parts[0])
         for part in parts[1:]:
             if isinstance(value, dict):
                 value = value.get(part)
@@ -912,11 +913,11 @@ class EventRunner:
         """Resolve a name to a device: a ``device_id=`` literal/binding or an auto-name."""
         if isinstance(name, str) and name.startswith("device_id="):
             return self._device_table.by_id(name)
-        value = self._bindings.get(name)
+        value = self._script_vars.get(name)  # file assignment overrides config
+        if value is None:
+            value = self._bindings.get(name)
         if value is None and isinstance(name, str) and "." in name:
             value = self._lookup_binding(name.split("."))
-        if value is None:
-            value = self._script_vars.get(name)  # bare name assigned earlier
         if isinstance(value, str):
             if value.startswith("device_id="):
                 return self._device_table.by_id(value)
@@ -963,9 +964,9 @@ class EventRunner:
         device = self._resolve_device(obj)
         if device is not None:
             return device.id
-        value = self._bindings.get(obj)
+        value = self._script_vars.get(obj)  # file assignment overrides config
         if value is None:
-            value = self._script_vars.get(obj)  # bare name assigned earlier
+            value = self._bindings.get(obj)
         return value if isinstance(value, str) else obj
 
     def _reduce_list(self, names: list[str], name: str) -> Any:

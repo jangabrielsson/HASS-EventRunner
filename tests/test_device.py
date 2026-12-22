@@ -213,6 +213,27 @@ def test_device_facet_auto_name():
     run(main())
 
 
+def test_file_assignment_overrides_config_binding():
+    # A bare assignment in the rules file is more specific than a config
+    # [bindings] entry for the same name, so it must win.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_entity("media_player.sonos", device_id="dev1")
+        b.register_device("dev1", name="Vardagsrum")
+        b.register_entity("media_player.demo", device_id="dev2")
+        b.register_device("dev2", name="MyPlayer")
+        await er.refresh_registry()
+        er.defvars({"player": "MyPlayer"})       # config [bindings]
+        er.eval("player = 'device_id=dev1'")      # file assignment
+
+        dev = er._resolve_device("player")
+        assert dev is not None and dev.id == "device_id=dev1"
+        assert er._target_entities("player") == ["media_player.sonos"]
+
+    run(main())
+
+
 def test_climate_device_temp_facet():
     # a climate device's temp facet reads current_temperature, not the state
     # (the climate state is the HVAC mode, e.g. "heat").

@@ -1,5 +1,6 @@
 -- EventRunner test app — EventScript rules.
--- Bindings (motion / light / button) come from eventrunner.toml [bindings].
+-- Bind names in this file (a bare assignment is a binding), e.g.:
+--   motion = 'binary_sensor.virtual_device_1'
 
 -- #startup => syslog('HASS')
 

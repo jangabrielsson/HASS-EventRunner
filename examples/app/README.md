@@ -18,7 +18,7 @@ in the HASS UI and watch the rules fire in the console.
 
 ## Files
 
-- `eventrunner.toml` — HASS connection + bindings + runner settings.
+- `eventrunner.toml` — HASS connection + runner settings.
 - `rules.es` — EventScript rules (one per line, `--` comments).
 
 ## Config reference (TOML)
@@ -31,10 +31,7 @@ token = "..."          # or token_file = "path/to/token"
 [runner]
 rules_file = "rules.es"
 vars_file = ".eventrunner-vars.json"   # persisted $$var store
-
-[bindings]              # defvars: name -> entity_id
-motion = "binary_sensor.virtual_device_1"
-
-[globals]               # $name -> input helper entity_id
-vacationMode = "input_boolean.vacation_mode"
 ```
+
+Device names are bound in the `.es` file (a bare assignment is a binding);
+share them across files with `%%include`.

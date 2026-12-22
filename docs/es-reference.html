@@ -168,20 +168,19 @@ light:on                   -- turn the light on
 <p>Resolution order (first match wins):</p>
 <ol>
 <li><code>device_id=&lt;uuid&gt;</code> — a literal Home Assistant device id.</li>
+<li>a bare-assigned variable (§7) — <code>player = 'device_id=…'</code> in the rules file.</li>
 <li>an <strong>auto-name</strong> — the device's name turned into <code>camelCase</code>
    (<code>"Bedroom light"</code> → <code>bedroomLight</code>).</li>
-<li>a <code>[bindings]</code> entry from <code>eventrunner.toml</code>.</li>
-<li>a bare-assigned variable (§7).</li>
 <li>a raw entity id, written <strong>quoted</strong> — <code>'light.kitchen'</code>.</li>
 </ol>
 <p>A bare <code>light.kitchen</code> is <strong>not</strong> a raw entity id: the dot is table access
 (<code>kitchen</code> key of the <code>light</code> table). Quote it to force the literal entity id.</p>
-<p>You can bind a friendlier name in the config file:</p>
-<pre><code class="language-toml">[bindings]
-bedroom = &quot;Bedroom light&quot;
-</code></pre>
-<p>or in the rules file:</p>
+<p>Bind a friendlier name in the rules file:</p>
 <pre><code class="language-text">bedroom = 'Bedroom light'
+bedroom:on
+</code></pre>
+<p>To share names across files, keep them in a separate file and <code>%%include</code> it:</p>
+<pre><code class="language-text">%%include devices.es
 bedroom:on
 </code></pre>
 <h3 id="property-vocabulary">Property vocabulary</h3>
@@ -737,9 +736,6 @@ vars_file = &quot;.eventrunner-vars.json&quot;
 [location]
 latitude = 59.3293
 longitude = 18.0686                # for sunrise/sunset/dawn/dusk
-
-[bindings]
-bedroom = &quot;Bedroom light&quot;
 </code></pre>
 <p>Run with <code>eventrunner run config.toml</code> (add <code>--offline</code> to use the in-process
 fake HASS and the virtual clock) or <code>eventrunner compile rules.es</code> to inspect

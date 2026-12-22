@@ -142,26 +142,25 @@ light:on                   -- turn the light on
 Resolution order (first match wins):
 
 1. `device_id=<uuid>` — a literal Home Assistant device id.
-2. an **auto-name** — the device's name turned into `camelCase`
+2. a bare-assigned variable (§7) — `player = 'device_id=…'` in the rules file.
+3. an **auto-name** — the device's name turned into `camelCase`
    (`"Bedroom light"` → `bedroomLight`).
-3. a `[bindings]` entry from `eventrunner.toml`.
-4. a bare-assigned variable (§7).
-5. a raw entity id, written **quoted** — `'light.kitchen'`.
+4. a raw entity id, written **quoted** — `'light.kitchen'`.
 
 A bare `light.kitchen` is **not** a raw entity id: the dot is table access
 (`kitchen` key of the `light` table). Quote it to force the literal entity id.
 
-You can bind a friendlier name in the config file:
-
-```toml
-[bindings]
-bedroom = "Bedroom light"
-```
-
-or in the rules file:
+Bind a friendlier name in the rules file:
 
 ```text
 bedroom = 'Bedroom light'
+bedroom:on
+```
+
+To share names across files, keep them in a separate file and `%%include` it:
+
+```text
+%%include devices.es
 bedroom:on
 ```
 
@@ -560,9 +559,6 @@ vars_file = ".eventrunner-vars.json"
 [location]
 latitude = 59.3293
 longitude = 18.0686                # for sunrise/sunset/dawn/dusk
-
-[bindings]
-bedroom = "Bedroom light"
 ```
 
 Run with `eventrunner run config.toml` (add `--offline` to use the in-process

@@ -16,3 +16,5 @@ log.yellow('HASS currency: %s', hass.currency)
 
 -- show a home table with the installed devices ( <room>.<device>)
 hometable()
+
+listdevices(true)

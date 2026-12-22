@@ -17,7 +17,7 @@
         "${file}"
       ],
       "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
+      "console": "internalConsole",
       "justMyCode": false
     },
     {
@@ -33,7 +33,7 @@
         "--offline"
       ],
       "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
+      "console": "internalConsole",
       "justMyCode": false
     },
     {

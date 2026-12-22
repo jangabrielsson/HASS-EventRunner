@@ -21,13 +21,3 @@ vars_file = ".eventrunner-vars.json"   # persisted $var store (auto-created)
 latitude = 59.3293
 longitude = 18.0686
 
-[bindings]
-# Bind names to devices by auto-name (derived from the HASS device name).
-# Alternatives: use the literal 'device_id=<uuid>' form, or drop [bindings]
-# entirely and use the auto-names (virtualDevice1, …) directly in rules.
-motion = "MySensor"
-light  = "MyLight"
-button = "MyButton"
-switch = "MySwitch"
-player = "MyPlayer"
-
