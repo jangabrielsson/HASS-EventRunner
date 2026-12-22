@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-22
+
+### Changed
+- Bind names in .es files; drop [bindings] from eventrunner.toml
+- Add service('domain.service', data) raw HASS service call
+- Classify media_player as primary (value facet) over Sonos sub-switches
+- Fix device-name resolution shadowed by hometable room Tables
+- Add docker-compose.yml for HASS (Linux/Docker Desktop)
+
 ## [0.1.5] - 2026-12-22
 
 ### Changed
