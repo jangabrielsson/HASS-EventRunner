@@ -670,6 +670,13 @@ local v = {1, 2, name='x'}   -- mixed
 </code></pre>
 <p>Index with <code>t[1]</code> or <code>t.name</code>; use <code>pairs(t)</code>/<code>ipairs(t)</code> in <code>for</code> loops.
 <code>size(t)</code> counts elements.</p>
+<p>A large table is often spread over several lines (the generated <code>hometable()</code>
+uses this form). The closing <code>}</code> may sit at the left margin or be indented —
+both read as the same table — and a trailing comma on the last entry is ok:</p>
+<pre><code class="language-text">vardagsrum = {
+  vardagsrum = 'device_id=…',
+}
+</code></pre>
 <hr />
 <h2 id="10-the-event-variable-and-trigger">10. The <code>event</code> variable and <code>:trigger</code></h2>
 <p>Inside a rule action, <strong><code>event</code></strong> is the triggering event.</p>

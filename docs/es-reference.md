@@ -470,6 +470,16 @@ local v = {1, 2, name='x'}   -- mixed
 Index with `t[1]` or `t.name`; use `pairs(t)`/`ipairs(t)` in `for` loops.
 `size(t)` counts elements.
 
+A large table is often spread over several lines (the generated `hometable()`
+uses this form). The closing `}` may sit at the left margin or be indented —
+both read as the same table — and a trailing comma on the last entry is ok:
+
+```text
+vardagsrum = {
+  vardagsrum = 'device_id=…',
+}
+```
+
 ---
 
 ## 10. The `event` variable and `:trigger`

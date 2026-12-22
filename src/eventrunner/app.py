@@ -67,17 +67,20 @@ def read_rules(path: str | Path) -> RulesFile:
       - ``%%%directive`` sets a file-scoped **default** for a rule directive
         (``%%%silent``, ``%%%group NAME``), overridden by a per-rule ``%%``.
       - A rule begins at column 0; indented lines continue it (multi-line).
+        A column-0 line also continues the rule while brackets (``{[(`) are
+        still open, so a closing ``}`` may sit at column 0.
       - Blank lines and ``--`` comments are ignored.
     """
     rules: list[tuple[str, dict[str, Any]]] = []
     settings: dict[str, Any] = {}
     pending: dict[str, Any] = {}
     lines: list[str] = []
+    depth = 0
     file_defaults: dict[Path, dict[str, Any]] = {}
     current_file: Path | None = None
 
     def emit() -> None:
-        nonlocal lines, pending
+        nonlocal lines, pending, depth
         if lines:
             source = "\n".join(_strip_comment(line.strip()) for line in lines)
             base = file_defaults.get(current_file, {}) if current_file else {}
@@ -86,6 +89,7 @@ def read_rules(path: str | Path) -> RulesFile:
             rules.append((source, opts))
             lines = []
             pending = {}
+            depth = 0
 
     for file, raw in _expand_includes(path):
         if file != current_file:
@@ -116,9 +120,16 @@ def read_rules(path: str | Path) -> RulesFile:
             if not lines:
                 raise ValueError(f"continuation line without a rule: {stripped!r}")
             lines.append(stripped)
+            depth += _bracket_depth(stripped)
         else:
-            emit()  # new first-column line starts a new rule
-            lines.append(stripped)
+            if depth > 0:
+                # still inside an open bracket — a column-0 line continues it
+                lines.append(stripped)
+                depth += _bracket_depth(stripped)
+            else:
+                emit()  # new first-column line starts a new rule
+                lines.append(stripped)
+                depth = _bracket_depth(stripped)
     emit()
     return RulesFile(settings, rules)
 
@@ -167,6 +178,34 @@ def _strip_comment(line: str) -> str:
         elif ch == "-" and line[i : i + 2] == "--":
             return line[:i].rstrip()
     return line
+
+
+def _bracket_depth(text: str) -> int:
+    """Net unclosed ``{([`` minus ``})]`` depth (string- and comment-aware).
+
+    Used to tell whether a column-0 line still belongs to a multi-line
+    statement: a closing ``}`` at column 0 continues the open table instead of
+    starting a new (unparseable) rule.
+    """
+    depth = 0
+    quote: str | None = None
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote is not None:
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "-" and text[i : i + 2] == "--":
+            break  # rest of the line is a comment
+        elif ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth -= 1
+        i += 1
+    return depth
 
 
 def _expand_includes(

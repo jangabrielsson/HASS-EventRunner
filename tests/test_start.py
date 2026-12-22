@@ -47,6 +47,23 @@ def test_read_rules_directives_and_multiline(tmp_path):
     ]
 
 
+def test_read_rules_column0_closing_brace(tmp_path):
+    # A closing } at column 0 continues the open table instead of starting a
+    # new rule — the Python/C style is accepted, not just the indented form.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "vardagsrum = {\n"
+        "  vardagsrum = 'device_id=abc'\n"
+        "}\n"
+        "player = 'device_id=xyz'\n"
+    )
+    rules = read_rules(f).rules
+    assert rules == [
+        ("vardagsrum = {\nvardagsrum = 'device_id=abc'\n}", {}),
+        ("player = 'device_id=xyz'", {}),
+    ]
+
+
 def test_read_rules_verbosity(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")
