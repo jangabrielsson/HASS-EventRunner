@@ -780,9 +780,9 @@ class EventRunner:
         """Log (and return) a hometable grouping devices by room.
 
         Each room becomes a top-level assignment (``livingRoom = { … }``) whose
-        keys are the auto-generated device identifiers and whose values are the
-        ``device_id=…`` strings, so ``livingRoom.kitchenLight:isOn`` resolves as
-        a dotted path. Rooms without an area use ``noRoom``.
+        keys are the device names (sanitized, deduped **within the room**) and
+        whose values are the ``device_id=…`` strings, so ``kitchen.light:isOn``
+        resolves as a dotted path. Rooms without an area use ``noRoom``.
         """
         by_room: dict[str, list[Device]] = {}
         for dev in self._device_table.all():
@@ -790,21 +790,28 @@ class EventRunner:
             by_room.setdefault(room, []).append(dev)
 
         lines = ["-- hometable (grouped by room)"]
-        used: set[str] = set()
+        used_rooms: set[str] = set()
         for room in sorted(by_room):
-            identifier = to_identifier(room)
-            base = identifier
+            room_id = to_identifier(room)
+            base = room_id
             i = 2
-            while identifier in used:
-                identifier = f"{base}_{i}"
+            while room_id in used_rooms:
+                room_id = f"{base}_{i}"
                 i += 1
-            used.add(identifier)
-            lines.append(f"{identifier} = {{")
+            used_rooms.add(room_id)
+            lines.append(f"{room_id} = {{")
+            used_devices: set[str] = set()
             for dev in sorted(by_room[room], key=lambda d: d.name):
-                dev_identifier = self._device_table.identifier_of(dev)
+                dev_id = to_identifier(dev.name)
+                base = dev_id
+                i = 2
+                while dev_id in used_devices:
+                    dev_id = f"{base}_{i}"
+                    i += 1
+                used_devices.add(dev_id)
                 dev_type = dev.primary_type()
                 comment = f"  -- {dev_type}" if dev_type else ""
-                lines.append(f"  {dev_identifier} = {dev.id!r},{comment}")
+                lines.append(f"  {dev_id} = {dev.id!r},{comment}")
             lines.append("}")
 
         text = "\n".join(lines)
@@ -927,19 +934,33 @@ class EventRunner:
         return value if isinstance(value, str) else obj
 
     def _reduce_list(self, names: list[str], name: str) -> Any:
-        """Read a property across a list of entities with ER7's reduce semantics.
+        """Read a property across a list of entity/device references (reduce).
 
         ``mapAnd``/``mapOr`` props reduce to a bool; anything else maps to a
-        1-based list of per-entity values.
+        1-based list of per-entity values. Each item may be an entity reference
+        (raw id / binding) or a device reference (``device_id=…`` / auto-name /
+        dotted room.device path), resolved through its facet like ``:prop`` on a
+        single device.
         """
-        entities: list[str] = []
+        reads: list[tuple[str, str]] = []  # (entity_id, read_prop)
         for item in names:
-            entities.extend(self._resolve_entities(item))
+            device = self._resolve_device(item)
+            if device is not None:
+                entity = device.facet_entity(name)
+                if entity is not None:
+                    reads.append((entity, facet_property(name)))
+                else:
+                    entity = device.primary_entity()
+                    if entity is not None:
+                        reads.append((entity, name))
+            else:
+                for entity in self._resolve_entities(item):
+                    reads.append((entity, name))
         if name in _LIST_ANY:
-            return any(self._read_prop(e, name) for e in entities)
+            return any(self._read_prop(e, p) for e, p in reads)
         if name in _LIST_ALL:
-            return all(self._read_prop(e, name) for e in entities)
-        return Table([self._read_prop(e, name) for e in entities], {})
+            return all(self._read_prop(e, p) for e, p in reads)
+        return Table([self._read_prop(e, p) for e, p in reads], {})
 
     def _get_prop(self, obj: str, name: str) -> Any:
         if isinstance(obj, (list, tuple)):

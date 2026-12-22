@@ -109,18 +109,21 @@ class FakeHass(HassBackend):
     def seed_demo_house(self) -> None:
         """Register a small demo house: rooms, devices, entities, initial states.
 
-        Gives the offline backend a realistic device table (lights, motion
-        sensors, climate + batteries) so ``listdevices()`` / ``hometable()`` and
-        device rules have something to act on.
+        Two lights and two motion sensors (one per room) exercise list ``:prop``
+        aggregation (``{kitchen.light, livingRoom.light}:isOn``), plus a
+        thermostat with a battery for ``:temp``/``:bat``.
         """
         self.register_area("living_room", "Living room")
         self.register_area("kitchen", "Kitchen")
 
-        self.register_device("dev_kitchen_light", name="Kitchen light", area_id="kitchen")
+        self.register_device("dev_kitchen_light", name="Light", area_id="kitchen")
         self.register_entity("light.kitchen", device_id="dev_kitchen_light")
-        self.register_entity("sensor.kitchen_battery", device_id="dev_kitchen_light", device_class="battery")
+        self.register_device("dev_kitchen_motion", name="Motion", area_id="kitchen")
+        self.register_entity("binary_sensor.kitchen_motion", device_id="dev_kitchen_motion", device_class="motion")
 
-        self.register_device("dev_living_motion", name="Living motion", area_id="living_room")
+        self.register_device("dev_living_light", name="Light", area_id="living_room")
+        self.register_entity("light.living", device_id="dev_living_light")
+        self.register_device("dev_living_motion", name="Motion", area_id="living_room")
         self.register_entity("binary_sensor.living_motion", device_id="dev_living_motion", device_class="motion")
 
         self.register_device("dev_thermostat", name="Thermostat", area_id="living_room")
@@ -128,11 +131,11 @@ class FakeHass(HassBackend):
         self.register_entity("sensor.thermostat_battery", device_id="dev_thermostat", device_class="battery")
 
         self.set_state("light.kitchen", "off")
-        self.set_state("sensor.kitchen_battery", "80")
-        self.set_state("binary_sensor.living_motion", "off")
+        self.set_state("light.living", "on")
+        self.set_state("binary_sensor.kitchen_motion", "off")
+        self.set_state("binary_sensor.living_motion", "on")
         self.set_state("climate.living", "heat", {"current_temperature": 21.5})
         self.set_state("sensor.thermostat_battery", "60")
-
 
     async def get_entity_registry(self) -> dict[str, dict[str, Any]]:
         return {eid: dict(e) for eid, e in self._registry.items()}

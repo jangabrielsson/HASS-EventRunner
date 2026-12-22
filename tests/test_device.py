@@ -28,12 +28,15 @@ def test_demo_house_end_to_end():
         er = EventRunner()
         er.backend.seed_demo_house()
         await er.refresh_registry()
+        er.eval(er.make_hometable())  # create the room script vars
 
-        assert er.list_devices(False) == 3
-        assert er.eval("return kitchenLight:isOn") is False
-        assert er.eval("return kitchenLight:bat") == 80
-        assert er.eval("return livingMotion:breached") is False
-        assert er.eval("return thermostat:temp") == 21.5
+        assert er.list_devices(False) == 5
+        assert er.eval("return kitchen.light:isOn") is False
+        assert er.eval("return livingRoom.light:isOn") is True
+        assert er.eval("return {kitchen.light, livingRoom.light}:isOn") is True
+        assert er.eval("return {kitchen.motion, livingRoom.motion}:breached") is True
+        assert er.eval("return livingRoom.thermostat:temp") == 21.5
+        assert er.eval("return livingRoom.thermostat:bat") == 60
 
     run(main())
 
