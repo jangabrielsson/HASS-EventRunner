@@ -26,7 +26,7 @@ jobs:
       # Auth: VSCE_PAT — an organization-scoped marketplace PAT (scoped to
       # one Azure DevOps organization, scope "Marketplace -> Manage"), NOT a
       # global PAT ("All accessible organizations").
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
