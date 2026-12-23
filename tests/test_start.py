@@ -224,7 +224,7 @@ def test_register_bare_expression(caplog):
             ("#fact{n='$n>0',v='$v'} => post(#fact{n=n-1,v=n*v})", {}),
             ("log('after')", {}),
         ]:
-            _register(er, source, opts)
+            await _register(er, source, opts)
         await drain(30)
         assert er.localVars.result == 120
 
@@ -238,8 +238,8 @@ def test_register_silent_rule_logs_nothing(caplog):
 
     async def main():
         er = EventRunner()
-        _register(er, "go == 1 => log('x')", {"verbosity": "silent"})
-        _register(er, "go == 2 => log('y')", {})
+        await _register(er, "go == 1 => log('x')", {"verbosity": "silent"})
+        await _register(er, "go == 2 => log('y')", {})
         await drain()
 
     run(main())
@@ -256,7 +256,7 @@ def test_register_bad_source_logs_clean_error(caplog):
 
     async def main():
         er = EventRunner()
-        _register(er, "@sunset &k day('mon') => log('Monday!')", {})
+        await _register(er, "@sunset &k day('mon') => log('Monday!')", {})
         await drain()
 
     run(main())
@@ -265,6 +265,31 @@ def test_register_bad_source_logs_clean_error(caplog):
     assert any("Expected '=>'" in m for m in messages)
     assert any("^" in m for m in messages)
     assert not any("Traceback" in m for m in messages)
+
+
+def test_register_bare_action_is_awaited():
+    # A bare :action statement (no =>) must actually run its async service call.
+    async def main():
+        er = EventRunner()
+        calls = []
+        orig = er.backend.call_service
+
+        async def spy(d, s, data):
+            calls.append((d, s, data))
+            return await orig(d, s, data)
+
+        er.backend.call_service = spy
+        er.backend.register_device("dev1", name="Speaker")
+        er.backend.register_entity("media_player.speaker", device_id="dev1")
+        await er.refresh_registry()
+
+        await _register(er, "sp = 'device_id=dev1'", {})
+        await _register(er, "sp:play", {})
+        assert calls == [
+            ("media_player", "media_play", {"entity_id": "media_player.speaker"})
+        ]
+
+    run(main())
 
 
 def test_shutdown_clears_registries():

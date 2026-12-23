@@ -1,8 +1,7 @@
 -- EventRunner test app — EventScript rules.
--- Bind names in this file (a bare assignment is a binding), e.g.:
---   motion = 'binary_sensor.virtual_device_1'
-
--- #startup => syslog('HASS')
+-- Bind names to entities (a bare assignment is a binding; names are strings).
+motion = 'binary_sensor.kitchen_motion'
+light  = 'light.kitchen'
 
 -- Run once when EventRunner starts.
 #startup => log('eventrunner started')
@@ -21,14 +20,18 @@ motion:breached =>
 -- Log every light state change.
 light:value => log('light changed: %s', light:value)
 
--- Log when the button is pressed, and breach the motion for testing.
-button:value => log('button pressed: %s', button:value)
-button:value => motion:value = true
-
 -- Heartbeat every minute.
 @@00:00:30 => log.yellow('eventrunner heartbeat')
 
---#eventrunner_button_pressed{button_id='$b'} => log('button %s pressed', b)
+-- The button / switch / player rules below need a real device. Bind them, e.g.:
+--   button = 'sensor.hue_tap_dial_switch_1'
+--   switch = 'switch.living_room'
+--   player = 'media_player.vardagsrum_vardagsrum'
+-- button:value => log('button pressed: %s', button:value)
+-- button:value => motion:value = true
+-- switch:isOn => log('switch is on'); wait(3sec); switch:off
+-- switch:isOff => log('switch is off')
+-- player:volume => log('player volume: %s', player:volume)
 
 #eventrunner_button_pressed{button_id='$b'} => post(#device{id='b1',property='centralSceneEvent',value={keyId=b,keyAttr='Pressed'}})
 
@@ -44,9 +47,5 @@ button:value => motion:value = true
 
 log.red('Rudolph the Red-Nosed Reindeer')
 
-switch:isOn => log('switch is on'); wait(3sec); switch:off
-switch:isOff => log('switch is off')
-
-player:volume => log('player volume: %s', player:volume)
-'b1':central.keyId == 2 => player:toggle
-'b1':central.keyId == 3 => player:volume = 60
+-- 'b1':central.keyId == 2 => player:toggle
+-- 'b1':central.keyId == 3 => player:volume = 60

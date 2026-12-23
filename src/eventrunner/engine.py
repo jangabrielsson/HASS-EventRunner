@@ -77,3 +77,17 @@ class Evaluator:
     def compile_to_python(self, source: str) -> str:
         """Return the generated Python source for ``source`` (for debugging)."""
         return codegen.generate(parser.parse(source))
+
+    def compile_to_python_async(self, source: str) -> str:
+        """Return the async generated Python source (``async def _script``)."""
+        return codegen.generate_async(parser.parse(source))
+
+    async def eval_async(self, source: str, env: Any = None) -> Any:
+        """Parse, compile, and run ``source`` as async; await async actions."""
+        py_src = self.compile_to_python_async(source)
+        namespace = dict(self.builtins)
+        exec(compile(py_src, "<event-script>", "exec"), namespace)
+        fn = namespace["_script"]
+        if env is None:
+            env = _SimpleEnv(self.builtins)
+        return _first_value(await fn(env))

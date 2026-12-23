@@ -63,12 +63,12 @@ motion), turn the light on:</p>
 <p><code>motion</code> and <code>light</code> are the names you gave the devices. A <code>:prop</code> condition
 like <code>motion:breached</code> fires <strong>when that property changes</strong> — in this case when
 the sensor goes from safe to breached.</p>
-<p>Names resolve against the Home Assistant device name turned into <code>camelCase</code>
-(<code>"Kitchen light"</code> → <code>kitchenLight</code>), a <code>device_id=&lt;uuid&gt;</code> literal, or a bare
-assignment you write in the rules file:</p>
-<pre><code class="language-text">motion = 'Hallway motion'
-light  = 'Hallway light'
+<p>Names are bound as variables in the rules file — assign each a device string:</p>
+<pre><code class="language-text">motion = 'Hallway motion'        -- a device name
+light  = 'light.hallway'         -- or a raw entity id
 </code></pre>
+<p>A quoted string also works inline: <code>'Hallway motion':breached =&gt;
+'light.hallway':on</code>.</p>
 <hr />
 <h2 id="3-turning-it-off-again-after-a-delay">3. Turning it off again after a delay</h2>
 <p>Add a pause, then turn it off:</p>

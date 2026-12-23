@@ -51,14 +51,15 @@ motion:breached => light:on
 like `motion:breached` fires **when that property changes** — in this case when
 the sensor goes from safe to breached.
 
-Names resolve against the Home Assistant device name turned into `camelCase`
-(`"Kitchen light"` → `kitchenLight`), a `device_id=<uuid>` literal, or a bare
-assignment you write in the rules file:
+Names are bound as variables in the rules file — assign each a device string:
 
 ```text
-motion = 'Hallway motion'
-light  = 'Hallway light'
+motion = 'Hallway motion'        -- a device name
+light  = 'light.hallway'         -- or a raw entity id
 ```
+
+A quoted string also works inline: `'Hallway motion':breached =>
+'light.hallway':on`.
 
 ---
 

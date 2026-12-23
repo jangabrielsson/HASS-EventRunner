@@ -17,6 +17,9 @@ Write rules like this:
 
 ```text
 -- rules.es
+motion = 'binary_sensor.hallway_motion'   -- bind a device
+light  = 'light.hallway'                  -- bind an entity
+
 motion:breached =>
     light:on;
     wait(2min);

@@ -132,36 +132,24 @@ kitchen = {light = 'light.kitchen'}  -- a nested table (room)
 </code></pre>
 <p>Shared definitions live in a separate file and are pulled in with <code>%%include</code>.</p>
 <p>A name in a rule resolves at <strong>compile/registration time</strong> (compile-time
-binding, exactly like ER7's <code>scanHead</code>), in this order:</p>
-<ol>
-<li><strong>script variable</strong> — a bare <code>name = '…'</code> assignment that ran earlier in
-the file (or an included file) is the most specific binding and wins first:
-<code>btn = 'device_id=…'</code> then <code>btn:central</code> triggers on that device. The value
-may be a string (device id / entity id / auto-name) or a nested table, so
-<code>kitchen = {light = 'light.kitchen'}</code> then <code>kitchen.light:on</code> walks the
-dotted path through it.</li>
-<li><strong>auto-name</strong> — the HASS device's name turned into <code>camelCase</code>
-   (<code>"Kitchen light"</code> → <code>kitchenLight</code>).</li>
-<li><strong>raw <code>entity_id</code></strong> — if the name isn't bound and looks like a valid entity
-   id (<code>domain.object_id</code>, exactly one dot), use it as one:
-   <code>light.kitchen:on</code> is allowed.</li>
-<li><strong>variable</strong> — otherwise it's a plain variable (trigger var / global /
-   local), as in ER7.</li>
-</ol>
+binding, exactly like ER7's <code>scanHead</code>). The object of a <code>:prop</code> access is an
+expression: a bare name evaluates to its bound value (script variable first,
+then <code>defvars</code>), while a string literal is a device/entity reference. Device
+references are strings:</p>
+<ul>
+<li><code>'device_id=…'</code> — a literal device id (unambiguous).</li>
+<li><code>'room/name'</code> — a device named <code>name</code> in area <code>room</code> (<code>'/name'</code> = no area).</li>
+<li><code>'name'</code> — a device name (camelCase auto-name or raw HASS name; ambiguous).</li>
+<li><code>'light.kitchen'</code> — a raw entity id.</li>
+</ul>
+<p>A bare name is <strong>never</strong> auto-resolved to a device: <code>kitchenLight:on</code> is a
+variable read (nil unless bound). Bind it first — <code>kitchenLight =
+lookupDevice(…)</code> or <code>kitchenLight = 'device_id=…'</code>.</p>
+<p><code>lookupDevice(room, type, name)</code> returns the first matching device's
+<code>device_id=…</code>, for building bindings programmatically.</p>
 <p><code>defvars</code> remains as a Python-only API (ER7 parity and the test seam); it is
-not exposed through <code>eventrunner.toml</code>.</p>
-<p>This order applies when a name is the <strong>object of a <code>:prop</code> access</strong> (the
-thing left of <code>:</code>). A bare name not followed by <code>:</code> is an ordinary variable
-and never hits the binding table — same split ER7 makes between the HomeTable
-(device names) and script variables.</p>
-<p>HASS entity ids always have exactly one dot, so any dotted name with two or
-more segments (<code>kitchen.light.roof</code>) can only be a script-variable or <code>defvars</code>
-path (or a compile error) — that kills most of the ambiguity. The only overlap
-is a one-dot name that is <em>both</em> a binding path and a real entity id; a bound
-path wins there, and a quoted string (<code>"light.kitchen"</code>) is the escape hatch to
-force a raw entity id if it ever matters. A bare assignment in the file beats a
-<code>defvars</code> entry with the same name — the file is more specific than the config
-default.</p>
+not exposed through <code>eventrunner.toml</code>. A bare assignment in the file beats a
+<code>defvars</code> entry with the same name.</p>
 <h3 id="32-property-vocabulary">3.2 Property vocabulary</h3>
 <p><code>obj:prop</code> reads/writes go through an adapter layer (ER7's <code>Props.lua</code> /
 <code>addStdProp</code>, in Python). The MVP ships a small table; anything unknown falls

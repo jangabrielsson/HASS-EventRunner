@@ -18,10 +18,17 @@ log.yellow('HASS currency: %s', hass.currency)
 -- hometable()
 
 for _,d in ipairs(getDevices()) do
-  log('%s %s %s', d.name, d.id, deviceClass(d.id)); 
+  log('%s',d);
+  log.white('%s %s %s', d.name, d.id, deviceClass(d.id)); 
   for _,e in ipairs(d.entities) do
     local ei = entityInfo(e)
     --log("E %s", ei)
-    log('  Entity: %s %s %s %s', ei.id, ei.type, ei.attributes, ei.actions);
+    log.white('  Entity: %s %s %s %s', ei.id, ei.type, ei.attributes, ei.actions);
   end
 end 
+
+log('DeviceClass %s', deviceClass('vardagsrum'))
+
+vd = "device_id=2fa3c46577c861e465e4ab4b68984945"
+'vardagsrum':play
+--vd:stop

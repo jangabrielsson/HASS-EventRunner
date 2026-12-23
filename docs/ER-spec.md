@@ -75,38 +75,26 @@ kitchen = {light = 'light.kitchen'}  -- a nested table (room)
 Shared definitions live in a separate file and are pulled in with `%%include`.
 
 A name in a rule resolves at **compile/registration time** (compile-time
-binding, exactly like ER7's `scanHead`), in this order:
+binding, exactly like ER7's `scanHead`). The object of a `:prop` access is an
+expression: a bare name evaluates to its bound value (script variable first,
+then `defvars`), while a string literal is a device/entity reference. Device
+references are strings:
 
-1. **script variable** — a bare ``name = '…'`` assignment that ran earlier in
-the file (or an included file) is the most specific binding and wins first:
-``btn = 'device_id=…'`` then `btn:central` triggers on that device. The value
-may be a string (device id / entity id / auto-name) or a nested table, so
-``kitchen = {light = 'light.kitchen'}`` then `kitchen.light:on` walks the
-dotted path through it.
-2. **auto-name** — the HASS device's name turned into `camelCase`
-   (`"Kitchen light"` → `kitchenLight`).
-3. **raw `entity_id`** — if the name isn't bound and looks like a valid entity
-   id (`domain.object_id`, exactly one dot), use it as one:
-   `light.kitchen:on` is allowed.
-4. **variable** — otherwise it's a plain variable (trigger var / global /
-   local), as in ER7.
+- `'device_id=…'` — a literal device id (unambiguous).
+- `'room/name'` — a device named `name` in area `room` (`'/name'` = no area).
+- `'name'` — a device name (camelCase auto-name or raw HASS name; ambiguous).
+- `'light.kitchen'` — a raw entity id.
+
+A bare name is **never** auto-resolved to a device: ``kitchenLight:on`` is a
+variable read (nil unless bound). Bind it first — ``kitchenLight =
+lookupDevice(…)`` or ``kitchenLight = 'device_id=…'``.
+
+`lookupDevice(room, type, name)` returns the first matching device's
+``device_id=…``, for building bindings programmatically.
 
 `defvars` remains as a Python-only API (ER7 parity and the test seam); it is
-not exposed through `eventrunner.toml`.
-
-This order applies when a name is the **object of a `:prop` access** (the
-thing left of `:`). A bare name not followed by `:` is an ordinary variable
-and never hits the binding table — same split ER7 makes between the HomeTable
-(device names) and script variables.
-
-HASS entity ids always have exactly one dot, so any dotted name with two or
-more segments (`kitchen.light.roof`) can only be a script-variable or `defvars`
-path (or a compile error) — that kills most of the ambiguity. The only overlap
-is a one-dot name that is *both* a binding path and a real entity id; a bound
-path wins there, and a quoted string (`"light.kitchen"`) is the escape hatch to
-force a raw entity id if it ever matters. A bare assignment in the file beats a
-`defvars` entry with the same name — the file is more specific than the config
-default.
+not exposed through `eventrunner.toml`. A bare assignment in the file beats a
+`defvars` entry with the same name.
 
 ### 3.2 Property vocabulary
 

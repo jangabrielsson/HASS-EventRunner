@@ -56,6 +56,10 @@ class FakeEnv:
         self.interval_calls = []
         self.between_calls = []
 
+    def __getattr__(self, name):
+        # Bare names evaluate to their own name in these round-trip tests.
+        return name
+
     def get_trigger(self, name):
         return self._tvars.get(name)
 
@@ -468,13 +472,10 @@ def test_script_property_read():
     assert run(stmts, env) == (42,)
 
 
-def test_property_non_name_object_not_implemented():
-    import pytest
-
-    with pytest.raises(
-        NotImplementedError, match="property object must be a name, dotted path, string literal, or list"
-    ):
-        generate([ast.Return([ast.Property(ast.Index(ast.Name("x"), ast.Num(0)), "p")])])
+def test_property_non_name_object_is_evaluated():
+    # A non-name object (e.g. an index expression) is evaluated in place.
+    src = generate([ast.Return([ast.Property(ast.Index(ast.Name("x"), ast.Num(0)), "p")])])
+    assert "env.x[0]" in src
 
 
 def test_property_dotted_entity_id():
@@ -522,7 +523,7 @@ def test_setprop_generated_source():
         [ast.SetProp(ast.Name("dim"), "value", ast.Num(77))],
     )
     src = generate_rule(rule, frozenset({"go"}))
-    assert 'env.set_prop("dim", "value", 77)' in src
+    assert 'env.set_prop(env.dim, "value", 77)' in src
 
 
 def test_action_generated_source_await():
@@ -531,7 +532,7 @@ def test_action_generated_source_await():
         [ast.ExprStmt(ast.Property(ast.Name("sw"), "off"))],
     )
     src = generate_rule(rule, frozenset())
-    assert 'await env.act("sw", "off")' in src
+    assert 'await env.act(env.sw, "off")' in src
 
 
 # --- time triggers -----------------------------------------------------------

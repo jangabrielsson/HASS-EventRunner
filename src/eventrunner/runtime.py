@@ -125,6 +125,8 @@ class Env:
 
     def __getattr__(self, name: str) -> Any:
         value = self.runner._script_vars.get(name)
+        if value is None:
+            value = self.runner._bindings.get(name)
         if value is None and name in _SOLAR_NAMES:
             value = self.runner._solar.get(name)
         if value is None and name == "now":
@@ -248,6 +250,14 @@ class Env:
     def getDevices(self) -> Table:
         """All devices as a list of tables: ``{id, name, room, type, entities}``."""
         return self.runner.get_devices()
+
+    def lookupDevice(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
+        """Find a device by room / entity type / name; return its ``device_id=…``.
+
+        ``lookupDevice('vardagsrum', 'media_player')`` → the media player in the
+        Vardagsrum area. Any empty criterion is ignored (matches anything).
+        """
+        return self.runner.lookup_device(room, type_, name)
 
     def hassVersion(self) -> str | None:
         """The connected Home Assistant version string (``2026.12.2``)."""
@@ -562,6 +572,14 @@ class EventRunner:
         except parser.ParseError:
             return self._evaluator.eval(source, self.env)
 
+    async def eval_async(self, source: str) -> Any:
+        """Evaluate a bare expression/statement, awaiting async actions.
+
+        Used for top-level ``:prop`` actions, ``service(...)`` and ``wait(...)``
+        statements, which are async and must be awaited to run.
+        """
+        return await self._evaluator.eval_async(source, self.env)
+
     def rule(self, source: str, **opts: Any) -> Rule:
         rule_ast = parser.parse_rule(source)
         if _head_has_call(rule_ast.cond):
@@ -814,6 +832,29 @@ class EventRunner:
             )
         return result
 
+    def lookup_device(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
+        """Return the ``device_id=…`` of the first device matching the criteria.
+
+        ``room`` matches the area name (or its auto-name), ``type`` matches an
+        entity's ``<domain>_<device_class>`` type or its bare domain, and
+        ``name`` matches the device name (or auto-name). Empty criteria match
+        anything.
+        """
+        room = "" if room is None else str(room)
+        type_ = "" if type_ is None else str(type_)
+        name = "" if name is None else str(name)
+        for dev in self._device_table.all():
+            if name and dev.name != name and to_identifier(dev.name) != name:
+                continue
+            if room:
+                area = self._area_name(dev.area_id)
+                if area != room and to_identifier(area or "") != room:
+                    continue
+            if type_ and not any(e.type == type_ or e.domain == type_ for e in dev.entities):
+                continue
+            return dev.id
+        return None
+
     def entity_info(self, entity: Any) -> Table | None:
         """Inspect an entity id: id / domain / type / device / state / attributes / actions.
 
@@ -957,18 +998,19 @@ class EventRunner:
         with open(self._vars_file, "w", encoding="utf-8") as fh:
             json.dump(self._local_vars, fh, indent=2)
 
-    def _resolve_entities(self, name: str) -> list[str]:
-        value = self._script_vars.get(name)  # file assignment overrides config
-        if value is None:
-            value = self._bindings.get(name)
-        if value is None and "." in name:
-            value = self._lookup_binding(name.split("."))
-        if value is None:
-            return [name]  # raw entity_id fallback (spec §3.1)
-        if isinstance(value, (list, tuple)):
-            return list(value)
-        if isinstance(value, str):
-            return [value]
+    def _resolve_entities(self, name: Any) -> list[str]:
+        if name is None:
+            return []
+        if isinstance(name, (list, tuple)):
+            return list(name)
+        if isinstance(name, str):
+            if "." in name:
+                value = self._lookup_binding(name.split("."))
+                if isinstance(value, str):
+                    return [value]
+                if isinstance(value, (list, tuple)):
+                    return list(value)
+            return [name]  # raw entity id (e.g. 'light.kitchen')
         return []  # a Table (e.g. hometable room) is not an entity id
 
     def _lookup_binding(self, parts: list[str]) -> Any:
@@ -991,21 +1033,44 @@ class EventRunner:
                 return None
         return value
 
-    def _resolve_device(self, name: str) -> Device | None:
-        """Resolve a name to a device: a ``device_id=`` literal/binding or an auto-name."""
-        if isinstance(name, str) and name.startswith("device_id="):
+    def _resolve_device(self, name: Any) -> Device | None:
+        """Resolve a device reference (a string value) to a Device, or None.
+
+        Accepted strings: ``device_id=…``, ``room/name`` (a device in that
+        area), a dotted ``room.device`` path, or a device name (auto-name or
+        raw HASS name). A bare name resolves to its bound value before this is
+        called (see the codegen), so device names never act as reserved
+        identifiers.
+        """
+        if not isinstance(name, str):
+            return None
+        if name.startswith("device_id="):
             return self._device_table.by_id(name)
-        value = self._script_vars.get(name)  # file assignment overrides config
-        if value is None:
-            value = self._bindings.get(name)
-        if value is None and isinstance(name, str) and "." in name:
+        if "/" in name:
+            room, devname = name.split("/", 1)
+            return self._room_device(room, devname)
+        if "." in name:
             value = self._lookup_binding(name.split("."))
-        if isinstance(value, str):
-            if value.startswith("device_id="):
-                return self._device_table.by_id(value)
-            return self._device_table.by_name(value)
-        # Not a string binding (None / Table / list): fall back to the auto-name.
+            if isinstance(value, str):
+                return self._resolve_device(value)
+            return None
         return self._device_table.by_name(name)
+
+    def _room_device(self, room: str, devname: str) -> Device | None:
+        """Find a device named ``devname`` in area ``room`` (``"/name"`` = no area)."""
+        area_ids = {
+            aid
+            for aid, meta in self._areas.items()
+            if meta.get("name") == room or to_identifier(meta.get("name", "")) == room
+        }
+        for dev in self._device_table.all():
+            if room and dev.area_id not in area_ids:
+                continue
+            if not room and dev.area_id:
+                continue  # "/name" matches only devices with no area
+            if dev.name == devname or to_identifier(dev.name) == devname:
+                return dev
+        return None
 
     def _device_class(self, device: Any) -> str | None:
         """The device's class string: its primary entity's ``type``."""
@@ -1027,8 +1092,10 @@ class EventRunner:
         did = self._entity_device.get(entity)
         return device_id(did) if did else None
 
-    def _target_entities(self, obj: str, prop: str | None = None) -> list[str]:
+    def _target_entities(self, obj: Any, prop: str | None = None) -> list[str]:
         """Resolve a rule object to concrete entity ids (device or entity binding)."""
+        if obj is None:
+            return []
         if isinstance(obj, (list, tuple)):
             entities: list[str] = []
             for item in obj:
@@ -1253,6 +1320,13 @@ class EventRunner:
         await self.backend.call_service(domain, service, payload)
 
     def _subscribe_entity_prop(self, rule: Rule, binding_name: str, prop: str) -> None:
+        # A bare name resolves to its bound value (script var or defvars), the
+        # same way the codegen evaluates the ``:prop`` object.
+        value = self._script_vars.get(binding_name)
+        if value is None:
+            value = self._bindings.get(binding_name)
+        if isinstance(value, str):
+            binding_name = value
         device = self._resolve_device(binding_name)
         if device is not None:
             facet_entity = device.facet_entity(prop)

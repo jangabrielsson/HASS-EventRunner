@@ -159,7 +159,7 @@ def test_device_class_from_state_attributes():
         assert remote is not None
         assert remote.facet_entity("bat") == "sensor.remote_battery"
         assert er.eval("return deviceClass('device_id=dev1')") == "sensor_battery"
-        assert er.eval("return remote:bat") == 100
+        assert er.eval("return 'remote':bat") == 100
 
     run(main())
 
@@ -208,7 +208,7 @@ def test_device_facet_auto_name():
         b.set_state("sensor.outdoor_temperature", "21.5")
         await er.refresh_registry()
 
-        assert er.eval("return outdoorSensor:temp") == 21.5
+        assert er.eval("return 'outdoorSensor':temp") == 21.5
 
     run(main())
 
@@ -227,9 +227,9 @@ def test_file_assignment_overrides_config_binding():
         er.defvars({"player": "MyPlayer"})       # config [bindings]
         er.eval("player = 'device_id=dev1'")      # file assignment
 
-        dev = er._resolve_device("player")
-        assert dev is not None and dev.id == "device_id=dev1"
-        assert er._target_entities("player") == ["media_player.sonos"]
+        # env.player resolves the file assignment over the defvars binding
+        assert er.env.player == "device_id=dev1"
+        assert er._target_entities(er.env.player) == ["media_player.sonos"]
 
     run(main())
 
@@ -245,7 +245,7 @@ def test_climate_device_temp_facet():
         b.set_state("climate.living", "heat", {"current_temperature": 21.5})
         await er.refresh_registry()
 
-        assert er.eval("return livingThermostat:temp") == 21.5
+        assert er.eval("return 'livingThermostat':temp") == 21.5
 
     run(main())
 
@@ -333,5 +333,56 @@ def test_script_globals_persist():
         er = EventRunner()
         er.eval("x = 5")
         assert er.eval("return x + 1") == 6
+
+    run(main())
+
+
+def test_device_references_are_strings():
+    # A bare name is a variable, not an auto-resolved device name. Device
+    # references are strings: device_id=…, room/name, or a quoted name.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_area("kitchen", "Kitchen")
+        b.register_device("dev1", name="Kitchen light", area_id="kitchen")
+        b.register_entity("light.kitchen", device_id="dev1")
+        b.register_device("dev2", name="Motion sensor")
+        b.register_entity("binary_sensor.motion", device_id="dev2", device_class="motion")
+        await er.refresh_registry()
+
+        # quoted name and room/name resolve; a bare unbound name does not
+        assert er._target_entities("kitchenLight") == ["light.kitchen"]
+        assert er._target_entities("kitchen/kitchenLight") == ["light.kitchen"]
+        assert er._target_entities("/motionSensor") == ["binary_sensor.motion"]
+        assert er._target_entities(er.env.kitchenLight) == []  # unbound -> nil
+
+        # lookupDevice returns a device_id string
+        assert er.lookup_device("kitchen", "light") == "device_id=dev1"
+        assert er.lookup_device("", "binary_sensor_motion") == "device_id=dev2"
+
+    run(main())
+
+
+def test_lookup_device_binds_for_actions():
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_area("kitchen", "Kitchen")
+        b.register_device("dev1", name="Kitchen light", area_id="kitchen")
+        b.register_entity("light.kitchen", device_id="dev1")
+        await er.refresh_registry()
+
+        calls = []
+        orig = b.call_service
+
+        async def spy(d, s, data):
+            calls.append((d, s, data))
+            return await orig(d, s, data)
+
+        b.call_service = spy
+        er.eval("myLight = lookupDevice('kitchen', 'light')")
+        assert er.env.myLight == "device_id=dev1"
+        await er.eval_async("myLight:on")
+        assert calls == [("light", "turn_on", {"entity_id": "light.kitchen"})]
 
     run(main())

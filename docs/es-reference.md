@@ -9,6 +9,8 @@ continuation lines). Comments start with `--`.
 
 ```text
 -- rules.es
+motion = 'binary_sensor.hallway_motion'   -- bind a device name
+light  = 'light.hallway'                  -- or a raw entity id
 motion:breached => light:on
 ```
 
@@ -136,6 +138,7 @@ name:verb            -- perform an action (verb)
 Examples:
 
 ```text
+light = 'light.kitchen'    -- bind a name to an entity
 light:isOn                 -- is the light on?
 light:value = 40           -- set brightness to 40
 light:on                   -- turn the light on
@@ -143,22 +146,22 @@ light:on                   -- turn the light on
 
 ### What `name` can be
 
-Resolution order (first match wins):
+The object of `:prop` is an expression. A **string** is a device or entity
+reference; a bare name is a variable and must be bound before it resolves.
 
-1. `device_id=<uuid>` — a literal Home Assistant device id.
-2. a bare-assigned variable (§7) — `player = 'device_id=…'` in the rules file.
-3. an **auto-name** — the device's name turned into `camelCase`
-   (`"Bedroom light"` → `bedroomLight`).
-4. a raw entity id, written **quoted** — `'light.kitchen'`.
+Device/entity references are strings:
 
-A bare `light.kitchen` is **not** a raw entity id: the dot is table access
-(`kitchen` key of the `light` table). Quote it to force the literal entity id.
+- `'device_id=<uuid>'` — a literal Home Assistant device id.
+- `'room/name'` — a device named `name` in area `room` (`'/name'` = no area).
+- `'name'` — a device name (camelCase auto-name or raw HASS name).
+- `'light.kitchen'` — a raw entity id.
 
-Bind a friendlier name in the rules file:
+A bare `kitchenLight` is **not** an auto-resolved device name — it is a
+variable. Bind it first:
 
 ```text
-bedroom = 'Bedroom light'
-bedroom:on
+kitchenLight = 'device_id=…'      -- or lookupDevice(...)
+kitchenLight:on
 ```
 
 To share names across files, keep them in a separate file and `%%include` it:
@@ -436,6 +439,7 @@ end
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
 | `deviceEntities(dev)` | The entity ids of a device (`deviceEntities('device_id=…')`). |
 | `entityInfo(entity)` | Table inspecting an entity id: `id`, `domain`, `type`, `device`, `state`, `attributes`, `actions`. |
+| `lookupDevice(room, type, name)` | First device matching the criteria; returns its `device_id=…` (empty criteria match anything). |
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
 | `getDevices()` | The devices as a list of tables: `{id, name, room, type, entities}`. |

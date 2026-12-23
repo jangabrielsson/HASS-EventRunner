@@ -56,23 +56,25 @@ def _dq(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _prop_obj(obj: ast.Expr) -> str:
-    """Return the object reference of a property access as a string literal.
+def _prop_obj(obj: ast.Expr, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]) -> str:
+    """Return the evaluated object of a property access.
 
-    Handles a binding name (``sw:isOn``), a dotted binding path
-    (``kitchen.sensor:breached``), and a quoted entity-id literal
-    (``'light.kitchen':isOn``).
+    A bare name is evaluated (``env.name`` — its bound value, or nil if
+    unbound); a dotted path stays a string (``"kitchen.light"``) walked by the
+    runtime; a quoted string is a literal device/entity reference; a table is
+    a list of references. Device names are therefore always *strings*, never
+    reserved language identifiers.
     """
     if isinstance(obj, ast.Name):
-        return _dq(obj.name)
+        return _expr(obj, tvars, async_mode, locals)
     if isinstance(obj, ast.Attr):
         return _dq(_dotted_path(obj))
     if isinstance(obj, ast.Str):
         return _dq(obj.value)
     if isinstance(obj, ast.Table):
-        items = [_prop_obj(v) for key, v in obj.fields if key is None]
+        items = [_prop_obj(v, tvars, async_mode, locals) for key, v in obj.fields if key is None]
         return "[" + ", ".join(items) + "]"
-    raise NotImplementedError("property object must be a name, dotted path, string literal, or list")
+    return _expr(obj, tvars, async_mode, locals)
 
 
 def _dotted_path(obj: ast.Expr) -> str:
@@ -187,7 +189,7 @@ def _expr(
         if node.name == "trigger":
             # ``obj:prop:trigger`` fires on any value event, whatever the value.
             return "True"
-        return f"env.get_prop({_prop_obj(node.obj)}, {_dq(node.name)})"
+        return f"env.get_prop({_prop_obj(node.obj, tvars, async_mode, locals)}, {_dq(node.name)})"
     if isinstance(node, ast.GlobalVar):
         return f"env.get_var({_dq(node.name)})"
     if isinstance(node, ast.Daily):
@@ -300,7 +302,7 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         await_kw = "await " if async_mode else ""
         return [
             pad
-            + f"{await_kw}env.set_prop({_prop_obj(node.obj)}, {_dq(node.name)}, "
+            + f"{await_kw}env.set_prop({_prop_obj(node.obj, tvars, async_mode, locals)}, {_dq(node.name)}, "
             + f"{_expr(node.value, tvars, async_mode, locals)})"
         ]
 
@@ -315,7 +317,7 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
             await_kw = "await " if async_mode else ""
             return [
                 pad
-                + f"{await_kw}env.act({_prop_obj(node.expr.obj)}, {_dq(node.expr.name)})"
+                + f"{await_kw}env.act({_prop_obj(node.expr.obj, tvars, async_mode, locals)}, {_dq(node.expr.name)})"
             ]
         if (
             async_mode
@@ -388,6 +390,18 @@ def generate(stmts: list[ast.Stmt]) -> str:
     locals = _collect_locals(stmts)
     lines = ["def _script(env):"]
     lines.extend(_block(stmts, 1, locals=locals))
+    return "\n".join(lines) + "\n"
+
+
+def generate_async(stmts: list[ast.Stmt]) -> str:
+    """Return Python source implementing ``stmts`` as ``async def _script(env)``.
+
+    Async actions (``:prop`` verbs, ``service``, ``wait``, property writes) are
+    awaited, so a bare action statement at the top level actually runs.
+    """
+    locals = _collect_locals(stmts)
+    lines = ["async def _script(env):"]
+    lines.extend(_block(stmts, 1, async_mode=True, locals=locals))
     return "\n".join(lines) + "\n"
 
 

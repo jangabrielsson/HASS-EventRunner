@@ -367,7 +367,7 @@ def test_central_reads_last_event():
     async def main():
         er = EventRunner()
         result = er.rule(
-            "#device{id='b1', property='centralSceneEvent'} => return b1:central.keyId"
+            "#device{id='b1', property='centralSceneEvent'} => return 'b1':central.keyId"
         )
         er.triggerVars.go = 0
         er.rule(
@@ -386,7 +386,7 @@ def test_central_is_a_trigger():
     # id:central in a condition triggers on the centralSceneEvent (scanHead).
     async def main():
         er = EventRunner()
-        result = er.rule("b1:central.keyId > 0 => return b1:central.keyId")
+        result = er.rule("'b1':central.keyId > 0 => return 'b1':central.keyId")
         er.triggerVars.go = 0
         er.rule(
             "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=9, keyAttr='Pressed'}})"
@@ -404,7 +404,7 @@ def test_key_prop():
     # obj:key is "keyId:keyAttr" of the last centralSceneEvent (ER7 :key).
     async def main():
         er = EventRunner()
-        result = er.rule("b1:key == '9:Pressed' => return b1:key")
+        result = er.rule("'b1':key == '9:Pressed' => return 'b1':key")
         er.triggerVars.go = 0
         er.rule(
             "go == 1 => post(#device{id='b1', property='centralSceneEvent', value={keyId=9, keyAttr='Pressed'}})"

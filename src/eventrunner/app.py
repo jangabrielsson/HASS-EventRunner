@@ -281,14 +281,14 @@ def _read_token(hass: dict[str, Any], base: Path) -> str:
     raise RuntimeError("config [hass] needs 'token' or 'token_file'")
 
 
-def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
+async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     verbosity = opts.get("verbosity", "normal")
     try:
         er.rule(source, **opts)
     except parser.ParseError as rule_err:
         # No ``=>`` — try a bare expression/statement, evaluated in place.
         try:
-            er.eval(source)
+            await er.eval_async(source)
         except (parser.ParseError, TokenizeError):
             # Neither a rule nor an expression: report the rule-parse error,
             # which is usually more specific than "unexpected <token>".
@@ -416,7 +416,7 @@ async def run(
         er.set_location(float(lat), float(lon))
 
     for source, opts in parsed.rules:
-        _register(er, source, opts)
+        await _register(er, source, opts)
 
     # Let event subscriptions settle (live WS round-trips), then evaluate
     # ``start``-flagged rules against the current state, and post a startup
