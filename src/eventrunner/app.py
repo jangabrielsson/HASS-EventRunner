@@ -16,7 +16,7 @@ from typing import Any
 
 from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration
 from .compiler import parser
-from .compiler.tokenizer import TokenizeError
+from .compiler.tokenizer import TokenizeError, tokenize
 from .hass.fake import FakeHass
 from .hass.ws import WebsocketHass
 from .model import Event
@@ -67,8 +67,9 @@ def read_rules(path: str | Path) -> RulesFile:
       - ``%%%directive`` sets a file-scoped **default** for a rule directive
         (``%%%silent``, ``%%%group NAME``), overridden by a per-rule ``%%``.
       - A rule begins at column 0; indented lines continue it (multi-line).
-        A column-0 line also continues the rule while brackets (``{[(`) are
-        still open, so a closing ``}`` may sit at column 0.
+        A column-0 line also continues the rule while brackets (``{[(`) or a
+        block keyword (``for`` / ``while`` / ``if`` / ``repeat``) are still
+        open, so a closing ``}``, ``end`` or ``until`` may sit at column 0.
       - Blank lines and ``--`` comments are ignored.
     """
     rules: list[tuple[str, dict[str, Any]]] = []
@@ -120,16 +121,16 @@ def read_rules(path: str | Path) -> RulesFile:
             if not lines:
                 raise ValueError(f"continuation line without a rule: {stripped!r}")
             lines.append(stripped)
-            depth += _bracket_depth(stripped)
+            depth += _continuation_delta(stripped)
         else:
             if depth > 0:
-                # still inside an open bracket — a column-0 line continues it
+                # still inside an open bracket/block — a column-0 line continues it
                 lines.append(stripped)
-                depth += _bracket_depth(stripped)
+                depth += _continuation_delta(stripped)
             else:
                 emit()  # new first-column line starts a new rule
                 lines.append(stripped)
-                depth = _bracket_depth(stripped)
+                depth = _continuation_delta(stripped)
     emit()
     return RulesFile(settings, rules)
 
@@ -180,32 +181,33 @@ def _strip_comment(line: str) -> str:
     return line
 
 
-def _bracket_depth(text: str) -> int:
-    """Net unclosed ``{([`` minus ``})]`` depth (string- and comment-aware).
+_BLOCK_OPEN = frozenset({"lpar", "lbra", "lsqb", "for", "while", "if", "repeat"})
+_BLOCK_CLOSE = frozenset({"rpar", "rbra", "rsqb", "end", "until"})
+
+
+def _continuation_delta(text: str) -> int:
+    """Net unclosed-block delta for one line (openers minus closers).
+
+    Openers are ``{([`` plus the block keywords ``for`` / ``while`` / ``if`` /
+    ``repeat``; closers are ``})]`` plus ``end`` / ``until``. The tokenizer
+    skips strings and ``--`` comments, so brackets and keywords inside them
+    don't count.
 
     Used to tell whether a column-0 line still belongs to a multi-line
-    statement: a closing ``}`` at column 0 continues the open table instead of
-    starting a new (unparseable) rule.
+    statement: a closing ``}`` or ``end`` at column 0 continues the open
+    statement instead of starting a new (unparseable) rule.
     """
-    depth = 0
-    quote: str | None = None
-    i = 0
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if quote is not None:
-            if ch == quote:
-                quote = None
-        elif ch in ("'", '"'):
-            quote = ch
-        elif ch == "-" and text[i : i + 2] == "--":
-            break  # rest of the line is a comment
-        elif ch in "({[":
-            depth += 1
-        elif ch in ")}]":
-            depth -= 1
-        i += 1
-    return depth
+    try:
+        tokens = tokenize(text)
+    except TokenizeError:
+        return 0
+    delta = 0
+    for tok in tokens:
+        if tok.type in _BLOCK_OPEN:
+            delta += 1
+        elif tok.type in _BLOCK_CLOSE:
+            delta -= 1
+    return delta
 
 
 def _expand_includes(

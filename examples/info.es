@@ -24,4 +24,4 @@ for _,d in ipairs(getDevices()) do
     --log("E %s", ei)
     log('  Entity: %s %s %s %s', ei.id, ei.type, ei.attributes, ei.actions);
   end
-  end 
+end 

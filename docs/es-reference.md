@@ -42,6 +42,10 @@ motion:breached =>
 nextRule:on       -- a new rule (column 0)
 ```
 
+A multi-line **statement** (a table or a `for` / `while` / `if` / `repeat`
+block) may put its closing `}`, `end` or `until` at the left margin — it still
+belongs to the statement (see §7 and §9).
+
 A line is a **condition** (`=>` present) or a **bare expression** evaluated at
 load time (no `=>`):
 
@@ -397,6 +401,15 @@ for i, v in ipairs(t) do ... end -- array part only
 ```
 
 `return VALUE` ends the rule; `break` exits a loop.
+
+Blocks span multiple lines naturally — `end` / `until` sits at the left margin
+under the opener:
+
+```text
+for i = 1, 3 do
+  log('loop %s', i)
+end
+```
 
 ---
 

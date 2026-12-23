@@ -59,6 +59,9 @@ new rule; anything indented under a <code>=&gt;</code> belongs to that rule:</p>
 
 nextRule:on       -- a new rule (column 0)
 </code></pre>
+<p>A multi-line <strong>statement</strong> (a table or a <code>for</code> / <code>while</code> / <code>if</code> / <code>repeat</code>
+block) may put its closing <code>}</code>, <code>end</code> or <code>until</code> at the left margin — it still
+belongs to the statement (see §7 and §9).</p>
 <p>A line is a <strong>condition</strong> (<code>=&gt;</code> present) or a <strong>bare expression</strong> evaluated at
 load time (no <code>=&gt;</code>):</p>
 <pre><code class="language-text">log(&quot;rules loaded&quot;)          -- runs once, at load
@@ -495,6 +498,12 @@ for k, v in pairs(t) do ... end  -- key/value pairs (array then hash)
 for i, v in ipairs(t) do ... end -- array part only
 </code></pre>
 <p><code>return VALUE</code> ends the rule; <code>break</code> exits a loop.</p>
+<p>Blocks span multiple lines naturally — <code>end</code> / <code>until</code> sits at the left margin
+under the opener:</p>
+<pre><code class="language-text">for i = 1, 3 do
+  log('loop %s', i)
+end
+</code></pre>
 <hr />
 <h2 id="8-built-in-functions">8. Built-in functions</h2>
 <table>

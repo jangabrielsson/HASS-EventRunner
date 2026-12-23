@@ -64,6 +64,25 @@ def test_read_rules_column0_closing_brace(tmp_path):
     ]
 
 
+def test_read_rules_block_statements(tmp_path):
+    # for/if/repeat blocks close with a column-0 end/until aligned under the
+    # opener — they continue the statement just like an open bracket does.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "for a=1,2 do\n"
+        "  if a > 1 then\n"
+        "    log('%s', a)\n"
+        "  end\n"
+        "end\n"
+        "next = 1\n"
+    )
+    rules = read_rules(f).rules
+    assert rules == [
+        ("for a=1,2 do\nif a > 1 then\nlog('%s', a)\nend\nend", {}),
+        ("next = 1", {}),
+    ]
+
+
 def test_read_rules_verbosity(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")
