@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eventrunner-cli"
-version = "0.1.9"
+version = "0.1.10"
 description = "EventRunner-style home-automation rules for Home Assistant (CLI service)"
 authors = [{name = "Jan Gabrielsson", email = "jan@gabrielsson.com"}]
 license = "MIT"
