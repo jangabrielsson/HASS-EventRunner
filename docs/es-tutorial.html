@@ -64,10 +64,10 @@ motion), turn the light on:</p>
 like <code>motion:breached</code> fires <strong>when that property changes</strong> — in this case when
 the sensor goes from safe to breached.</p>
 <p>Names are bound as variables in the rules file — assign each a device string:</p>
-<pre><code class="language-text">motion = 'Hallway motion'        -- a device name
+<pre><code class="language-text">motion = 'hallwayMotion'        -- a device name
 light  = 'light.hallway'         -- or a raw entity id
 </code></pre>
-<p>A quoted string also works inline: <code>'Hallway motion':breached =&gt;
+<p>A quoted string also works inline: <code>'hallwayMotion':breached =&gt;
 'light.hallway':on</code>.</p>
 <hr />
 <h2 id="3-turning-it-off-again-after-a-delay">3. Turning it off again after a delay</h2>
@@ -85,7 +85,7 @@ light  = 'light.hallway'         -- or a raw entity id
 <pre><code class="language-text">@22:00 =&gt; light:off
 </code></pre>
 <p><code>22:00..06:00</code> is a time window (true between the two times):</p>
-<pre><code class="language-text">22:00..06:00 &amp; motion:breached =&gt; log(&quot;night motion&quot;)
+<pre><code class="language-text">motion:breached &amp; 22:00..06:00 =&gt; log(&quot;night motion&quot;)
 </code></pre>
 <p>The <code>&amp;</code> joins a trigger with a <strong>guard</strong> — the rule only logs when the motion
 event happens <em>and</em> it's between 22:00 and 06:00.</p>

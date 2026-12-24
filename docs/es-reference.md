@@ -146,25 +146,46 @@ light:on                   -- turn the light on
 
 ### What `name` can be
 
-The object of `:prop` is an expression. A **string** is a device or entity
-reference; a bare name is a variable and must be bound before it resolves.
+The object of `:prop` is an expression: a **string** is a device or entity
+reference, while a bare name is a variable (its bound value is used). There are
+two kinds of reference:
 
-Device/entity references are strings:
+- an **entity** reference names one HASS entity directly — `'light.kitchen'`.
+- a **device** reference names a HASS device (a group of related entities); it
+  resolves to one of them (see *Device → entity* below).
 
-- `'device_id=<uuid>'` — a literal Home Assistant device id.
-- `'room/name'` — a device named `name` in area `room` (`'/name'` = no area).
-- `'name'` — a device name (camelCase auto-name or raw HASS name).
-- `'light.kitchen'` — a raw entity id.
+A string reference resolves in this order, first match wins:
 
-A bare `kitchenLight` is **not** an auto-resolved device name — it is a
-variable. Bind it first:
+1. `'device_id=<uuid>'` — a device by its literal Home Assistant id.
+2. `'room/name'` — a device named `name` in area `room` (`'/name'` = a device
+   with no area). `room` and `name` each match the raw HASS name or its
+   camelCase auto-name (`"Kitchen light"` → `kitchenLight`).
+3. `'a.b.c'` (dotted) — walk a bound table (`a = {b = {c = 'device_id=…'}}`)
+   to a value, then resolve that value.
+4. `'name'` — a device by camelCase auto-name or raw HASS name.
+5. otherwise — a raw **entity id**, `'light.kitchen'`.
+
+#### Device → entity
+
+A device usually carries several entities (a Sonos has a media player, a few
+switches, and some number sensors). A `:prop` read/write targets the entity
+whose **facet** matches that property — `:bat` → the battery entity, `:temp` →
+the temperature entity; if nothing matches it falls back to the device's
+**primary** entity. Verbs (`:on`, `:play`) always act on the primary entity.
+
+#### Ambiguity and binding
+
+A bare `name` (and even `room/name`) can be ambiguous when two devices share a
+name. Pin it down with `'device_id=…'`, `lookupDevice(…)`, or a bound variable:
 
 ```text
-kitchenLight = 'device_id=…'      -- or lookupDevice(...)
+kitchenLight = 'device_id=…'      -- or kitchenLight = lookupDevice('kitchen', 'light')
 kitchenLight:on
 ```
 
-To share names across files, keep them in a separate file and `%%include` it:
+A bare `kitchenLight` is **not** auto-resolved to a device — it reads the
+variable. To share bindings across files, keep them in a separate file and
+`%%include` it:
 
 ```text
 %%include devices.es

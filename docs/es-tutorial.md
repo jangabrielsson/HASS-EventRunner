@@ -54,11 +54,11 @@ the sensor goes from safe to breached.
 Names are bound as variables in the rules file — assign each a device string:
 
 ```text
-motion = 'Hallway motion'        -- a device name
+motion = 'hallwayMotion'        -- a device name
 light  = 'light.hallway'         -- or a raw entity id
 ```
 
-A quoted string also works inline: `'Hallway motion':breached =>
+A quoted string also works inline: `'hallwayMotion':breached =>
 'light.hallway':on`.
 
 ---
@@ -90,7 +90,7 @@ motion:breached =>
 `22:00..06:00` is a time window (true between the two times):
 
 ```text
-22:00..06:00 & motion:breached => log("night motion")
+motion:breached & 22:00..06:00 => log("night motion")
 ```
 
 The `&` joins a trigger with a **guard** — the rule only logs when the motion

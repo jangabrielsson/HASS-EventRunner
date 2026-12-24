@@ -171,21 +171,40 @@ light:value = 40           -- set brightness to 40
 light:on                   -- turn the light on
 </code></pre>
 <h3 id="what-name-can-be">What <code>name</code> can be</h3>
-<p>The object of <code>:prop</code> is an expression. A <strong>string</strong> is a device or entity
-reference; a bare name is a variable and must be bound before it resolves.</p>
-<p>Device/entity references are strings:</p>
+<p>The object of <code>:prop</code> is an expression: a <strong>string</strong> is a device or entity
+reference, while a bare name is a variable (its bound value is used). There are
+two kinds of reference:</p>
 <ul>
-<li><code>'device_id=&lt;uuid&gt;'</code> — a literal Home Assistant device id.</li>
-<li><code>'room/name'</code> — a device named <code>name</code> in area <code>room</code> (<code>'/name'</code> = no area).</li>
-<li><code>'name'</code> — a device name (camelCase auto-name or raw HASS name).</li>
-<li><code>'light.kitchen'</code> — a raw entity id.</li>
+<li>an <strong>entity</strong> reference names one HASS entity directly — <code>'light.kitchen'</code>.</li>
+<li>a <strong>device</strong> reference names a HASS device (a group of related entities); it
+  resolves to one of them (see <em>Device → entity</em> below).</li>
 </ul>
-<p>A bare <code>kitchenLight</code> is <strong>not</strong> an auto-resolved device name — it is a
-variable. Bind it first:</p>
-<pre><code class="language-text">kitchenLight = 'device_id=…'      -- or lookupDevice(...)
+<p>A string reference resolves in this order, first match wins:</p>
+<ol>
+<li><code>'device_id=&lt;uuid&gt;'</code> — a device by its literal Home Assistant id.</li>
+<li><code>'room/name'</code> — a device named <code>name</code> in area <code>room</code> (<code>'/name'</code> = a device
+   with no area). <code>room</code> and <code>name</code> each match the raw HASS name or its
+   camelCase auto-name (<code>"Kitchen light"</code> → <code>kitchenLight</code>).</li>
+<li><code>'a.b.c'</code> (dotted) — walk a bound table (<code>a = {b = {c = 'device_id=…'}}</code>)
+   to a value, then resolve that value.</li>
+<li><code>'name'</code> — a device by camelCase auto-name or raw HASS name.</li>
+<li>otherwise — a raw <strong>entity id</strong>, <code>'light.kitchen'</code>.</li>
+</ol>
+<h4 id="device--entity">Device → entity</h4>
+<p>A device usually carries several entities (a Sonos has a media player, a few
+switches, and some number sensors). A <code>:prop</code> read/write targets the entity
+whose <strong>facet</strong> matches that property — <code>:bat</code> → the battery entity, <code>:temp</code> →
+the temperature entity; if nothing matches it falls back to the device's
+<strong>primary</strong> entity. Verbs (<code>:on</code>, <code>:play</code>) always act on the primary entity.</p>
+<h4 id="ambiguity-and-binding">Ambiguity and binding</h4>
+<p>A bare <code>name</code> (and even <code>room/name</code>) can be ambiguous when two devices share a
+name. Pin it down with <code>'device_id=…'</code>, <code>lookupDevice(…)</code>, or a bound variable:</p>
+<pre><code class="language-text">kitchenLight = 'device_id=…'      -- or kitchenLight = lookupDevice('kitchen', 'light')
 kitchenLight:on
 </code></pre>
-<p>To share names across files, keep them in a separate file and <code>%%include</code> it:</p>
+<p>A bare <code>kitchenLight</code> is <strong>not</strong> auto-resolved to a device — it reads the
+variable. To share bindings across files, keep them in a separate file and
+<code>%%include</code> it:</p>
 <pre><code class="language-text">%%include devices.es
 bedroom:on
 </code></pre>
