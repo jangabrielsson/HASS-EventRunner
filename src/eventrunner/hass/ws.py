@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import urllib.request
 from typing import Any
 
@@ -18,6 +19,8 @@ from websockets.asyncio.client import connect
 from ..clock import Clock, RealClock
 from ..model import Event, State
 from .backend import Handler, HassBackend, Subscription
+
+logger = logging.getLogger("eventrunner")
 
 
 class WebsocketHass(HassBackend):
@@ -82,14 +85,18 @@ class WebsocketHass(HassBackend):
 
     async def _reconnect(self) -> None:
         """Reconnect and restore subscriptions after a disconnect (with retry)."""
+        delay = 1.0
         while not self._closing:
             try:
                 await self._ensure_connected()
                 for event_type in list(self._type_subs):
                     await self._subscribe_ws(event_type)
+                logger.info("WebSocket reconnected")
                 return
-            except Exception:
-                await asyncio.sleep(1)
+            except Exception as exc:
+                logger.warning("WebSocket reconnect failed (%s); retrying in %.0fs", exc, delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 30.0)
 
     async def disconnect(self) -> None:
         """Close the connection and stop reconnecting."""

@@ -21,3 +21,9 @@ cancelling the rule's previous `asyncio.Task`.
 - (+) Smaller, easier-to-verify MVP.
 - (−) Rules that rely on modifiers cannot be ported verbatim until they land;
   they must be reworked or postponed.
+
+## Update (2026-12-24)
+
+`single` is now implemented (one run at a time — a re-trigger while the rule is
+running or `wait`ing is ignored). The remaining modifiers (`since`, `debounce`,
+`cooldown`, `every`, `first_in`) are still deferred.

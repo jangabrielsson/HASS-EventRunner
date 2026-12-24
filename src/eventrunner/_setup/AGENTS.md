@@ -22,7 +22,9 @@ fetch the reference docs from the repo when you need the full language spec:
 - Only use features that actually exist. The reference is the source of
   truth; do **not** invent syntax or properties.
 - These keywords are reserved but **not implemented** yet — do not use them:
-  `single`, `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
+  `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
+  (`single` **is** implemented: prefix a rule with `single` to run one instance
+  at a time.)
 - A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
 - `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,

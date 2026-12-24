@@ -29,14 +29,16 @@ single motion:breached =>
 
 ### 2. Scheduling may not follow HASS timezone or DST
 
-**Agreed.** The real clock and solar calculations now align with HASS's
-configured `time_zone` (`clock.tz_offset_seconds`, `EventRunner.set_timezone`).
-The clock uses a startup-time offset snapshot; solar uses `zoneinfo`, so its DST
-offset is honoured per date.
+**Agreed — partially addressed.** The real clock and solar calculations now
+align with HASS's configured `time_zone` (`clock.tz_offset_seconds`,
+`EventRunner.set_timezone`). Solar uses `zoneinfo`, so its DST offset is
+honoured per date (covered by a test).
 
-**Remaining nuance:** the clock's fixed offset is correct at startup but does
-not track a *change* in the two zones' relationship across a DST transition.
-This is documented in the code.
+**Known, unfinished limitation:** the clock uses a *startup-time* offset
+snapshot, while timer callbacks run on elapsed time. Across a DST transition the
+two zones' relationship changes, so a daily schedule can shift or fire twice.
+This is documented in the code, and fixing it (tracking the offset per date, as
+solar already does) remains on the readiness list.
 
 ### 3. Generic writes update state, not the device
 
@@ -92,8 +94,10 @@ rule fails, while still printing per-rule diagnostics. Suitable for CI.
 - **Stale spec statements:** fixed — the WebSocket backend and `while` / lambdas
   are now marked implemented; the "Real backend (deferred)" line is gone.
 - **Live WebSocket reconnect:** implemented — `ws.py` reconnects and
-  re-subscribes all event types after a disconnect, fails in-flight calls, and
-  retries; covered by tests.
+  re-subscribes all event types after a disconnect, fails in-flight calls, logs
+  retries with exponential backoff, and stops on `disconnect()`. Coverage is
+  unit-level (the retry/resubscription control flow is mocked); a **live**
+  drop-and-recover test against a real server remains on the readiness list.
 
 ## Deferred: editor tooling
 
@@ -104,6 +108,6 @@ timeline is set.
 
 ---
 
-*The substantive readiness concerns — execution overlap, timezone/DST, and
-state-vs-device writes — are addressed; the remaining work is editor
-assistance.*
+*The execution-overlap and state-vs-device-write concerns are addressed;
+timezone handling is partially addressed (clock DST tracking remains), and the
+editor work is deferred.*

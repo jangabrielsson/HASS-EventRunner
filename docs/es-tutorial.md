@@ -80,7 +80,13 @@ motion:breached =>
 Each trigger starts a fresh run, even if the rule is already running or
 waiting. So a second motion event during the `wait(2min)` starts a second run,
 and the first run's `light:off` can fire while the second is still "on".
-Execution policies (`single`, `since`, …) to prevent this are planned but not
+Prefix the rule with `single` to run one instance at a time:
+
+```text
+single motion:breached => light:on; wait(2min); light:off
+```
+
+Other execution policies (`since`, `debounce`, …) are planned but not
 implemented yet.
 
 ---

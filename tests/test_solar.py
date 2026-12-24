@@ -36,3 +36,16 @@ def test_polar_night_returns_none():
     t = sun_times(78.22, 15.63, date(2024, 12, 21))  # Longyearbyen midwinter
     assert t["sunrise"] is None
     assert t["sunset"] is None
+
+
+def test_solar_dst_offset_is_per_date():
+    # Solar uses zoneinfo, so a DST-observing zone yields different offsets on
+    # either side of a transition (the real clock uses a startup snapshot and
+    # does not).
+    from zoneinfo import ZoneInfo
+
+    from eventrunner.solar import _utc_offset_hours
+
+    tz = ZoneInfo("Europe/Stockholm")
+    assert _utc_offset_hours(date(2024, 1, 15), tz) == 1.0   # CET
+    assert _utc_offset_hours(date(2024, 7, 15), tz) == 2.0   # CEST

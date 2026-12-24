@@ -49,5 +49,9 @@ cancelling the rule's previous <code>asyncio.Task</code>.</p>
 <li>(−) Rules that rely on modifiers cannot be ported verbatim until they land;
   they must be reworked or postponed.</li>
 </ul>
+<h2 id="update-2026-12-24">Update (2026-12-24)</h2>
+<p><code>single</code> is now implemented (one run at a time — a re-trigger while the rule is
+running or <code>wait</code>ing is ignored). The remaining modifiers (<code>since</code>, <code>debounce</code>,
+<code>cooldown</code>, <code>every</code>, <code>first_in</code>) are still deferred.</p>
 </body>
 </html>

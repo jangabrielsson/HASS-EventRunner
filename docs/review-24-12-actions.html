@@ -52,13 +52,15 @@ reference.</p>
 <p><strong>Deferred:</strong> <code>restart</code> / <code>queued</code>, and the timer modifiers <code>since</code> / <code>debounce</code>
 / <code>cooldown</code> / <code>every</code> / <code>first_in</code>.</p>
 <h3 id="2-scheduling-may-not-follow-hass-timezone-or-dst">2. Scheduling may not follow HASS timezone or DST</h3>
-<p><strong>Agreed.</strong> The real clock and solar calculations now align with HASS's
-configured <code>time_zone</code> (<code>clock.tz_offset_seconds</code>, <code>EventRunner.set_timezone</code>).
-The clock uses a startup-time offset snapshot; solar uses <code>zoneinfo</code>, so its DST
-offset is honoured per date.</p>
-<p><strong>Remaining nuance:</strong> the clock's fixed offset is correct at startup but does
-not track a <em>change</em> in the two zones' relationship across a DST transition.
-This is documented in the code.</p>
+<p><strong>Agreed — partially addressed.</strong> The real clock and solar calculations now
+align with HASS's configured <code>time_zone</code> (<code>clock.tz_offset_seconds</code>,
+<code>EventRunner.set_timezone</code>). Solar uses <code>zoneinfo</code>, so its DST offset is
+honoured per date (covered by a test).</p>
+<p><strong>Known, unfinished limitation:</strong> the clock uses a <em>startup-time</em> offset
+snapshot, while timer callbacks run on elapsed time. Across a DST transition the
+two zones' relationship changes, so a daily schedule can shift or fire twice.
+This is documented in the code, and fixing it (tracking the offset per date, as
+solar already does) remains on the readiness list.</p>
 <h3 id="3-generic-writes-update-state-not-the-device">3. Generic writes update state, not the device</h3>
 <p><strong>Agreed, with a judgement call.</strong> We did not blanket-reject generic writes —
 writing an <code>input_boolean</code> helper is a legitimate state-machine update. Instead
@@ -104,8 +106,10 @@ rule fails, while still printing per-rule diagnostics. Suitable for CI.</p>
 <li><strong>Stale spec statements:</strong> fixed — the WebSocket backend and <code>while</code> / lambdas
   are now marked implemented; the "Real backend (deferred)" line is gone.</li>
 <li><strong>Live WebSocket reconnect:</strong> implemented — <code>ws.py</code> reconnects and
-  re-subscribes all event types after a disconnect, fails in-flight calls, and
-  retries; covered by tests.</li>
+  re-subscribes all event types after a disconnect, fails in-flight calls, logs
+  retries with exponential backoff, and stops on <code>disconnect()</code>. Coverage is
+  unit-level (the retry/resubscription control flow is mocked); a <strong>live</strong>
+  drop-and-recover test against a real server remains on the readiness list.</li>
 </ul>
 <h2 id="deferred-editor-tooling">Deferred: editor tooling</h2>
 <p>VS Code diagnostics and completions are deferred as a separate, larger effort.
@@ -113,8 +117,8 @@ The compiler is Python and the extension is JavaScript, so inline diagnostics
 need a Python language server or a JS compiler port plus client wiring. No
 timeline is set.</p>
 <hr />
-<p><em>The substantive readiness concerns — execution overlap, timezone/DST, and
-state-vs-device writes — are addressed; the remaining work is editor
-assistance.</em></p>
+<p><em>The execution-overlap and state-vs-device-write concerns are addressed;
+timezone handling is partially addressed (clock DST tracking remains), and the
+editor work is deferred.</em></p>
 </body>
 </html>
