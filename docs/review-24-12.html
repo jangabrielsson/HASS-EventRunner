@@ -1,0 +1,174 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EventScript and Home Assistant Project Review</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="eventscript-and-home-assistant-project-review">EventScript and Home Assistant Project Review</h1>
+<p><strong>Date:</strong> 2026-12-24<br />
+<strong>Scope:</strong> EventScript's implemented language, its suitability for home
+automation and Home Assistant, user experience, and notable gaps.</p>
+<h2 id="summary">Summary</h2>
+<p>EventScript has a strong foundation for an alpha project. Its core model —
+<strong>trigger plus guards, then actions</strong> — fits home automation well. It already
+covers useful Home Assistant scenarios: entity properties, bus events,
+schedules and cron guards, service calls, persistent and trigger variables,
+groups, and asynchronous actions.</p>
+<p>The tutorial and reference are unusually approachable, and the offline fake
+house and virtual clock are valuable for learning and testing. The full test
+suite passed during this review: <strong>435 tests</strong>.</p>
+<p>The current implementation is best suited to <strong>experimentation and personal
+automations</strong>, rather than being a dependable replacement for mature Home
+Assistant automation tooling. Several runtime semantics could produce
+surprising results in a real home.</p>
+<h2 id="findings">Findings</h2>
+<h3 id="1-rule-executions-can-overlap-with-no-selectable-run-mode">1. Rule executions can overlap, with no selectable run mode</h3>
+<p>Every trigger starts a new task, including while that rule is already running
+or waiting. For example, a second motion event can start a second delayed
+motion-light run; the first run may turn the light off while the second is
+still active. The runtime starts tasks unconditionally
+(<a href="../src/eventrunner/runtime.py#L387"><code>runtime.py</code></a>). The reference lists
+<code>single</code> and related modifiers as not implemented
+(<a href="./es-reference.html#L664"><code>es-reference.md</code></a>).</p>
+<p><strong>Recommendation:</strong> Add explicit execution policies such as <code>single</code>,
+restart, queued, or parallel. At minimum, make the current parallel behavior
+prominent in the tutorial and document its implications for <code>wait</code>.</p>
+<h3 id="2-scheduling-may-not-follow-home-assistants-timezone-or-dst">2. Scheduling may not follow Home Assistant's timezone or DST</h3>
+<p>The real clock uses the process host's local time
+(<a href="../src/eventrunner/clock.py#L54"><code>clock.py</code></a>), and solar calculations also
+use the host's local timezone
+(<a href="../src/eventrunner/solar.py#L73"><code>solar.py</code></a>). If the EventRunner host
+timezone differs from Home Assistant's configured timezone, schedules and
+solar events can disagree with Home Assistant. The fixed-length local-day
+representation also merits explicit testing around daylight-saving
+transitions.</p>
+<p><strong>Recommendation:</strong> Use Home Assistant's configured timezone for scheduling
+and solar calculations, and add tests for host/Home Assistant timezone
+mismatch and both DST transitions.</p>
+<h3 id="3-generic-property-writes-can-change-hass-state-without-controlling-a-device">3. Generic property writes can change HASS state without controlling a device</h3>
+<p>Known operations such as light brightness map to Home Assistant services.
+Other property writes use <code>set_state_async</code>
+(<a href="../src/eventrunner/runtime.py#L1222"><code>runtime.py</code></a>), which the WebSocket
+backend implements through <code>POST /api/states/&lt;id&gt;</code>
+(<a href="../src/eventrunner/hass/ws.py#L122"><code>ws.py</code></a>). This updates Home Assistant's
+state representation; it does not necessarily command the integration or
+physical device.</p>
+<p>The reference's generic property wording may lead users to assume that any
+write controls the device
+(<a href="./es-reference.html#L215"><code>es-reference.md</code></a>).</p>
+<p><strong>Recommendation:</strong> Clearly distinguish service-backed device actions from
+state-machine updates. Consider rejecting unsupported writes in live mode,
+rather than returning a success-shaped result.</p>
+<h3 id="4-state-is-boolean-unlike-home-assistants-raw-state">4. <code>:state</code> is boolean, unlike Home Assistant's raw state</h3>
+<p>In Home Assistant, an entity's state is typically a string such as <code>"on"</code>,
+<code>"off"</code>, <code>"playing"</code>, or <code>"unavailable"</code>. EventScript's <code>:state</code> instead
+returns a boolean, as documented in its property table
+(<a href="./es-reference.html#L195"><code>es-reference.md</code></a>). Although this is explicit, the
+name is likely to surprise Home Assistant users and does not directly expose
+all native state values.</p>
+<p><strong>Recommendation:</strong> Consider exposing a clearly named raw-state property, or
+make the difference especially prominent in the tutorial.</p>
+<h3 id="5-property-comparisons-are-not-threshold-crossing-triggers">5. Property comparisons are not threshold-crossing triggers</h3>
+<p>For example, <code>light:value &gt; 50</code> subscribes to value changes and re-evaluates
+the condition after each change. It can run repeatedly as brightness changes
+from 60 to 70, not only when it crosses 50
+(<a href="./es-reference.html#L279"><code>es-reference.md</code></a>,
+<a href="../src/eventrunner/runtime.py#L1377"><code>runtime.py</code></a>).</p>
+<p><strong>Recommendation:</strong> Document this as “run on each matching change,” and
+consider syntax for from/to transitions or rising/falling edges.</p>
+<h3 id="6-rule-head-side-effect-checks-can-be-bypassed-through-aliases-or-helpers">6. Rule-head side-effect checks can be bypassed through aliases or helpers</h3>
+<p>The runtime blocks a list of known side-effecting function names
+(<a href="../src/eventrunner/runtime.py#L62"><code>runtime.py</code></a>), but a user-defined helper
+or alias can evade the check. That conflicts with the spec's claim that rule
+heads are side-effect-free
+(<a href="./ER-spec.html#L534"><code>ER-spec.md</code></a>).</p>
+<p><strong>Recommendation:</strong> Restrict rule-head calls more strictly, or provide an
+explicit way to designate functions as pure.</p>
+<h3 id="7-compile-errors-do-not-fail-the-command">7. Compile errors do not fail the command</h3>
+<p>The compile command prints errors and continues, but returns success
+(<a href="../src/eventrunner/cli.py#L33"><code>cli.py</code></a>). This makes it difficult to use as
+a reliable pre-deployment or CI check.</p>
+<p><strong>Recommendation:</strong> Return a nonzero exit status if any rule fails to compile,
+while retaining useful per-rule diagnostics.</p>
+<h2 id="user-experience-and-home-assistant-fit">User experience and Home Assistant fit</h2>
+<h3 id="strengths">Strengths</h3>
+<ul>
+<li>The rule form is compact and easy to scan.</li>
+<li>The tutorial starts from basic automations and does not assume EventRunner7
+  or Lua knowledge (<a href="./es-tutorial.html"><code>es-tutorial.md</code></a>).</li>
+<li>The reference explains the language surface, variables, property vocabulary,
+  events, buttons, scheduling, and configuration
+  (<a href="./es-reference.html"><code>es-reference.md</code></a>).</li>
+<li>Device/entity introspection and room-scoped tables help users discover and
+  organize HASS devices.</li>
+<li>The offline fake house and virtual clock make schedule testing practical
+  without waiting for real devices or time.</li>
+<li>Event posting is a flexible bridge for normalizing Home Assistant events,
+  including button integrations with different event shapes.</li>
+</ul>
+<h3 id="gaps">Gaps</h3>
+<ul>
+<li>The VS Code extension currently provides syntax highlighting, not inline
+  diagnostics, completions, or device/property discovery
+  (<a href="../vscode/README.html#L9"><code>vscode/README.md</code></a>). Those features would reduce
+  the amount of HASS vocabulary users need to memorize.</li>
+<li>Common button integrations still require users to write translation rules.
+  Shipped examples for popular integrations would improve out-of-box usability.</li>
+<li>The maintainer spec contains stale statements; for example, it describes
+  the real WebSocket backend as deferred
+  (<a href="./ER-spec.html#L596"><code>ER-spec.md</code></a>) even though a backend is implemented in
+  <a href="../src/eventrunner/hass/ws.py"><code>ws.py</code></a>. Keeping the spec aligned with the
+  shipped implementation would reduce contributor confusion.</li>
+<li>The live WebSocket tests exercise routing without a live connection
+  (<a href="../tests/test_ws.py"><code>test_ws.py</code></a>). Reconnection and subscription
+  restoration after a disconnect should be validated before relying on the
+  service for unattended automations.</li>
+</ul>
+<h2 id="recommended-priorities">Recommended priorities</h2>
+<ol>
+<li>Define and implement rule execution policies to prevent harmful overlap.</li>
+<li>Align schedules and solar calculations with Home Assistant's timezone and
+   test DST transitions.</li>
+<li>Make the difference between device service calls and HASS state updates
+   explicit, and fail clearly on unsupported live writes.</li>
+<li>Clarify <code>:state</code> and level-versus-edge trigger semantics.</li>
+<li>Make compilation failures detectable through the CLI's exit status.</li>
+<li>Improve editor assistance and keep the maintainer spec synchronized with
+   implemented behavior.</li>
+</ol>
+<h2 id="overall-assessment">Overall assessment</h2>
+<p>EventScript is a promising, expressive rule language with good documentation
+and a useful testing story. Its ER-style property vocabulary and compact
+syntax are a reasonable abstraction over Home Assistant, but they need clear
+boundaries where they differ from HASS's native state and service model. The
+top readiness concerns are execution overlap, timezone/DST behavior, and
+state writes that may appear successful without controlling a device.</p>
+</body>
+</html>
