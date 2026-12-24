@@ -519,3 +519,26 @@ def test_head_rejects_function_calls():
     er = EventRunner()
     with pytest.raises(ValueError, match="scanHead"):
         er.rule("post(#x{}) => log('x')")
+
+
+def test_single_rule_ignores_retrigger():
+    # `single` lets one run at a time: a re-trigger while the rule is running
+    # (or waiting) is ignored.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        er.eval("n = 0")
+        er.rule("single go == 1 => n = n + 1; wait(2)")
+
+        er.triggerVars.go = 1
+        er.triggerVars.go = 1
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.env.n == 1  # one run; the other two ignored while waiting
+
+        await settle(er, 3)  # let the wait finish
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.env.n == 2  # a fresh run after the first completed
+
+    run(main())

@@ -94,7 +94,6 @@ _UNSUPPORTED_LEADING = {
     "break": "break statements are not yet supported",
     "loop": "loop statements are not yet supported",
     "in": "in expressions are not yet supported",
-    "single": "single rules are not yet supported",
     "since": "since rules are not yet supported",
     "debounce": "debounce rules are not yet supported",
     "cooldown": "cooldown rules are not yet supported",
@@ -527,7 +526,12 @@ class _Parser:
     # ------------------------------------------------------------------- rules
 
     def parse_rule(self) -> ast.Rule:
+        single = False
         tok = self.stream.peek()
+        if tok is not None and tok.type == "single":
+            self.stream.next()
+            single = True
+            tok = self.stream.peek()
         if tok is not None and tok.type == "identifier" and tok.value == "when":
             self.stream.next()
             cond = self.parse_or()
@@ -536,7 +540,7 @@ class _Parser:
             cond = self.parse_or()
             self._expect_type("rule")
         action = self.parse_block(set())
-        return ast.Rule(cond, action)
+        return ast.Rule(cond, action, single=single)
 
     # -------------------------------------------------------------- statements
 

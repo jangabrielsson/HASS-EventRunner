@@ -370,6 +370,7 @@ class Rule:
         verbosity: str = "normal",
         start_at_load: bool = False,
         disabled: bool = False,
+        single: bool = False,
     ):
         self.runner = runner
         self.fn = fn
@@ -381,12 +382,15 @@ class Rule:
         self.result: Any = None
         self.on_done: Callable[[Any], Any] | None = None
         self.disabled = disabled
+        self.single = single
         self._tasks: set[asyncio.Task] = set()
         self._post_timers: set[Any] = set()  # future posts to cancel on disable
 
     def _start_task(self, event: Event | None) -> asyncio.Task | None:
         if self.disabled:
             return None
+        if self.single and self._tasks:
+            return None  # one run at a time — ignore a re-trigger while running
         task = asyncio.create_task(self._invoke(event))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -586,10 +590,10 @@ class EventRunner:
             raise ValueError(
                 "function calls are not allowed in a rule head (scanHead whitelist)"
             )
-        rule_ast = ast.Rule(self._freeze_daily_cond(rule_ast.cond), rule_ast.action)
+        rule_ast = ast.Rule(self._freeze_daily_cond(rule_ast.cond), rule_ast.action, single=rule_ast.single)
         trigger_vars = frozenset(self._trigger_var_names)
         fn = self._compile(codegen.generate_rule(rule_ast, trigger_vars))
-        return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False))
+        return self._add_rule(source, rule_ast.cond, fn, opts, start=opts.get("start", False), single=rule_ast.single)
 
     def when(self, trigger: str, **opts: Any):
         """Decorator form: register the decorated async function as a rule action.
@@ -616,13 +620,14 @@ class EventRunner:
         stmts = parser.parse(f"return {source}")
         return stmts[0].values[0]
 
-    def _add_rule(self, source: str, cond: ast.Expr, fn: Callable[..., Any], opts: dict[str, Any], start: bool = False) -> Rule:
+    def _add_rule(self, source: str, cond: ast.Expr, fn: Callable[..., Any], opts: dict[str, Any], start: bool = False, single: bool = False) -> Rule:
         rule = Rule(
             self, fn, source,
             group=opts.get("group"),
             verbosity=opts.get("verbosity", "normal"),
             start_at_load=start,
             disabled=opts.get("disabled", False),
+            single=single,
         )
         rule.id = len(self._rules) + 1
         self._rules.append(rule)

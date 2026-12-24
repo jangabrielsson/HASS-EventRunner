@@ -254,3 +254,4 @@ class Rule:
     """A whole rule: condition expression + action statements."""
     cond: Expr
     action: list[Stmt]
+    single: bool = False

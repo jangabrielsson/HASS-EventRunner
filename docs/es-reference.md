@@ -56,6 +56,21 @@ log("rules loaded")          -- runs once, at load
 x = 'light.kitchen'          -- a script-global assignment (see §7)
 ```
 
+### `single`
+
+Prefix a rule with `single` to run at most one instance at a time: a new
+trigger while the rule is running (or `wait`ing) is ignored.
+
+```text
+single motion:breached =>
+  light:on;
+  wait(2min);
+  light:off
+```
+
+Without `single`, every trigger starts a fresh run, so a second motion event
+could leave two overlapping runs racing to turn the light on and off.
+
 ---
 
 ## 2. File header (`%%` directives)
@@ -669,4 +684,4 @@ the generated Python.
 ## 14. Not yet implemented
 
 These keywords are reserved for future rule modifiers and are not yet usable:
-`single`, `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
+`since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.

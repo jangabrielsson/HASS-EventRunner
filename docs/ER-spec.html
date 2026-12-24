@@ -70,8 +70,8 @@ instance, no WebSocket) so development and tests are deterministic and offline.<
 <li>The long tail of EventScript: list comprehensions, <code>case</code>, named scenes,
   HTTP helpers, templates, the <code>weather</code> object, <code>dim</code>, partition and
   thermostat specifics.</li>
-<li>Rule modifiers (<code>single</code>, <code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>,
-  <code>first_in</code>) — revisit once the core loop works.</li>
+<li>Rule modifiers (<code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>, <code>first_in</code>) —
+  revisit once the core loop works (<code>single</code> is implemented).</li>
 <li><code>recompile()</code>, head-purity enforcement, fine-grained <code>disableOnError</code>,
   <code>BREAK</code>, and <code>again()</code>.</li>
 </ul>
@@ -612,12 +612,12 @@ rule, then the (ported) ER7 rules listen for it unchanged.</p>
   excluded; time triggers stay on the scheduler and emit no event.</li>
 </ul>
 <h3 id="44-rule-modifiers-deferred">4.4 Rule modifiers (deferred)</h3>
-<p>All rule modifiers (<code>single</code>, <code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>,
-<code>first_in</code>) are <strong>out of the MVP</strong> (locked §9.6). When they come back they'll
-be small gates around the generated function — <code>single</code> maps naturally to
-cancelling the rule's previous <code>asyncio.Task</code>, and <code>since</code> / <code>debounce</code> /
-<code>cooldown</code> to <code>env.sleep</code> timers — but we're not building them until the core
-loop works. <code>wait(sec)</code> is <em>not</em> a modifier and stays in scope.</p>
+<p><code>single</code> is implemented (one run at a time — a re-trigger while the rule is
+running or <code>wait</code>ing is ignored). The remaining modifiers (<code>since</code>, <code>debounce</code>,
+<code>cooldown</code>, <code>every</code>, <code>first_in</code>) are <strong>deferred</strong> (locked §9.6); when they come
+back they'll be small gates around the generated function — <code>since</code> /
+<code>debounce</code> / <code>cooldown</code> to <code>env.sleep</code> timers. <code>wait(sec)</code> is <em>not</em> a modifier
+and stays in scope.</p>
 <h3 id="44a-trueforduration-expr-function-form-of-since">4.4a <code>trueFor(duration, expr)</code> (function form of <code>since</code>)</h3>
 <p><code>trueFor(duration, expr)</code> is the <strong>function</strong> spelling of the <code>since</code> modifier,
 and it is in scope: ER7's <code>async.trueFor</code> delegates to the same <code>_sinceGate</code>
@@ -822,7 +822,8 @@ condensed list of what's locked.</p>
    for tests, real clock in the CLI (§6).</li>
 <li><strong>Compile target</strong> — one codegen, two entry points: AOT <code>compile</code> emits
    <code>.py</code>, runtime <code>run</code>/<code>eval</code> compiles in memory (§7).</li>
-<li><strong>Modifiers</strong> — deferred; not in the MVP (§2, §4.4).</li>
+<li><strong>Modifiers</strong> — <code>single</code> is implemented; <code>since</code> / <code>debounce</code> / <code>cooldown</code> /
+   <code>every</code> / <code>first_in</code> are deferred (§2, §4.4).</li>
 </ol>
 <p>Still open (small):</p>
 <ul>

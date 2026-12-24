@@ -43,8 +43,8 @@ instance, no WebSocket) so development and tests are deterministic and offline.
 - The long tail of EventScript: list comprehensions, `case`, named scenes,
   HTTP helpers, templates, the `weather` object, `dim`, partition and
   thermostat specifics.
-- Rule modifiers (`single`, `since`, `debounce`, `cooldown`, `every`,
-  `first_in`) — revisit once the core loop works.
+- Rule modifiers (`since`, `debounce`, `cooldown`, `every`, `first_in`) —
+  revisit once the core loop works (`single` is implemented).
 - `recompile()`, head-purity enforcement, fine-grained `disableOnError`,
   `BREAK`, and `again()`.
 
@@ -486,12 +486,12 @@ rule, then the (ported) ER7 rules listen for it unchanged.
 
 ### 4.4 Rule modifiers (deferred)
 
-All rule modifiers (`single`, `since`, `debounce`, `cooldown`, `every`,
-`first_in`) are **out of the MVP** (locked §9.6). When they come back they'll
-be small gates around the generated function — `single` maps naturally to
-cancelling the rule's previous `asyncio.Task`, and `since` / `debounce` /
-`cooldown` to `env.sleep` timers — but we're not building them until the core
-loop works. `wait(sec)` is *not* a modifier and stays in scope.
+`single` is implemented (one run at a time — a re-trigger while the rule is
+running or `wait`ing is ignored). The remaining modifiers (`since`, `debounce`,
+`cooldown`, `every`, `first_in`) are **deferred** (locked §9.6); when they come
+back they'll be small gates around the generated function — `since` /
+`debounce` / `cooldown` to `env.sleep` timers. `wait(sec)` is *not* a modifier
+and stays in scope.
 
 ### 4.4a `trueFor(duration, expr)` (function form of `since`)
 
@@ -733,7 +733,8 @@ Locked 2026-12-18:
    for tests, real clock in the CLI (§6).
 5. **Compile target** — one codegen, two entry points: AOT `compile` emits
    `.py`, runtime `run`/`eval` compiles in memory (§7).
-6. **Modifiers** — deferred; not in the MVP (§2, §4.4).
+6. **Modifiers** — `single` is implemented; `since` / `debounce` / `cooldown` /
+   `every` / `first_in` are deferred (§2, §4.4).
 
 Still open (small):
 
