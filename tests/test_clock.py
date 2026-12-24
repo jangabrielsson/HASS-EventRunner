@@ -2,7 +2,7 @@
 
 import asyncio
 
-from eventrunner.clock import RealClock, VirtualClock, format_now, offset_for, parse_clock
+from eventrunner.clock import RealClock, VirtualClock, format_now, offset_for, parse_clock, tz_offset_seconds
 
 
 def run(coro):
@@ -17,6 +17,14 @@ def test_clock_starts_at_zero():
 def test_parse_clock_time_only():
     assert parse_clock("07:00") % 86400 == 7 * 3600
     assert parse_clock("23:59:30") % 86400 == 23 * 3600 + 59 * 60 + 30
+
+
+def test_tz_offset_seconds():
+    # Unknown zones are ignored; a real zone returns the host-relative offset.
+    assert tz_offset_seconds("Not/AZone") == 0.0
+    # Stockholm is 1h (winter) or 2h (summer) ahead of UTC.
+    delta = tz_offset_seconds("Europe/Stockholm") - tz_offset_seconds("UTC")
+    assert delta in (3600.0, 7200.0)
 
 
 def test_parse_clock_date_time():

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration
+from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration, tz_offset_seconds
 from .compiler import parser
 from .compiler.tokenizer import TokenizeError, tokenize
 from .hass.fake import FakeHass
@@ -403,6 +403,15 @@ async def run(
     if not offline:
         await backend.get_states()
     await er.refresh_registry()
+
+    # Align the real clock with HASS's configured timezone (the host tz may
+    # differ). A DST transition can shift the two zones' relationship, so this
+    # is a startup-time snapshot.
+    if not offline:
+        tz = er._hass_config.get("time_zone")
+        if tz:
+            clock_obj.offset += tz_offset_seconds(str(tz))
+            logger.info("[eventrunner] clock aligned to HASS timezone %s", tz)
 
     # Solar location: [location] config wins; online falls back to HASS zone.home.
     lat = location.get("latitude")

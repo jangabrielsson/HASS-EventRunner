@@ -12,6 +12,7 @@ import datetime as _datetime
 import heapq
 import re as _re
 import time as _time
+import zoneinfo as _zoneinfo
 from abc import ABC, abstractmethod
 from typing import Any, Callable
 
@@ -87,6 +88,22 @@ def offset_for(value: Any) -> float:
     used, so a future/past date shifts the clock by the whole difference.
     """
     return parse_clock(str(value)) - real_local_epoch()
+
+
+def tz_offset_seconds(time_zone: str) -> float:
+    """Seconds to add to host-local time to align with ``time_zone``.
+
+    Correct at the current instant; a DST transition can shift the two zones'
+    relationship, so this is a startup-time snapshot, not a fixed constant.
+    Returns ``0.0`` for an unknown/unparseable zone.
+    """
+    try:
+        tz = _zoneinfo.ZoneInfo(time_zone)
+    except (KeyError, ValueError, _zoneinfo.ZoneInfoNotFoundError):
+        return 0.0
+    host = _datetime.datetime.now().astimezone()
+    target = host.astimezone(tz)
+    return (target.replace(tzinfo=None) - host.replace(tzinfo=None)).total_seconds()
 
 
 _DURATION_UNITS = {"s": 1, "m": 60, "min": 60, "h": 3600, "hr": 3600, "d": 86400}
