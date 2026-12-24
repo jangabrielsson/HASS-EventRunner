@@ -435,6 +435,28 @@ for i = 1, 3 do
 end
 ```
 
+### Lambdas
+
+An anonymous function is written with `->`; the body is a single expression:
+
+```text
+(x) -> x * 2          -- one parameter
+(x, y) -> x + y       -- several parameters
+x -> x * 2            -- a bare name also works for one parameter
+```
+
+A lambda is a value — bind it to a variable and call it like a function:
+
+```text
+double = (x) -> x * 2
+double(21)            -- 42
+```
+
+Lambdas close over surrounding variables and globals, and can return other
+lambdas. (Named functions — `function name(...) … end` — are syntactic sugar for
+`name = function(...) … end` and are planned, but only the `->` form is
+implemented so far.)
+
 ---
 
 ## 8. Built-in functions

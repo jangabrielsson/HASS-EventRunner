@@ -41,9 +41,9 @@ instance, no WebSocket) so development and tests are deterministic and offline.
 ### Deferred (design the seam, don't build yet)
 
 - Real HASS WebSocket adapter (design the `HassBackend` interface now).
-- The long tail of EventScript: list comprehensions, arrow lambdas, `case`,
-  named scenes, HTTP helpers, templates, the `weather` object, `dim`, partition
-  and thermostat specifics.
+- The long tail of EventScript: list comprehensions, `case`, named scenes,
+  HTTP helpers, templates, the `weather` object, `dim`, partition and
+  thermostat specifics.
 - Rule modifiers (`single`, `since`, `debounce`, `cooldown`, `every`,
   `first_in`) — revisit once the core loop works.
 - `recompile()`, head-purity enforcement, fine-grained `disableOnError`,
@@ -567,9 +567,12 @@ Python's closure late-binding. So `factorial = function(n) … n * factorial(n-1
 … end` recurses with no special handling — EventScript does not hit Lua's
 `local function` gotcha.
 
+**Implemented:** sync, expression-body arrow lambdas (`x -> body`,
+`(x, y) -> body`).
+
 **Deferred:** async bodies (`wait` / `service` inside a function → `async def`
-plus `await` at call sites) and statement bodies. Start with sync,
-expression-body lambdas.
+plus `await` at call sites), statement bodies, and the `function … end` / named
+function sugar.
 
 ## 5. HASS integration
 

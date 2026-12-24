@@ -78,6 +78,13 @@ class Attr(Expr):
 
 
 @dataclass(frozen=True)
+class Lambda(Expr):
+    """``x -> body`` / ``(x, y) -> body`` — an anonymous function (expression body)."""
+    params: list[str]
+    body: Expr
+
+
+@dataclass(frozen=True)
 class Table(Expr):
     # (key, value) pairs; key is None for a positional (array) entry.
     fields: list[tuple[Optional[Expr], Expr]]

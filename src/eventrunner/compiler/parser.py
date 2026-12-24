@@ -106,7 +106,6 @@ _UNSUPPORTED_LEADING = {
     "lsqb": "indexing is not yet supported",
     "dot": "dot access is not yet supported",
     "colon": "method calls are not yet supported",
-    "lambda_arrow": "lambda expressions are not yet supported",
     "case_bar": "case expressions are not yet supported",
     "case_arrow": "case expressions are not yet supported",
     "match": "match operators are not yet supported",
@@ -307,9 +306,13 @@ class _Parser:
             return ast.Event(tok.value, fields)  # type: ignore[union-attr]
         if t == "lpar":
             self.stream.next()
+            params = self._try_lambda_params()
+            if params is not None:
+                body = self.parse_or()
+                return ast.Lambda(params, body)
             expr = self.parse_or()
             self._expect_type("rpar")
-            return expr
+            return self.parse_postfix(expr)
         if t == "daily":
             self.stream.next()
             if self.stream.peek() is not None and self.stream.peek().type == "lbra":
@@ -352,12 +355,13 @@ class _Parser:
         return self.parse_postfix(name)
 
     def parse_postfix(self, base: ast.Expr) -> ast.Expr:
-        """Apply trailing ``.name`` / ``[expr]`` / ``(args)`` / ``:prop``.
+        """Apply trailing ``.name`` / ``[expr]`` / ``(args)`` / ``:prop`` / ``-> body``.
 
         ``dot`` builds :class:`~eventrunner.compiler.ast.Attr`, ``lsqb`` builds
         :class:`~eventrunner.compiler.ast.Index`, ``lpar`` builds
-        :class:`~eventrunner.compiler.ast.Call`, and ``colon`` builds
-        :class:`~eventrunner.compiler.ast.Property`.
+        :class:`~eventrunner.compiler.ast.Call`, ``colon`` builds
+        :class:`~eventrunner.compiler.ast.Property`, and ``lambda_arrow`` builds
+        :class:`~eventrunner.compiler.ast.Lambda` (single-parameter form).
         """
         while True:
             tok = self.stream.peek()
@@ -379,8 +383,38 @@ class _Parser:
             elif tok.type == "colon":
                 self.stream.next()
                 base = ast.Property(base, self._expect_name())
+            elif tok.type == "lambda_arrow":
+                self.stream.next()
+                if not isinstance(base, ast.Name):
+                    self._err("lambda parameter must be a name", tok)
+                body = self.parse_or()
+                return ast.Lambda([base.name], body)
             else:
                 return base
+
+    def _try_lambda_params(self) -> list[str] | None:
+        """Parse ``name (, name)* ) ->``; return the names, or ``None``.
+
+        On failure the cursor is restored, so the caller can fall back to a
+        parenthesized expression.
+        """
+        saved = self.stream.save()
+        tok = self.stream.peek()
+        if tok is None or tok.type != "identifier":
+            self.stream.restore(saved)
+            return None
+        names = [tok.value]
+        self.stream.next()
+        while self.stream.peek() is not None and self.stream.peek().type == "comma":
+            self.stream.next()
+            names.append(self._expect_name())
+        if self.stream.peek() is not None and self.stream.peek().type == "rpar":
+            self.stream.next()
+            if self.stream.peek() is not None and self.stream.peek().type == "lambda_arrow":
+                self.stream.next()
+                return names
+        self.stream.restore(saved)
+        return None
 
     def parse_event_fields(self) -> list[tuple[str, ast.Expr]]:
         """Parse the ``{key=value, ...}`` part of an event atom.

@@ -157,6 +157,12 @@ def _expr(
         parts = [f"'type': {_dq(node.name)}"]
         parts.extend(f"{key!r}: {_expr(value, tvars, async_mode, locals)}" for key, value in node.fields)
         return f"table([], {{{', '.join(parts)}}})"
+    if isinstance(node, ast.Lambda):
+        # ``x -> body`` — a sync expression-body lambda; the params become Python
+        # locals in the body, and ``env`` is captured by the enclosing function.
+        params = ", ".join(node.params)
+        body = _expr(node.body, tvars, async_mode, locals | frozenset(node.params))
+        return f"(lambda {params}: {body})"
     if isinstance(node, ast.Unary):
         if node.op == "neg":
             return "(-" + _expr(node.operand, tvars, async_mode, locals) + ")"

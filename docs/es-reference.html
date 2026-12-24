@@ -526,6 +526,20 @@ under the opener:</p>
   log('loop %s', i)
 end
 </code></pre>
+<h3 id="lambdas">Lambdas</h3>
+<p>An anonymous function is written with <code>-&gt;</code>; the body is a single expression:</p>
+<pre><code class="language-text">(x) -&gt; x * 2          -- one parameter
+(x, y) -&gt; x + y       -- several parameters
+x -&gt; x * 2            -- a bare name also works for one parameter
+</code></pre>
+<p>A lambda is a value — bind it to a variable and call it like a function:</p>
+<pre><code class="language-text">double = (x) -&gt; x * 2
+double(21)            -- 42
+</code></pre>
+<p>Lambdas close over surrounding variables and globals, and can return other
+lambdas. (Named functions — <code>function name(...) … end</code> — are syntactic sugar for
+<code>name = function(...) … end</code> and are planned, but only the <code>-&gt;</code> form is
+implemented so far.)</p>
 <hr />
 <h2 id="8-built-in-functions">8. Built-in functions</h2>
 <table>

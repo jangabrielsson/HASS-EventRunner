@@ -68,9 +68,9 @@ instance, no WebSocket) so development and tests are deterministic and offline.<
 <h3 id="deferred-design-the-seam-dont-build-yet">Deferred (design the seam, don't build yet)</h3>
 <ul>
 <li>Real HASS WebSocket adapter (design the <code>HassBackend</code> interface now).</li>
-<li>The long tail of EventScript: list comprehensions, arrow lambdas, <code>case</code>,
-  named scenes, HTTP helpers, templates, the <code>weather</code> object, <code>dim</code>, partition
-  and thermostat specifics.</li>
+<li>The long tail of EventScript: list comprehensions, <code>case</code>, named scenes,
+  HTTP helpers, templates, the <code>weather</code> object, <code>dim</code>, partition and
+  thermostat specifics.</li>
 <li>Rule modifiers (<code>single</code>, <code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>,
   <code>first_in</code>) — revisit once the core loop works.</li>
 <li><code>recompile()</code>, head-purity enforcement, fine-grained <code>disableOnError</code>,
@@ -679,9 +679,11 @@ time; a local function (<code>local f = function() … f() … end</code>) resol
 Python's closure late-binding. So <code>factorial = function(n) … n * factorial(n-1)
 … end</code> recurses with no special handling — EventScript does not hit Lua's
 <code>local function</code> gotcha.</p>
+<p><strong>Implemented:</strong> sync, expression-body arrow lambdas (<code>x -&gt; body</code>,
+<code>(x, y) -&gt; body</code>).</p>
 <p><strong>Deferred:</strong> async bodies (<code>wait</code> / <code>service</code> inside a function → <code>async def</code>
-plus <code>await</code> at call sites) and statement bodies. Start with sync,
-expression-body lambdas.</p>
+plus <code>await</code> at call sites), statement bodies, and the <code>function … end</code> / named
+function sugar.</p>
 <h2 id="5-hass-integration">5. HASS integration</h2>
 <p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
 emulator and the (future) real client are interchangeable.</p>
