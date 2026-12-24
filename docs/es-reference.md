@@ -196,7 +196,7 @@ bedroom:on
 
 | Property | Meaning |
 |---|---|
-| `state` | `true` when on, else `false`. |
+| `state` | The coerced HASS state: `on`/`off` → boolean, a numeric string → number, otherwise the string (e.g. `"playing"`); `unavailable`/`unknown` → `nil`. |
 | `isOn` / `isOff` | On/off booleans. |
 | `breached` / `safe` | Binary-sensor pair (`on`/`open`/`unlocked` ⇒ breached). |
 | `isOpen` / `isClosed` | Cover/door state. |

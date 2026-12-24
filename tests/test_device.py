@@ -54,7 +54,7 @@ def test_device_name_not_shadowed_by_room_table():
         er.eval(er.make_hometable())  # creates the 'vardagsrum' room Table
 
         assert er._resolve_device("vardagsrum") is not None
-        assert er.eval("return 'vardagsrum':state") is False  # 'playing' != 'on'
+        assert er.eval("return 'vardagsrum':state") == "playing"
 
     run(main())
 

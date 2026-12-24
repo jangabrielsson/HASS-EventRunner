@@ -1181,7 +1181,12 @@ class EventRunner:
         if name == "value":
             name = _value_prop_name(domain, state)
         if name == "state":
-            return s == "on"
+            # HASS ``state`` is a string whose meaning varies by domain; coerce it
+            # like ``:value``: on/off -> bool, numeric -> float, else the string.
+            # ``unavailable`` / ``unknown`` are neither on nor off, so stay falsy.
+            if s in ("unavailable", "unknown"):
+                return None
+            return _coerce_value(s)
         if name == "isOn":
             return s == "on"
         if name == "isOff":

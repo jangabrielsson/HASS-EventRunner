@@ -155,9 +155,11 @@ ER7 device model:
 - otherwise `on`/`true` → `True`, `off`/`false` → `False`, a numeric state
   → `float`, and anything else stays a string.
 
-A ``:state`` read is the on/off boolean (`state == "on"`). Comparisons coerce
-both sides numerically when possible and fall back to string/boolean ordering;
-no explicit `tonumber` calls in rules.
+A ``:state`` read coerces the raw HASS state like ``:value`` (on/off → bool,
+numeric → float, else the string), with ``unavailable`` / ``unknown`` staying
+`nil` (falsy). ``:isOn`` / ``:isOff`` are the explicit on/off boolean tests.
+Comparisons coerce both sides numerically when possible and fall back to
+string/boolean ordering; no explicit `tonumber` calls in rules.
 
 **:trigger** — a head suffix that fires on a value event *regardless of the
 value*. `star:state:trigger => …` subscribes to the `state` field and always

@@ -281,9 +281,11 @@ ER7 device model:
   brightness scaled from HASS 0-255 to <strong>0-100</strong>;
 - otherwise <code>on</code>/<code>true</code> → <code>True</code>, <code>off</code>/<code>false</code> → <code>False</code>, a numeric state
   → <code>float</code>, and anything else stays a string.</p>
-<p>A <code>:state</code> read is the on/off boolean (<code>state == "on"</code>). Comparisons coerce
-both sides numerically when possible and fall back to string/boolean ordering;
-no explicit <code>tonumber</code> calls in rules.</p>
+<p>A <code>:state</code> read coerces the raw HASS state like <code>:value</code> (on/off → bool,
+numeric → float, else the string), with <code>unavailable</code> / <code>unknown</code> staying
+<code>nil</code> (falsy). <code>:isOn</code> / <code>:isOff</code> are the explicit on/off boolean tests.
+Comparisons coerce both sides numerically when possible and fall back to
+string/boolean ordering; no explicit <code>tonumber</code> calls in rules.</p>
 <p><strong>:trigger</strong> — a head suffix that fires on a value event <em>regardless of the
 value</em>. <code>star:state:trigger =&gt; …</code> subscribes to the <code>state</code> field and always
 evaluates the head true, so the body runs on both the on and off edges. The

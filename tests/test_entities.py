@@ -478,6 +478,27 @@ def test_light_state_is_boolean():
     run(main())
 
 
+def test_state_is_polymorphic():
+    # :state coerces like :value — on/off -> bool, numeric -> float, else the
+    # string — and unavailable/unknown stay falsy.
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "on")
+        er.backend.set_state("sensor.temp", "21.5")
+        er.backend.set_state("media_player.p", "playing")
+        er.backend.set_state("sensor.gone", "unavailable")
+
+        assert er.eval("return 'light.k':state") is True
+        assert er.eval("return 'sensor.temp':state") == 21.5
+        assert er.eval("return 'media_player.p':state") == "playing"
+        assert er.eval("return 'sensor.gone':state") is None  # falsy
+
+        er.backend.set_state("light.k", "off")
+        assert er.eval("return 'light.k':state") is False
+
+    run(main())
+
+
 def test_light_value_write_sets_brightness():
     # light:value = 40 turns a light on at 40% brightness (40/100*255 = 102).
     async def main():
