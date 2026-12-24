@@ -160,8 +160,10 @@ def _expr(
     if isinstance(node, ast.Lambda):
         # ``x -> body`` — a sync expression-body lambda; the params become Python
         # locals in the body, and ``env`` is captured by the enclosing function.
+        if isinstance(node.body, list):
+            raise NotImplementedError("a block-body function must be assigned to a name")
         params = ", ".join(node.params)
-        body = _expr(node.body, tvars, async_mode, locals | frozenset(node.params))
+        body = _expr(node.body, tvars, False, locals | frozenset(node.params))
         return f"(lambda {params}: {body})"
     if isinstance(node, ast.Unary):
         if node.op == "neg":
@@ -185,8 +187,13 @@ def _expr(
             return _truefor_expr(node, tvars, async_mode, locals)
         args = ", ".join(_expr(a, tvars, async_mode, locals) for a in node.args)
         if isinstance(node.func, ast.Name) and node.func.name in _ENV_BUILTINS:
-            return f"env.{_ENV_BUILTINS[node.func.name]}({args})"
-        return f"{_expr(node.func, tvars, async_mode, locals)}({args})"
+            call = f"env.{_ENV_BUILTINS[node.func.name]}({args})"
+        else:
+            call = f"{_expr(node.func, tvars, async_mode, locals)}({args})"
+        if async_mode:
+            # A called function may be sync or async; await either way.
+            return f"(await maybe_await({call}))"
+        return call
     if isinstance(node, ast.Index):
         return f"({_expr(node.obj, tvars, async_mode, locals)}[{_expr(node.index, tvars, async_mode, locals)}])"
     if isinstance(node, ast.Attr):
@@ -231,24 +238,31 @@ def _expr(
     raise NotImplementedError(f"Unknown expression node {type(node).__name__}")
 
 
-def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset()) -> list[str]:
+def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset(), return_tuple: bool = True) -> list[str]:
     """Return the indented Python lines for one statement."""
     pad = "    " * indent
 
     if isinstance(node, ast.Return):
         if not node.values:
-            return [pad + "return ()"]
+            return [pad + ("return ()" if return_tuple else "return None")]
         values = [_expr(v, tvars, async_mode, locals) for v in node.values]
         if len(values) == 1:
-            return [pad + f"return ({values[0]},)"]
+            if return_tuple:
+                return [pad + f"return ({values[0]},)"]
+            return [pad + f"return {values[0]}"]
         return [pad + "return (" + ", ".join(values) + ")"]
 
     if isinstance(node, ast.Assign):
+        if isinstance(node.value, ast.Lambda) and isinstance(node.value.body, list):
+            lvalue = _assign_lvalue(node.target, tvars, async_mode, locals)
+            return _block_lambda(node.value, lvalue, indent, tvars, async_mode, locals)
         return [pad + f"{_assign_lvalue(node.target, tvars, async_mode, locals)} = {_expr(node.value, tvars, async_mode, locals)}"]
 
     if isinstance(node, ast.Local):
         if node.values is None:
             return [pad + f"{name} = None" for name in node.names]
+        if len(node.names) == 1 and len(node.values) == 1 and isinstance(node.values[0], ast.Lambda) and isinstance(node.values[0].body, list):
+            return _block_lambda(node.values[0], node.names[0], indent, tvars, async_mode, locals)
         names = ", ".join(node.names)
         values = ", ".join(_expr(v, tvars, async_mode, locals) for v in node.values)
         return [pad + f"{names} = {values}"]
@@ -264,13 +278,13 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
 
     if isinstance(node, ast.If):
         lines = [pad + f"if {_expr(node.cond, tvars, async_mode, locals)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals, return_tuple))
         for cond, body in node.else_ifs:
             lines.append(pad + f"elif {_expr(cond, tvars, async_mode, locals)}:")
-            lines.extend(_block(body, indent + 1, tvars, async_mode, locals))
+            lines.extend(_block(body, indent + 1, tvars, async_mode, locals, return_tuple))
         if node.else_body is not None:
             lines.append(pad + "else:")
-            lines.extend(_block(node.else_body, indent + 1, tvars, async_mode, locals))
+            lines.extend(_block(node.else_body, indent + 1, tvars, async_mode, locals, return_tuple))
         return lines
 
     if isinstance(node, ast.ForNumeric):
@@ -283,23 +297,23 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
                 f"{_expr(node.step, tvars, async_mode, locals)}):"
             )
         lines = [pad + header]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals, return_tuple))
         return lines
 
     if isinstance(node, ast.ForIn):
         names = ", ".join(node.names)
         lines = [pad + f"for {names} in {_expr(node.iter, tvars, async_mode, locals)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals, return_tuple))
         return lines
 
     if isinstance(node, ast.While):
         lines = [pad + f"while {_expr(node.cond, tvars, async_mode, locals)}:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals, return_tuple))
         return lines
 
     if isinstance(node, ast.Repeat):
         lines = [pad + "while True:"]
-        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals))
+        lines.extend(_block(node.body, indent + 1, tvars, async_mode, locals, return_tuple))
         lines.append(pad + f"    if {_expr(node.cond, tvars, async_mode, locals)}:")
         lines.append(pad + "        break")
         return lines
@@ -346,11 +360,63 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
     raise NotImplementedError(f"Unknown statement node {type(node).__name__}")
 
 
-def _block(stmts: list[ast.Stmt], indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset()) -> list[str]:
+def _block(stmts: list[ast.Stmt], indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset(), return_tuple: bool = True) -> list[str]:
     """Return the indented Python lines for a list of statements."""
     lines: list[str] = []
     for stmt in stmts:
-        lines.extend(_stmt(stmt, indent, tvars, async_mode, locals))
+        lines.extend(_stmt(stmt, indent, tvars, async_mode, locals, return_tuple))
+    return lines
+
+
+_ASYNC_ACTIONS = frozenset({"wait", "service"})
+
+
+def _stmts_are_async(stmts: list[ast.Stmt]) -> bool:
+    """True when *stmts* contain an async operation (wait/service/action/write)."""
+    for stmt in stmts:
+        if isinstance(stmt, ast.SetProp):
+            return True
+        if isinstance(stmt, ast.ExprStmt):
+            if isinstance(stmt.expr, ast.Property):
+                return True
+            if (
+                isinstance(stmt.expr, ast.Call)
+                and isinstance(stmt.expr.func, ast.Name)
+                and stmt.expr.func.name in _ASYNC_ACTIONS
+            ):
+                return True
+        if isinstance(stmt, ast.If):
+            if _stmts_are_async(stmt.body):
+                return True
+            if any(_stmts_are_async(b) for _, b in stmt.else_ifs):
+                return True
+            if stmt.else_body is not None and _stmts_are_async(stmt.else_body):
+                return True
+        elif isinstance(stmt, (ast.ForNumeric, ast.ForIn, ast.While, ast.Repeat)):
+            if _stmts_are_async(stmt.body):
+                return True
+    return False
+
+
+def _block_lambda(lam: ast.Lambda, lvalue: str, indent: int, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]) -> list[str]:
+    """Emit a named ``def`` for a block-body lambda, assigned to ``lvalue``.
+
+    Python can't express a statement body in a ``lambda``, so block-body
+    functions become a hoisted ``def`` plus an assignment. The body returns
+    scalars (``return_tuple=False``) so callers get the value, not a 1-tuple.
+    A body containing async operations becomes an ``async def``.
+    """
+    pad = "    " * indent
+    fn = f"_fn_{id(lam)}"
+    params = ", ".join(lam.params)
+    body_locals = _collect_locals(lam.body) | frozenset(lam.params)
+    is_async = _stmts_are_async(lam.body)
+    prefix = "async " if is_async else ""
+    lines = [pad + f"{prefix}def {fn}({params}):"]
+    lines.extend(
+        _block(lam.body, indent + 1, tvars, is_async, locals | body_locals, return_tuple=False)
+    )
+    lines.append(pad + f"{lvalue} = {fn}")
     return lines
 
 

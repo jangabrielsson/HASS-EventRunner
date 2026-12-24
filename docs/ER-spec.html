@@ -679,11 +679,11 @@ time; a local function (<code>local f = function() … f() … end</code>) resol
 Python's closure late-binding. So <code>factorial = function(n) … n * factorial(n-1)
 … end</code> recurses with no special handling — EventScript does not hit Lua's
 <code>local function</code> gotcha.</p>
-<p><strong>Implemented:</strong> sync, expression-body arrow lambdas (<code>x -&gt; body</code>,
-<code>(x, y) -&gt; body</code>).</p>
-<p><strong>Deferred:</strong> async bodies (<code>wait</code> / <code>service</code> inside a function → <code>async def</code>
-plus <code>await</code> at call sites), statement bodies, and the <code>function … end</code> / named
-function sugar.</p>
+<p><strong>Implemented:</strong> lambdas and functions — arrow (<code>x -&gt; body</code>, <code>(x, y) -&gt; body</code>),
+block-body <code>function(x, y) … end</code>, and the named form
+<code>function name(...) … end</code> (desugars to <code>name = function(...) … end</code>).
+Recursion, closures, and locals work; a body containing async operations
+(<code>wait</code> / <code>service</code> / <code>:verb</code>) becomes an <code>async def</code>, and call sites await it.</p>
 <h2 id="5-hass-integration">5. HASS integration</h2>
 <p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
 emulator and the (future) real client are interchangeable.</p>

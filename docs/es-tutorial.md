@@ -231,6 +231,35 @@ the two events (unlike `$var`, it isn't written to disk).
 
 ---
 
+## 12. Defining functions
+
+Repeating logic? Write it once as a function. The `->` arrow makes a small
+anonymous function:
+
+```text
+double = (x) -> x * 2
+log('%s', double(21))          -- 42
+```
+
+For a body with several statements, use `function … end`:
+
+```text
+function blink()
+  light:on;
+  wait(1);
+  light:off
+end
+
+motion:breached => blink()
+```
+
+`function name(...) … end` is shorthand for `name = function(...) … end`.
+Functions recurse and close over surrounding variables. A body that uses
+`wait` or a `:verb` is async and is awaited at the call site.
+
+The full syntax (multi-parameter arrows, recursion, higher-order use) is in
+**es-reference.md → Lambdas and functions**.
+
 ## Where to go next
 
 - **[es-reference.md](es-reference.md)** — the full language and property

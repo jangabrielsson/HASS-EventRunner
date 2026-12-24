@@ -526,20 +526,35 @@ under the opener:</p>
   log('loop %s', i)
 end
 </code></pre>
-<h3 id="lambdas">Lambdas</h3>
-<p>An anonymous function is written with <code>-&gt;</code>; the body is a single expression:</p>
-<pre><code class="language-text">(x) -&gt; x * 2          -- one parameter
-(x, y) -&gt; x + y       -- several parameters
-x -&gt; x * 2            -- a bare name also works for one parameter
+<h3 id="lambdas-and-functions">Lambdas and functions</h3>
+<p>An anonymous function is written with <code>-&gt;</code> (a single-expression body) or
+<code>function … end</code> (a statement body):</p>
+<pre><code class="language-text">(x) -&gt; x * 2            -- arrow: expression body
+(x, y) -&gt; x + y         -- several parameters
+function(x, y)          -- function: statement body
+  return x + y
+end
 </code></pre>
-<p>A lambda is a value — bind it to a variable and call it like a function:</p>
+<p>A function is a value — bind it to a variable and call it like a function:</p>
 <pre><code class="language-text">double = (x) -&gt; x * 2
-double(21)            -- 42
+double(21)              -- 42
 </code></pre>
-<p>Lambdas close over surrounding variables and globals, and can return other
-lambdas. (Named functions — <code>function name(...) … end</code> — are syntactic sugar for
-<code>name = function(...) … end</code> and are planned, but only the <code>-&gt;</code> form is
-implemented so far.)</p>
+<p>A named function is syntactic sugar for a bound function:</p>
+<pre><code class="language-text">function add(a, b)        add = function(a, b)
+  return a + b            ≡     return a + b
+end                       end
+</code></pre>
+<p>Functions close over surrounding variables and globals, can return other
+functions, and recurse (the body references the name at call time).</p>
+<p>A function whose body contains async operations (<code>wait</code>, <code>service</code>, or a
+<code>:verb</code> action) is async and is awaited at call sites:</p>
+<pre><code class="language-text">function blink()
+  light:on;
+  wait(1);
+  light:off
+end
+motion:breached =&gt; blink()
+</code></pre>
 <hr />
 <h2 id="8-built-in-functions">8. Built-in functions</h2>
 <table>

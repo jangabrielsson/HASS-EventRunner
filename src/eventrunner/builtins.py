@@ -7,6 +7,7 @@ evaluator injects them into the compiled function's namespace.
 
 from __future__ import annotations
 
+import asyncio as _asyncio
 import json as _json
 import logging
 import math as _math
@@ -19,6 +20,17 @@ from .cron import date_test as _date_test
 from .table import Table
 
 logger = logging.getLogger("eventrunner")
+
+
+async def maybe_await(value: Any) -> Any:
+    """Await ``value`` if it's a coroutine, else return it unchanged.
+
+    Used at async call sites so a called EventScript function may be sync or
+    async without the caller knowing which.
+    """
+    if _asyncio.iscoroutine(value):
+        return await value
+    return value
 
 
 def concat(a: Any, b: Any) -> str:

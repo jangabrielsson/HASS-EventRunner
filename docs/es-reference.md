@@ -435,27 +435,48 @@ for i = 1, 3 do
 end
 ```
 
-### Lambdas
+### Lambdas and functions
 
-An anonymous function is written with `->`; the body is a single expression:
+An anonymous function is written with `->` (a single-expression body) or
+`function … end` (a statement body):
 
 ```text
-(x) -> x * 2          -- one parameter
-(x, y) -> x + y       -- several parameters
-x -> x * 2            -- a bare name also works for one parameter
+(x) -> x * 2            -- arrow: expression body
+(x, y) -> x + y         -- several parameters
+function(x, y)          -- function: statement body
+  return x + y
+end
 ```
 
-A lambda is a value — bind it to a variable and call it like a function:
+A function is a value — bind it to a variable and call it like a function:
 
 ```text
 double = (x) -> x * 2
-double(21)            -- 42
+double(21)              -- 42
 ```
 
-Lambdas close over surrounding variables and globals, and can return other
-lambdas. (Named functions — `function name(...) … end` — are syntactic sugar for
-`name = function(...) … end` and are planned, but only the `->` form is
-implemented so far.)
+A named function is syntactic sugar for a bound function:
+
+```text
+function add(a, b)        add = function(a, b)
+  return a + b            ≡     return a + b
+end                       end
+```
+
+Functions close over surrounding variables and globals, can return other
+functions, and recurse (the body references the name at call time).
+
+A function whose body contains async operations (`wait`, `service`, or a
+`:verb` action) is async and is awaited at call sites:
+
+```text
+function blink()
+  light:on;
+  wait(1);
+  light:off
+end
+motion:breached => blink()
+```
 
 ---
 

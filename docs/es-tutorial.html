@@ -174,6 +174,26 @@ trueFor(00:05, pump) =&gt; log(&quot;pump on for 5 min&quot;)
 exactly like a property trigger — the trigger variable keeps the state across
 the two events (unlike <code>$var</code>, it isn't written to disk).</p>
 <hr />
+<h2 id="12-defining-functions">12. Defining functions</h2>
+<p>Repeating logic? Write it once as a function. The <code>-&gt;</code> arrow makes a small
+anonymous function:</p>
+<pre><code class="language-text">double = (x) -&gt; x * 2
+log('%s', double(21))          -- 42
+</code></pre>
+<p>For a body with several statements, use <code>function … end</code>:</p>
+<pre><code class="language-text">function blink()
+  light:on;
+  wait(1);
+  light:off
+end
+
+motion:breached =&gt; blink()
+</code></pre>
+<p><code>function name(...) … end</code> is shorthand for <code>name = function(...) … end</code>.
+Functions recurse and close over surrounding variables. A body that uses
+<code>wait</code> or a <code>:verb</code> is async and is awaited at the call site.</p>
+<p>The full syntax (multi-parameter arrows, recursion, higher-order use) is in
+<strong>es-reference.md → Lambdas and functions</strong>.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
 <li><strong><a href="es-reference.html">es-reference.md</a></strong> — the full language and property

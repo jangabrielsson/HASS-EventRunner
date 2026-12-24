@@ -92,7 +92,6 @@ _UNSUPPORTED_LEADING = {
     "when": "rules (when ... then) are not yet supported",
     "case": "case expressions are not yet supported",
     "break": "break statements are not yet supported",
-    "function": "function definitions are not yet supported",
     "loop": "loop statements are not yet supported",
     "in": "in expressions are not yet supported",
     "single": "single rules are not yet supported",
@@ -332,6 +331,9 @@ class _Parser:
             ):
                 self.stream.next()
             return ast.Interval(self.parse_add())
+        if t == "function":
+            _, lam = self.parse_function()
+            return lam
         if t == "gv":
             self.stream.next()
             return ast.GlobalVar(self._expect_name(), "$")
@@ -578,6 +580,11 @@ class _Parser:
             return self.parse_while()
         if t == "repeat":
             return self.parse_repeat()
+        if t == "function":
+            name, lam = self.parse_function()
+            if name is None:
+                self._err("expected a name: `function name(...) … end`", tok)
+            return ast.Assign(ast.Name(name), lam)
         if t == "identifier":
             return self.parse_assignment_or_call()
         if t == "string":
@@ -616,6 +623,34 @@ class _Parser:
             self.stream.next()
             names.append(self._expect_name())
         return ast.TriggerVar(names)
+
+    def parse_function(self) -> tuple[str | None, ast.Lambda]:
+        """Parse ``function(name)? (params) block end``.
+
+        Returns ``(name, Lambda)`` — ``name`` is ``None`` for the anonymous
+        ``function(x, y) … end`` form.
+        """
+        self.stream.next()  # 'function'
+        name: str | None = None
+        tok = self.stream.peek()
+        if (
+            tok is not None
+            and tok.type == "identifier"
+            and self.stream.peek(2) is not None
+            and self.stream.peek(2).type == "lpar"
+        ):
+            name = self.stream.next().value  # type: ignore[union-attr]
+        self._expect_type("lpar")
+        params: list[str] = []
+        if self.stream.peek() is not None and self.stream.peek().type != "rpar":
+            params.append(self._expect_name())
+            while self.stream.peek() is not None and self.stream.peek().type == "comma":
+                self.stream.next()
+                params.append(self._expect_name())
+        self._expect_type("rpar")
+        body = self.parse_block({"end"})
+        self._expect_type("end")
+        return name, ast.Lambda(params, body)
 
     def parse_if(self) -> ast.If:
         self.stream.next()  # 'if'

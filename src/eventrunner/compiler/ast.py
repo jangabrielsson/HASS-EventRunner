@@ -79,9 +79,13 @@ class Attr(Expr):
 
 @dataclass(frozen=True)
 class Lambda(Expr):
-    """``x -> body`` / ``(x, y) -> body`` — an anonymous function (expression body)."""
+    """``x -> body`` / ``function(x, y) … end`` — an anonymous function.
+
+    ``body`` is a single expression (arrow form) or a list of statements
+    (``function … end`` block form).
+    """
     params: list[str]
-    body: Expr
+    body: Expr | list[Stmt]
 
 
 @dataclass(frozen=True)

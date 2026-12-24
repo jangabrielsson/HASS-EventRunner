@@ -567,12 +567,11 @@ Python's closure late-binding. So `factorial = function(n) … n * factorial(n-1
 … end` recurses with no special handling — EventScript does not hit Lua's
 `local function` gotcha.
 
-**Implemented:** sync, expression-body arrow lambdas (`x -> body`,
-`(x, y) -> body`).
-
-**Deferred:** async bodies (`wait` / `service` inside a function → `async def`
-plus `await` at call sites), statement bodies, and the `function … end` / named
-function sugar.
+**Implemented:** lambdas and functions — arrow (`x -> body`, `(x, y) -> body`),
+block-body `function(x, y) … end`, and the named form
+`function name(...) … end` (desugars to `name = function(...) … end`).
+Recursion, closures, and locals work; a body containing async operations
+(`wait` / `service` / `:verb`) becomes an `async def`, and call sites await it.
 
 ## 5. HASS integration
 
