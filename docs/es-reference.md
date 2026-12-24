@@ -241,6 +241,17 @@ Properties not listed here map to a Home Assistant attribute of the same name.
 `name:prop = value` writes a property (e.g. `light:value = 40`,
 `climate:temp = 21`).
 
+A write is **service-backed** when the property maps to a Home Assistant
+service (`light:value`/`brightness`, `climate:temp`, `cover:position`,
+`media_player:volume`, …) — that commands the integration and the physical
+device. A write to any *other* property updates Home Assistant's state
+representation via `set_state`; it does **not** necessarily command the
+device. For full control, call the service directly:
+
+```text
+service('light.turn_on', {entity_id='light.kitchen', brightness=102})
+```
+
 ### Lists
 
 `{a,b}:prop` applies the property to each member:

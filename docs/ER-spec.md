@@ -539,6 +539,11 @@ is allowed: `trueFor(duration, expr)` — a head guard backed by a one-shot time
 (§4.4a). Side-effecting calls (`post`, `log`, `syslog`, `wait`) are rejected at
 registration.
 
+The whitelist matches *known* side-effecting names, so a user-defined function
+or a called lambda with a side effect can still slip through. Heads should be
+kept pure by convention; a ``pure`` declaration to enforce it is a future
+option.
+
 ### 4.6 Lambdas and functions (design)
 
 The anonymous function is the single primitive; a named function is **pure

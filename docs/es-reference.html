@@ -319,6 +319,14 @@ bedroom:on
 </table>
 <p><code>name:prop = value</code> writes a property (e.g. <code>light:value = 40</code>,
 <code>climate:temp = 21</code>).</p>
+<p>A write is <strong>service-backed</strong> when the property maps to a Home Assistant
+service (<code>light:value</code>/<code>brightness</code>, <code>climate:temp</code>, <code>cover:position</code>,
+<code>media_player:volume</code>, …) — that commands the integration and the physical
+device. A write to any <em>other</em> property updates Home Assistant's state
+representation via <code>set_state</code>; it does <strong>not</strong> necessarily command the
+device. For full control, call the service directly:</p>
+<pre><code class="language-text">service('light.turn_on', {entity_id='light.kitchen', brightness=102})
+</code></pre>
 <h3 id="lists">Lists</h3>
 <p><code>{a,b}:prop</code> applies the property to each member:</p>
 <ul>

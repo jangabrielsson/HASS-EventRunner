@@ -660,6 +660,10 @@ property reads, events, comparisons, time atoms, and <strong>pure</strong> funct
 is allowed: <code>trueFor(duration, expr)</code> — a head guard backed by a one-shot timer
 (§4.4a). Side-effecting calls (<code>post</code>, <code>log</code>, <code>syslog</code>, <code>wait</code>) are rejected at
 registration.</p>
+<p>The whitelist matches <em>known</em> side-effecting names, so a user-defined function
+or a called lambda with a side effect can still slip through. Heads should be
+kept pure by convention; a <code>pure</code> declaration to enforce it is a future
+option.</p>
 <h3 id="46-lambdas-and-functions-design">4.6 Lambdas and functions (design)</h3>
 <p>The anonymous function is the single primitive; a named function is <strong>pure
 syntactic sugar</strong> for assigning a lambda to a variable.</p>
