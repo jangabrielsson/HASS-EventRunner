@@ -77,6 +77,12 @@ motion:breached =>
 `wait(2min)` pauses **this rule** for two (virtual) minutes, then continues.
 `5s`, `30sec`, `2min`, `1h`, `2d` all work.
 
+Each trigger starts a fresh run, even if the rule is already running or
+waiting. So a second motion event during the `wait(2min)` starts a second run,
+and the first run's `light:off` can fire while the second is still "on".
+Execution policies (`single`, `since`, …) to prevent this are planned but not
+implemented yet.
+
 ---
 
 ## 4. Time-of-day triggers

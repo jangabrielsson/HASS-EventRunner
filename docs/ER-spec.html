@@ -67,7 +67,6 @@ instance, no WebSocket) so development and tests are deterministic and offline.<
 </ul>
 <h3 id="deferred-design-the-seam-dont-build-yet">Deferred (design the seam, don't build yet)</h3>
 <ul>
-<li>Real HASS WebSocket adapter (design the <code>HassBackend</code> interface now).</li>
 <li>The long tail of EventScript: list comprehensions, <code>case</code>, named scenes,
   HTTP helpers, templates, the <code>weather</code> object, <code>dim</code>, partition and
   thermostat specifics.</li>
@@ -703,10 +702,10 @@ emulator and the (future) real client are interchangeable.</p>
     def call_later(self, delay, cb) -&gt; Handle: ...
 </code></pre>
 <ul>
-<li><strong>Real backend (deferred):</strong> <code>websocket-client</code> speaking the HASS WebSocket
-  API — <code>get_states</code>, <code>subscribe_events</code> (<code>state_changed</code>, custom events),
-  <code>call_service</code>. Translates <code>state_changed</code> → internal entity events.</li>
-<li><strong>Emulated backend (now):</strong> see §6.</li>
+<li><strong>Real backend (implemented):</strong> <code>WebsocketHass</code> (<code>ws.py</code>) speaks the HASS
+  WebSocket API over <code>websockets</code> — <code>get_states</code>, <code>get_*_registry</code>, event
+  subscription, <code>call_service</code>, and a REST fallback for state writes.</li>
+<li><strong>Emulated backend:</strong> <code>FakeHass</code>, see §6.</li>
 </ul>
 <p>Trigger discovery is done at compile time on the condition AST (ER7's
 <code>scanHead</code>): entity property reads → <code>entity:&lt;id&gt;</code> subscription; <code>#name</code> →
@@ -830,8 +829,8 @@ condensed list of what's locked.</p>
 <li><strong>Which ER7 examples/tests to port first</strong> as the acceptance set. Proposal:
   <code>motion-lights</code>, <code>door-alert</code>, <code>morning-routine</code> (clean HASS mapping; cover
   event, time, and <code>wait</code> paths).</li>
-<li><strong>Action-language breadth</strong> — proposal stands at <code>if/else</code> + <code>for</code> +
-  assignment; <code>while</code> / <code>case</code> / lambdas deferred.</li>
+<li><strong>Action-language breadth</strong> — <code>if</code>/<code>else</code>, <code>for</code>, <code>while</code>, <code>repeat</code>, and
+  lambdas/functions are implemented; <code>case</code> remains deferred.</li>
 </ul>
 <hr />
 <p><em>Next: skeleton <code>src/eventrunner</code> (§7) — <code>HassBackend</code> + <code>FakeHass</code> + virtual clock,

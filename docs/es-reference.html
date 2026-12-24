@@ -379,6 +379,10 @@ fires).</p>
 <p>Use a comparison to narrow it:</p>
 <pre><code class="language-text">light:value &gt; 50 =&gt; log(&quot;bright&quot;)
 </code></pre>
+<p>A comparison is a <strong>level</strong> condition: it re-fires on <em>every</em> change that
+still matches — <code>light:value &gt; 50</code> runs again as brightness moves 60 → 70, not
+only when it crosses 50. There is no built-in "crossed the threshold" edge
+trigger yet.</p>
 <p>Guards are just additional boolean expressions joined with <code>&amp;</code>:</p>
 <pre><code class="language-text">motion:breached &amp; wday('fri-sat') =&gt; log(&quot;weekend motion&quot;)
 </code></pre>

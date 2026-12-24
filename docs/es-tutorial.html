@@ -79,6 +79,11 @@ light  = 'light.hallway'         -- or a raw entity id
 </code></pre>
 <p><code>wait(2min)</code> pauses <strong>this rule</strong> for two (virtual) minutes, then continues.
 <code>5s</code>, <code>30sec</code>, <code>2min</code>, <code>1h</code>, <code>2d</code> all work.</p>
+<p>Each trigger starts a fresh run, even if the rule is already running or
+waiting. So a second motion event during the <code>wait(2min)</code> starts a second run,
+and the first run's <code>light:off</code> can fire while the second is still "on".
+Execution policies (<code>single</code>, <code>since</code>, …) to prevent this are planned but not
+implemented yet.</p>
 <hr />
 <h2 id="4-time-of-day-triggers">4. Time-of-day triggers</h2>
 <p><code>@HH:MM</code> fires once a day at that time:</p>

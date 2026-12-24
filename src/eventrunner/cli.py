@@ -37,13 +37,15 @@ def _compile_src(source: str) -> str:
 
 
 def cmd_compile(args: argparse.Namespace) -> int:
+    failed = False
     for source in _rules(args.file):
         print(f"# {source}")
         try:
             print(_compile_src(source))
-        except Exception as exc:  # noqa: BLE001 — CLI should report and continue
+        except Exception as exc:  # noqa: BLE001 — report and continue, but fail the run
+            failed = True
             print(f"# ERROR: {exc}")
-    return 0
+    return 1 if failed else 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:

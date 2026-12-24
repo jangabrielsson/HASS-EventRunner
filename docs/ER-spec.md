@@ -40,7 +40,6 @@ instance, no WebSocket) so development and tests are deterministic and offline.
 
 ### Deferred (design the seam, don't build yet)
 
-- Real HASS WebSocket adapter (design the `HassBackend` interface now).
 - The long tail of EventScript: list comprehensions, `case`, named scenes,
   HTTP helpers, templates, the `weather` object, `dim`, partition and
   thermostat specifics.
@@ -595,10 +594,10 @@ class HassBackend(Protocol):
     def call_later(self, delay, cb) -> Handle: ...
 ```
 
-- **Real backend (deferred):** `websocket-client` speaking the HASS WebSocket
-  API — `get_states`, `subscribe_events` (`state_changed`, custom events),
-  `call_service`. Translates `state_changed` → internal entity events.
-- **Emulated backend (now):** see §6.
+- **Real backend (implemented):** `WebsocketHass` (`ws.py`) speaks the HASS
+  WebSocket API over `websockets` — `get_states`, `get_*_registry`, event
+  subscription, `call_service`, and a REST fallback for state writes.
+- **Emulated backend:** `FakeHass`, see §6.
 
 Trigger discovery is done at compile time on the condition AST (ER7's
 `scanHead`): entity property reads → `entity:<id>` subscription; `#name` →
@@ -741,8 +740,8 @@ Still open (small):
 - **Which ER7 examples/tests to port first** as the acceptance set. Proposal:
   `motion-lights`, `door-alert`, `morning-routine` (clean HASS mapping; cover
   event, time, and `wait` paths).
-- **Action-language breadth** — proposal stands at `if/else` + `for` +
-  assignment; `while` / `case` / lambdas deferred.
+- **Action-language breadth** — `if`/`else`, `for`, `while`, `repeat`, and
+  lambdas/functions are implemented; `case` remains deferred.
 
 ---
 *Next: skeleton `src/eventrunner` (§7) — `HassBackend` + `FakeHass` + virtual clock,

@@ -282,6 +282,11 @@ Use a comparison to narrow it:
 light:value > 50 => log("bright")
 ```
 
+A comparison is a **level** condition: it re-fires on *every* change that
+still matches — `light:value > 50` runs again as brightness moves 60 → 70, not
+only when it crosses 50. There is no built-in "crossed the threshold" edge
+trigger yet.
+
 Guards are just additional boolean expressions joined with `&`:
 
 ```text
