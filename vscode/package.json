@@ -2,7 +2,7 @@
   "name": "eventrunner",
   "displayName": "EventRunner",
   "description": "EventScript syntax highlighting for EventRunner (.es) rule files for Home Assistant.",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "publisher": "GsonSoft-development",
   "icon": "icon.png",
   "license": "MIT",

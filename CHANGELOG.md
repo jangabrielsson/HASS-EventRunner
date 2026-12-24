@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.11] - 2026-12-24
+
+### Changed
+- Address review follow-up: single docs, timezone partial, reconnect retry
+- Add response to the 2026-12-24 review
+- Add WS reconnection + subscription restoration (Finding 9 gap)
+- Align solar calculations with HASS timezone (Finding 2)
+- Align the real clock with HASS timezone (Finding 2, partial)
+- Clarify write semantics and head-purity boundary
+- Add single rule modifier (one run at a time)
+- Phase A: compile exit status + trigger/overlap docs + spec sync
+- add independent review (2026-12-24)
+- Make :state polymorphic (coerced HASS state)
+
 ## [0.1.10] - 2026-12-24
 
 ### Changed
