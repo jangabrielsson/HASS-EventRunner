@@ -538,6 +538,39 @@ is allowed: `trueFor(duration, expr)` — a head guard backed by a one-shot time
 (§4.4a). Side-effecting calls (`post`, `log`, `syslog`, `wait`) are rejected at
 registration.
 
+### 4.6 Lambdas and functions (design)
+
+The anonymous function is the single primitive; a named function is **pure
+syntactic sugar** for assigning a lambda to a variable.
+
+Two body forms:
+
+```text
+(x, y) -> x + y          -- arrow: expression body
+function(x, y)           -- function: block body (statements + return)
+  return x + y
+end
+```
+
+A named function desugars in the parser — no distinct named-function AST node:
+
+```text
+function double(x)          double = function(x)
+  return x * 2              ≡     return x * 2
+end                          end
+```
+
+**Recursion works for free.** The body references a global function by bare
+name, compiled to ``env.name`` and resolved at *call* time, not definition
+time; a local function (`local f = function() … f() … end`) resolves through
+Python's closure late-binding. So `factorial = function(n) … n * factorial(n-1)
+… end` recurses with no special handling — EventScript does not hit Lua's
+`local function` gotcha.
+
+**Deferred:** async bodies (`wait` / `service` inside a function → `async def`
+plus `await` at call sites) and statement bodies. Start with sync,
+expression-body lambdas.
+
 ## 5. HASS integration
 
 The runtime talks to HASS only through a narrow `HassBackend` interface, so the
