@@ -14,6 +14,7 @@ import inspect
 import json
 import logging
 import re
+import zoneinfo as _zoneinfo
 from datetime import date, timedelta
 from typing import Any, Callable
 
@@ -557,6 +558,7 @@ class EventRunner:
         self._lat: float | None = None
         self._lon: float | None = None
         self._solar: dict[str, int] = {}
+        self._solar_tz: Any = None  # zoneinfo.ZoneInfo for HASS timezone
         self._exit_code: int = 0
         self._exit_handler: Callable[[], None] | None = None
         if location is not None:
@@ -1461,6 +1463,14 @@ class EventRunner:
         self._refresh_solar()
         self._start_midnight_refresh()
 
+    def set_timezone(self, time_zone: str) -> None:
+        """Use HASS's timezone for solar calculations (ignored if unknown)."""
+        try:
+            self._solar_tz = _zoneinfo.ZoneInfo(time_zone)
+        except (KeyError, ValueError, _zoneinfo.ZoneInfoNotFoundError):
+            self._solar_tz = None
+        self._refresh_solar()
+
     def request_exit(self, code: int = 0) -> None:
         """Ask the embedding app to stop, recording an exit code (``exit(n)``)."""
         self._exit_code = int(code)
@@ -1476,7 +1486,7 @@ class EventRunner:
         if self._lat is None or self._lon is None:
             self._solar = {}
             return
-        times = sun_times(self._lat, self._lon, self._date_of(self.backend.now()))
+        times = sun_times(self._lat, self._lon, self._date_of(self.backend.now()), self._solar_tz)
         self._solar = {k: v for k, v in times.items() if v is not None}
 
     def _start_midnight_refresh(self) -> None:

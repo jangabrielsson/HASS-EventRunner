@@ -70,9 +70,15 @@ def _sunturn(
     return ut + utc
 
 
-def _utc_offset_hours(d: date) -> float:
-    """Local timezone offset (hours east of UTC) for ``d``, honouring DST."""
-    local_noon = datetime(d.year, d.month, d.day, 12).astimezone()
+def _utc_offset_hours(d: date, tz: Any = None) -> float:
+    """Timezone offset (hours east of UTC) for ``d``, honouring DST.
+
+    ``tz`` is a ``zoneinfo.ZoneInfo``; ``None`` uses the host's local zone.
+    """
+    if tz is None:
+        local_noon = datetime(d.year, d.month, d.day, 12).astimezone()
+    else:
+        local_noon = datetime(d.year, d.month, d.day, 12, tzinfo=tz)
     return local_noon.utcoffset().total_seconds() / 3600.0
 
 
@@ -85,9 +91,13 @@ def _seconds_of_day(local_hours: float | None) -> int | None:
     return h * 3600 + m * 60
 
 
-def sun_times(lat: float, lon: float, d: date) -> dict[str, int | None]:
-    """Return ``{sunrise, sunset, dawn, dusk}`` in local seconds since midnight."""
-    utc = _utc_offset_hours(d)
+def sun_times(lat: float, lon: float, d: date, tz: Any = None) -> dict[str, int | None]:
+    """Return ``{sunrise, sunset, dawn, dusk}`` in local seconds since midnight.
+
+    ``tz`` (a ``zoneinfo.ZoneInfo``) selects the timezone; ``None`` uses the
+    host's local zone.
+    """
+    utc = _utc_offset_hours(d, tz)
     return {
         "sunrise": _seconds_of_day(_sunturn(d, True, lat, lon, _SUNRISE_SUNSET_ZENITH, utc)),
         "sunset": _seconds_of_day(_sunturn(d, False, lat, lon, _SUNRISE_SUNSET_ZENITH, utc)),

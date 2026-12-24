@@ -404,13 +404,14 @@ async def run(
         await backend.get_states()
     await er.refresh_registry()
 
-    # Align the real clock with HASS's configured timezone (the host tz may
-    # differ). A DST transition can shift the two zones' relationship, so this
-    # is a startup-time snapshot.
+    # Align the real clock and solar with HASS's configured timezone (the host
+    # tz may differ). The clock uses a startup-time snapshot; solar uses the
+    # zoneinfo zone so DST is honoured per date.
     if not offline:
         tz = er._hass_config.get("time_zone")
         if tz:
             clock_obj.offset += tz_offset_seconds(str(tz))
+            er.set_timezone(str(tz))
             logger.info("[eventrunner] clock aligned to HASS timezone %s", tz)
 
     # Solar location: [location] config wins; online falls back to HASS zone.home.
