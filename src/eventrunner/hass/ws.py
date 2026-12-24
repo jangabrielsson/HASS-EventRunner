@@ -32,7 +32,9 @@ class WebsocketHass(HassBackend):
         self._type_subs: dict[str, list[Handler]] = {}
         self._states: dict[str, State] = {}
         self._reader_task: asyncio.Task | None = None
+        self._reconnect_task: asyncio.Task | None = None
         self._connected = False
+        self._closing = False
 
     # -- connection ------------------------------------------------------
     async def _ensure_connected(self) -> None:
@@ -68,6 +70,35 @@ class WebsocketHass(HassBackend):
                             fut.set_exception(RuntimeError(err))
         finally:
             self._connected = False
+            self._ws = None
+            # Fail any in-flight calls so they don't hang forever.
+            for fut in list(self._pending.values()):
+                if not fut.done():
+                    fut.set_exception(RuntimeError("WebSocket disconnected"))
+            self._pending.clear()
+            self._sub_handlers.clear()  # server-side subscriptions are gone
+            if not self._closing and (self._reconnect_task is None or self._reconnect_task.done()):
+                self._reconnect_task = asyncio.get_running_loop().create_task(self._reconnect())
+
+    async def _reconnect(self) -> None:
+        """Reconnect and restore subscriptions after a disconnect (with retry)."""
+        while not self._closing:
+            try:
+                await self._ensure_connected()
+                for event_type in list(self._type_subs):
+                    await self._subscribe_ws(event_type)
+                return
+            except Exception:
+                await asyncio.sleep(1)
+
+    async def disconnect(self) -> None:
+        """Close the connection and stop reconnecting."""
+        self._closing = True
+        if self._reader_task is not None:
+            self._reader_task.cancel()
+        if self._ws is not None:
+            await self._ws.close()
+        self._connected = False
 
     async def _call(self, **message: Any) -> tuple[int, Any]:
         """Send a command and return ``(request_id, result)``.

@@ -64,3 +64,60 @@ def test_to_state_converts_attributes():
     assert state.entity_id == "sensor.t"
     assert state.state == "21.5"
     assert state.attributes == {"unit_of_measurement": "C"}
+
+
+def test_reconnect_restores_subscriptions():
+    ws = _make_backend()
+    ws._type_subs["state_changed"] = [lambda ev: None]
+    ws._type_subs["custom"] = [lambda ev: None]
+    connected = []
+    resubscribed = []
+
+    async def fake_ensure():
+        connected.append(True)
+        ws._connected = True
+
+    async def fake_subscribe(event_type):
+        resubscribed.append(event_type)
+
+    ws._ensure_connected = fake_ensure  # type: ignore[method-assign]
+    ws._subscribe_ws = fake_subscribe  # type: ignore[method-assign]
+    ws._connected = False
+
+    asyncio.run(ws._reconnect())
+
+    assert connected == [True]
+    assert set(resubscribed) == {"state_changed", "custom"}
+
+
+def test_reconnect_retries_on_failure(monkeypatch):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+
+    ws = _make_backend()
+    attempts = []
+
+    async def flaky_ensure():
+        attempts.append(True)
+        if len(attempts) < 3:
+            raise RuntimeError("not yet")
+        ws._connected = True
+
+    async def fake_subscribe(event_type):
+        return None
+
+    ws._ensure_connected = flaky_ensure  # type: ignore[method-assign]
+    ws._subscribe_ws = fake_subscribe  # type: ignore[method-assign]
+    ws._connected = False
+
+    asyncio.run(ws._reconnect())
+
+    assert len(attempts) == 3  # two failures, then success
+
+
+def test_disconnect_stops_reconnecting():
+    ws = _make_backend()
+    asyncio.run(ws.disconnect())
+    assert ws._closing is True
