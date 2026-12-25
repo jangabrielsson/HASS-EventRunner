@@ -3,7 +3,7 @@
 --%%speed:instant
 --%%exit:40d
 
-
+%%silent
 HT = {
     kitchen = {
     light = 'device_id=dev_kitchen_light',  -- light
@@ -16,8 +16,7 @@ HT = {
   }
  }
 
-
 %%start
-HT.kitchen.light:trigger => log('Kitchen light is %s', HT.kitchen.light:isOn & 'on' | 'off')
+HT.kitchen.light:trigger => log.white('Kitchen light is %s', HT.kitchen.light:isOn & 'on' | 'off')
 HT.kitchen.light:isOn => wait(5); HT.kitchen.light:off
-@07:00:05 => log('Turning light on'); HT.kitchen.light:on
+@07:00:05 => log.white('Turning light on'); HT.kitchen.light:on
