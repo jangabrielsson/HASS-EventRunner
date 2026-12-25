@@ -516,6 +516,11 @@ keyAttribute='pressed'}})</code> is the bridge for button/remote events (§12).<
 <td>All rules; exists from the point of assignment onward.</td>
 </tr>
 <tr>
+<td>Script global (dynamic)</td>
+<td><code>defvar(name, v)</code></td>
+<td>All rules — <code>name</code> is a string, so a loop can bind several names.</td>
+</tr>
+<tr>
 <td>Trigger</td>
 <td><code>triggerVar x</code></td>
 <td>Non-persistent global; writing <code>x</code> re-fires rules that read it.</td>
@@ -528,9 +533,14 @@ keyAttribute='pressed'}})</code> is the bridge for button/remote events (§12).<
 </tbody>
 </table>
 <p>A bare name used as the object of <code>:prop</code> also resolves against script globals
-(<code>btn = 'device_id=…'</code> then <code>btn:on</code>). A <code>triggerVar</code> is a script global whose
-<em>writes</em> post an internal event, so it can act as a trigger; unlike <code>$var</code> it is
-not written to disk.</p>
+(<code>btn = 'device_id=…'</code> then <code>btn:on</code>). <code>defvar('btn', 'device_id=…')</code> does the
+same with a computed name — handy for binding a whole table at once:</p>
+<pre><code class="language-text">for k, v in pairs(HT) do
+  defvar(k, v)   -- defines kitchen, livingRoom, … as script globals
+end
+</code></pre>
+<p>A <code>triggerVar</code> is a script global whose <em>writes</em> post an internal event, so it
+can act as a trigger; unlike <code>$var</code> it is not written to disk.</p>
 <hr />
 <h2 id="7-control-flow">7. Control flow</h2>
 <pre><code class="language-text">if cond then ... elseif cond then ... else ... end
@@ -646,6 +656,14 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>service('domain.service', data)</code></td>
 <td>Raw HASS service call, e.g. <code>service('tts.speak', {entity_id=…, message=…})</code>.</td>
+</tr>
+<tr>
+<td><code>defvar(name, value)</code></td>
+<td>Define a script global from a string name — see §6.</td>
+</tr>
+<tr>
+<td><code>eval(str)</code></td>
+<td>Evaluate an EventScript string. <code>eval('return 5+9')</code> → <code>14</code>; a <code>cond =&gt; action</code> string registers a rule and returns <code>nil</code>; a statement returns <code>nil</code>. Errors are raised (<code>error in eval("...")</code>).</td>
 </tr>
 <tr>
 <td><code>enable(name)</code> / <code>disable(name)</code></td>

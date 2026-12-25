@@ -48,7 +48,7 @@ _COMPOUND_OPS = {
 }
 
 # EventScript builtin names that need access to the runtime ``env`` object.
-_ENV_BUILTINS = {"post": "post_event", "syslog": "syslog"}
+_ENV_BUILTINS = {"post": "post_event", "syslog": "syslog", "defvar": "defvar", "eval": "eval"}
 
 
 def _dq(text: str) -> str:

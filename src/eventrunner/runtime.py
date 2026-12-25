@@ -61,7 +61,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service", "defvar", "eval"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -146,6 +146,31 @@ class Env:
         """Declare a bare EventScript global as a trigger variable
         (``triggerVar x, y;``)."""
         self.runner.triggerVar(name)
+
+    def defvar(self, name: Any, value: Any) -> None:
+        """Define a script global from a string name (``defvar('kitchen', v)``).
+
+        Equivalent to ``name = value`` but with a dynamic name, so a loop can
+        bind many names from a table: ``for k, v in pairs(HT) do defvar(k, v) end``.
+        """
+        self.__setattr__(str(name), value)
+
+    async def eval(self, source: Any) -> Any:
+        """Evaluate an EventScript string (``eval('return 5+9')`` → 14).
+
+        A ``cond => action`` string registers a rule (returns ``nil``);
+        otherwise the string is evaluated and its first ``return`` value is
+        returned. Any error is re-raised wrapped with the source for context.
+        """
+        src = str(source)
+        try:
+            try:
+                self.runner.rule(src)
+                return None
+            except parser.ParseError:
+                return await self.runner.eval_async(src)
+        except Exception as exc:  # noqa: BLE001 — add eval-source context, re-raise
+            raise RuntimeError(f"error in eval({src!r}): {exc}") from exc
 
     def enable(self, name: str) -> None:
         """Enable every rule in the group ``name`` (``enable('holiday')``)."""

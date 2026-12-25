@@ -433,13 +433,22 @@ keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 |---|---|---|
 | Local | `local x = 1` | The innermost block (`do`/`if`/`for`/`while`/`repeat`/function) that declares it. |
 | Script global | `x = 1` (bare assignment) | All rules; exists from the point of assignment onward. |
+| Script global (dynamic) | `defvar(name, v)` | All rules — `name` is a string, so a loop can bind several names. |
 | Trigger | `triggerVar x` | Non-persistent global; writing `x` re-fires rules that read it. |
 | Persistent | `$x = 1`, read `$x` | Saved to `vars_file`, survives restarts. |
 
 A bare name used as the object of `:prop` also resolves against script globals
-(`btn = 'device_id=…'` then `btn:on`). A `triggerVar` is a script global whose
-*writes* post an internal event, so it can act as a trigger; unlike `$var` it is
-not written to disk.
+(`btn = 'device_id=…'` then `btn:on`). `defvar('btn', 'device_id=…')` does the
+same with a computed name — handy for binding a whole table at once:
+
+```text
+for k, v in pairs(HT) do
+  defvar(k, v)   -- defines kitchen, livingRoom, … as script globals
+end
+```
+
+A `triggerVar` is a script global whose *writes* post an internal event, so it
+can act as a trigger; unlike `$var` it is not written to disk.
 
 ---
 
@@ -554,6 +563,8 @@ motion:breached => blink()
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
 | `service('domain.service', data)` | Raw HASS service call, e.g. `service('tts.speak', {entity_id=…, message=…})`. |
+| `defvar(name, value)` | Define a script global from a string name — see §6. |
+| `eval(str)` | Evaluate an EventScript string. `eval('return 5+9')` → `14`; a `cond => action` string registers a rule and returns `nil`; a statement returns `nil`. Errors are raised (`error in eval("...")`). |
 | `enable(name)` / `disable(name)` | Enable/disable a `%%group` (§2). `disable` also cancels its runs, waits and future posts. |
 | `HHMM()` / `HHMMSS()` | Time-of-day strings. With a time argument, format a short time (`HHMM(sunset)`) or a long time (`HHMM(midnight+3600)`). |
 | `timeparts([time])` | Date parts table `{year, month, day, hour, min, sec, wday, yday}` (current, or a long time). `wday` 1=Sun..7=Sat. |

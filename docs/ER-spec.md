@@ -528,6 +528,15 @@ not an `#event{…}` atom (those bind from the current event and re-fire with
   EventScript variable"), written through ``env``; a bare name in an expression
   or as the object of `:prop` resolves to it (`btn = 'device_id=…'` then
   `btn:central`).
+- `defvar(name, value)` → the same store, but with a **string** name — an
+  ``env.defvar`` call, so a loop can bind several names (`for k, v in
+  pairs(HT) do defvar(k, v) end`). It is side-effecting and rejected in rule
+  heads.
+- `eval(str)` → an ``async`` ``env.eval`` call that re-runs the compile
+  pipeline on a string: a ``cond => action`` string registers a rule and
+  returns ``nil``; otherwise it evaluates the string and returns its first
+  ``return`` value. Errors are raised wrapped as ``error in eval("...")``;
+  side-effecting, so rejected in rule heads.
 - trigger variables → a bare global tagged as a trigger: ``triggerVar x, y;``
   (EventScript) or ``er.triggerVar('x')`` (host). Trigger vars and bare globals
   share one store; writing a trigger var — ``x = v`` in a rule, or

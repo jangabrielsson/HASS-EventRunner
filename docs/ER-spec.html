@@ -650,6 +650,15 @@ not an <code>#event{…}</code> atom (those bind from the current event and re-f
   EventScript variable"), written through <code>env</code>; a bare name in an expression
   or as the object of <code>:prop</code> resolves to it (<code>btn = 'device_id=…'</code> then
   <code>btn:central</code>).</li>
+<li><code>defvar(name, value)</code> → the same store, but with a <strong>string</strong> name — an
+  <code>env.defvar</code> call, so a loop can bind several names (<code>for k, v in
+  pairs(HT) do defvar(k, v) end</code>). It is side-effecting and rejected in rule
+  heads.</li>
+<li><code>eval(str)</code> → an <code>async</code> <code>env.eval</code> call that re-runs the compile
+  pipeline on a string: a <code>cond =&gt; action</code> string registers a rule and
+  returns <code>nil</code>; otherwise it evaluates the string and returns its first
+  <code>return</code> value. Errors are raised wrapped as <code>error in eval("...")</code>;
+  side-effecting, so rejected in rule heads.</li>
 <li>trigger variables → a bare global tagged as a trigger: <code>triggerVar x, y;</code>
   (EventScript) or <code>er.triggerVar('x')</code> (host). Trigger vars and bare globals
   share one store; writing a trigger var — <code>x = v</code> in a rule, or

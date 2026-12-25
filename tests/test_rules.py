@@ -514,6 +514,74 @@ def test_eval_expression_fallback():
     assert er.eval("x = 5; return x + 1") == 6
 
 
+def test_defvar_defines_script_global():
+    # defvar(name, value) binds a name from a string, so a loop can populate
+    # several script globals from a table.
+    er = EventRunner()
+    er.eval("HT = {kitchen = 'dev1', living = 'dev2'}")
+    er.eval("for k, v in pairs(HT) do defvar(k, v) end")
+    assert er.env.kitchen == "dev1"
+    assert er.env.living == "dev2"
+
+
+def test_defvar_rejected_in_rule_head():
+    # defvar is side-effecting, so it's rejected in a rule head (scanHead).
+    er = EventRunner()
+    with pytest.raises(ValueError, match="scanHead"):
+        er.rule("defvar('x', 1) => log('x')")
+
+
+def test_eval_returns_return_value():
+    async def main():
+        er = EventRunner()
+        assert await er.env.eval("return 5+9") == 14
+
+    run(main())
+
+
+def test_eval_statement_returns_nil():
+    async def main():
+        er = EventRunner()
+        assert await er.env.eval("x = 5") is None
+        assert er.env.x == 5
+
+    run(main())
+
+
+def test_eval_registers_rule():
+    async def main():
+        er = EventRunner()
+        before = len(er._rules)
+        assert await er.env.eval("go == 1 => log('hi')") is None
+        assert len(er._rules) == before + 1
+
+    run(main())
+
+
+def test_eval_syntax_error_is_wrapped():
+    async def main():
+        er = EventRunner()
+        with pytest.raises(RuntimeError, match="error in eval"):
+            await er.env.eval("5+8")
+
+    run(main())
+
+
+def test_eval_runtime_error_is_wrapped():
+    async def main():
+        er = EventRunner()
+        with pytest.raises(RuntimeError, match=r"error in eval.*division by zero"):
+            await er.env.eval("return 1/0")
+
+    run(main())
+
+
+def test_eval_rejected_in_rule_head():
+    er = EventRunner()
+    with pytest.raises(ValueError, match="scanHead"):
+        er.rule("eval('return 1') => log('x')")
+
+
 def test_head_rejects_function_calls():
     # scanHead whitelist: a rule head must be side-effect-free (no calls).
     er = EventRunner()
