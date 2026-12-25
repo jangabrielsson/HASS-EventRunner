@@ -16,6 +16,39 @@ from typing import Iterator
 from . import app
 from .compiler import codegen, parser
 
+_logging_configured = False
+
+
+def _configure_logging() -> None:
+    """Route user logs (INFO) to stdout and internal problems to stderr.
+
+    The standalone entry point owns logging: user ``log(...)`` messages are the
+    service's output, so they go to stdout where piping/redirection reads
+    naturally; warnings and errors go to stderr. An embedding app (HASS)
+    configures its own handlers and never calls this.
+    """
+    global _logging_configured
+    if _logging_configured:
+        return
+    _logging_configured = True
+
+    logger = logging.getLogger("eventrunner")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    fmt = logging.Formatter("%(message)s")
+
+    out = logging.StreamHandler(sys.stdout)
+    out.setLevel(logging.INFO)
+    out.addFilter(lambda record: record.levelno < logging.WARNING)
+    out.setFormatter(fmt)
+
+    err = logging.StreamHandler(sys.stderr)
+    err.setLevel(logging.WARNING)
+    err.setFormatter(fmt)
+
+    logger.addHandler(out)
+    logger.addHandler(err)
+
 
 def _rules(path: str) -> Iterator[str]:
     with open(path, encoding="utf-8") as fh:
@@ -49,9 +82,7 @@ def cmd_compile(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    # The standalone entry point owns logging: bare messages to stdout so the
-    # service reads naturally; an embedding app (HASS) configures its own.
-    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    _configure_logging()
     return asyncio.run(
         app.run(
             args.config,
