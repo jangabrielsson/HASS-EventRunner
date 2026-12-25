@@ -92,3 +92,30 @@ problems. This reuses the existing compiler unchanged and defers a full LSP.
 
 Status: **deferred** (editor work). See
 docs/reviews/architecture-review-12-25.md and docs/reviews/review-24-12.md.
+
+## Sourcemap + source-mapped debugger
+
+**Idea.** Add a source map from generated Python back to EventScript, then use
+it both for error reporting and (eventually) for a VS Code debugger that runs
+the Python debugger but shows EventScript.
+
+**Stage 1 — sourcemap (foundation).** Today the AST carries no source positions
+and the codegen emits Python lines without tracking their originating ES line.
+Add file/line/column to the AST (from tokenizer/parser), and have codegen tag
+each emitted line with its ES source, producing a `python_line → (es_file,
+es_line)` map. This is not optional: it is the same thing needed to upgrade
+compile/runtime errors to `file:line:col` with a caret.
+
+**Stage 2 — LSP diagnostics.** With the map, a "compile on save → problems"
+extension reuses the existing compiler to show ES-line errors (see the
+language-server entry above).
+
+**Stage 3 — source-mapped debugger.** A Debug Adapter that wraps `debugpy` and
+applies the map both ways: ES breakpoint → Python line; Python frame → ES line
+(show ES source, highlight the current line). The fiddly parts: writing the
+generated Python to a real file (rules are `exec`'d under `"<rule>"`), the
+event-driven "attach and break when a rule fires" UX, and variable translation
+(`env.light` → `light`; a first cut exposes `env` raw). This is the largest and
+most speculative of the three.
+
+Status: **idea** — do stages in order; stage 1 also pays for error reporting.
