@@ -200,5 +200,83 @@ and solar (NOAA <code>sunrise</code>/<code>sunset</code>, timezone-aware) live o
 <p>The two deferred micro-optimizations (literal <code>#event</code> field sub-indexing, and
 hashing <code>room/name</code> + raw names) are recorded, with rationale, in
 <a href="rainy_days.html"><code>rainy_days.md</code></a>.</p>
+<h2 id="startup-and-shutdown-sequence">Startup and shutdown sequence</h2>
+<p>Startup (<code>app.run</code>):</p>
+<ol>
+<li>Load <code>eventrunner.toml</code> (hass/runner/location sections).</li>
+<li><code>read_rules</code> expands <code>%%include</code>, <code>%%</code>/<code>%%%</code> directives, and splits the file
+   into rules and bare statements.</li>
+<li>Build the backend (<code>FakeHass</code> offline, <code>WebsocketHass</code> online) and fetch the
+   HASS config, states, and registries.</li>
+<li>Align the clock and solar with the HASS timezone; set the location.</li>
+<li>Register rules: for each source, parse, compile, <code>_scan</code> the head, subscribe
+   and index the rule. Bare statements evaluate in place (async for actions).</li>
+<li><code>await backend.ready()</code> — a real readiness signal, not a fixed sleep — then
+   run <code>%%start</code>-flagged rules and post the <code>#startup</code> event.</li>
+<li>Run until stopped; on teardown <code>EventRunner.shutdown()</code> cancels timers/tasks,
+   unsubscribes, and <code>await</code>s <code>backend.disconnect()</code>.</li>
+</ol>
+<h2 id="failure-and-task-lifecycle">Failure and task lifecycle</h2>
+<ul>
+<li>A rule that fails <strong>synchronously</strong> is caught by <code>_dispatch</code> (which checks
+  <code>task.result()</code> after one tick) and logged with the rule id + source.</li>
+<li>A rule that fails <strong>after an <code>await</code></strong> (post-<code>wait</code>, post-service-call) is
+  reported by the task's done callback, which retrieves the exception and logs
+  it; nothing is silently swallowed.</li>
+<li><code>disable()</code>/<code>terminate()</code> mark the rule disabled and cancel its in-flight
+  tasks, waits, and future <code>post</code>s. <code>single</code> ignores a re-trigger while a run is
+  in flight. <code>BREAK</code> stops dispatch of the remaining rules, but a rule already
+  suspended keeps running in the background.</li>
+</ul>
+<h2 id="state-and-persistence-ownership">State and persistence ownership</h2>
+<ul>
+<li><strong>HASS state cache</strong> lives on the backend (<code>_states</code>); <code>get_state_sync</code> reads
+  it. <code>state_changed</code> events update the cache and are translated into per-field
+  <code>device</code> sourceTrigger events.</li>
+<li><strong>Script globals</strong> (<code>x = …</code> bare assignments) live in <code>env._script_vars</code> and
+  are not persisted.</li>
+<li><strong>Trigger variables</strong> (<code>triggerVar x</code>, <code>er.triggerVar</code>) are non-persistent
+  globals whose writes re-fire subscribed rules.</li>
+<li><strong><code>$var</code>s</strong> are the persistent store: <code>_set_local_var</code> writes the value and
+  saves the JSON file atomically (temp file + <code>os.replace</code>). A corrupt file is
+  reported and ignored on load; the values are not guaranteed beyond last-write
+  durability.</li>
+</ul>
+<h2 id="clock-guarantees-and-limits">Clock guarantees and limits</h2>
+<ul>
+<li><strong><code>RealClock</code></strong> reports wall-clock local time (days·86400 + seconds-of-day)
+  plus an offset; the offset is aligned to the HASS timezone at startup. Timer
+  callbacks use real elapsed time.</li>
+<li><strong><code>VirtualClock</code></strong> is deterministic; <code>advance()</code> moves it manually, which is
+  what the offline tests drive.</li>
+<li><strong>Known limit:</strong> the real clock's timezone offset is a <em>startup snapshot</em>. It
+  does not track a change in the host/HASS relationship across a DST transition,
+  so a daily schedule can shift or fire twice across DST. Solar uses <code>zoneinfo</code>
+  and honours DST per date.</li>
+</ul>
+<h2 id="test-boundaries">Test boundaries</h2>
+<ul>
+<li><code>FakeHass</code> + <code>VirtualClock</code> cover language semantics, dispatch, and scheduling
+  deterministically — the fast default.</li>
+<li><code>WebsocketHass</code> routing is tested with mocked methods (subscription keys,
+  reconnect control flow); it does <strong>not</strong> validate a real server's service
+  semantics. A live-HASS smoke test is an opt-in, not-yet-written gap.</li>
+</ul>
+<h2 id="execution-and-trust-boundary">Execution and trust boundary</h2>
+<p>Generated Python is <code>exec</code>'d <strong>in-process</strong>. EventScript is a trusted
+configuration language: rule authors run with the same privileges as the
+process, and there is no sandbox. Do not load rule files from untrusted
+sources.</p>
+<h2 id="compilation-entry-points">Compilation entry points</h2>
+<p>Two code-generation modes share one <code>parser → codegen</code>:</p>
+<ul>
+<li><strong>Rules</strong> compile to <code>async def _rule(env, event)</code>, awaited by the runtime.</li>
+<li><strong>Bare top-level statements</strong> compile to <code>def _script(env)</code> (synchronous) via
+  the <code>Evaluator</code> API, and to an awaited async form via <code>eval_async</code> when they
+  contain actions (<code>:verb</code>, <code>service()</code>, <code>wait()</code>).</li>
+</ul>
+<p>"Name resolution at compile time" in the pipeline section means <em>code
+generation</em> maps a bare name to <code>env.&lt;name&gt;</code>; the actual binding lookup happens
+at runtime inside <code>Env.__getattr__</code>.</p>
 </body>
 </html>

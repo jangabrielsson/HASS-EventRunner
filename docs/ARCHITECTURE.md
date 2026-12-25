@@ -158,3 +158,86 @@ and solar (NOAA `sunrise`/`sunset`, timezone-aware) live outside the backend.
 The two deferred micro-optimizations (literal `#event` field sub-indexing, and
 hashing `room/name` + raw names) are recorded, with rationale, in
 [`rainy_days.md`](rainy_days.md).
+
+## Startup and shutdown sequence
+
+Startup (`app.run`):
+
+1. Load `eventrunner.toml` (hass/runner/location sections).
+2. `read_rules` expands `%%include`, `%%`/`%%%` directives, and splits the file
+   into rules and bare statements.
+3. Build the backend (`FakeHass` offline, `WebsocketHass` online) and fetch the
+   HASS config, states, and registries.
+4. Align the clock and solar with the HASS timezone; set the location.
+5. Register rules: for each source, parse, compile, `_scan` the head, subscribe
+   and index the rule. Bare statements evaluate in place (async for actions).
+6. `await backend.ready()` — a real readiness signal, not a fixed sleep — then
+   run `%%start`-flagged rules and post the `#startup` event.
+7. Run until stopped; on teardown `EventRunner.shutdown()` cancels timers/tasks,
+   unsubscribes, and `await`s `backend.disconnect()`.
+
+## Failure and task lifecycle
+
+- A rule that fails **synchronously** is caught by `_dispatch` (which checks
+  `task.result()` after one tick) and logged with the rule id + source.
+- A rule that fails **after an `await`** (post-`wait`, post-service-call) is
+  reported by the task's done callback, which retrieves the exception and logs
+  it; nothing is silently swallowed.
+- `disable()`/`terminate()` mark the rule disabled and cancel its in-flight
+  tasks, waits, and future `post`s. `single` ignores a re-trigger while a run is
+  in flight. `BREAK` stops dispatch of the remaining rules, but a rule already
+  suspended keeps running in the background.
+
+## State and persistence ownership
+
+- **HASS state cache** lives on the backend (`_states`); `get_state_sync` reads
+  it. `state_changed` events update the cache and are translated into per-field
+  `device` sourceTrigger events.
+- **Script globals** (`x = …` bare assignments) live in `env._script_vars` and
+  are not persisted.
+- **Trigger variables** (`triggerVar x`, `er.triggerVar`) are non-persistent
+  globals whose writes re-fire subscribed rules.
+- **`$var`s** are the persistent store: `_set_local_var` writes the value and
+  saves the JSON file atomically (temp file + `os.replace`). A corrupt file is
+  reported and ignored on load; the values are not guaranteed beyond last-write
+  durability.
+
+## Clock guarantees and limits
+
+- **`RealClock`** reports wall-clock local time (days·86400 + seconds-of-day)
+  plus an offset; the offset is aligned to the HASS timezone at startup. Timer
+  callbacks use real elapsed time.
+- **`VirtualClock`** is deterministic; `advance()` moves it manually, which is
+  what the offline tests drive.
+- **Known limit:** the real clock's timezone offset is a *startup snapshot*. It
+  does not track a change in the host/HASS relationship across a DST transition,
+  so a daily schedule can shift or fire twice across DST. Solar uses `zoneinfo`
+  and honours DST per date.
+
+## Test boundaries
+
+- `FakeHass` + `VirtualClock` cover language semantics, dispatch, and scheduling
+  deterministically — the fast default.
+- `WebsocketHass` routing is tested with mocked methods (subscription keys,
+  reconnect control flow); it does **not** validate a real server's service
+  semantics. A live-HASS smoke test is an opt-in, not-yet-written gap.
+
+## Execution and trust boundary
+
+Generated Python is `exec`'d **in-process**. EventScript is a trusted
+configuration language: rule authors run with the same privileges as the
+process, and there is no sandbox. Do not load rule files from untrusted
+sources.
+
+## Compilation entry points
+
+Two code-generation modes share one `parser → codegen`:
+
+- **Rules** compile to `async def _rule(env, event)`, awaited by the runtime.
+- **Bare top-level statements** compile to `def _script(env)` (synchronous) via
+  the `Evaluator` API, and to an awaited async form via `eval_async` when they
+  contain actions (`:verb`, `service()`, `wait()`).
+
+"Name resolution at compile time" in the pipeline section means *code
+generation* maps a bare name to `env.<name>`; the actual binding lookup happens
+at runtime inside `Env.__getattr__`.

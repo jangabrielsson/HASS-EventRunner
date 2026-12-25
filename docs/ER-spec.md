@@ -677,30 +677,35 @@ They work both as values (`sunset - HHMM()`) and as daily triggers (`@sunset`,
 (`latitude`, `longitude`); online, `zone.home` is the fallback. Without a
 location the constants are `nil` and `@sunset` triggers never schedule.
 
-## 7. Proposed package layout
+## 7. Package layout
 
 ```
 EventRunner/
   pyproject.toml
   src/eventrunner/
     __init__.py
-    cli.py                    # run / compile / sim
-    runtime.py                # rule registry, dispatch, env
+    cli.py                    # run / compile
+    runtime.py                # rule registry, dispatch, env, scheduling
+    engine.py                 # evaluator + builtin injection
+    builtins.py               # log, fmt, math, table fns, post, cancel
+    props.py                  # property/action/facet vocabulary (data)
+    device.py                 # Device, EntityInfo, DeviceTable
+    table.py                  # Table (array + hash)
+    model.py                  # Event, State, Entity
+    solar.py                  # NOAA sunrise/sunset
+    cron.py                   # date/day/month/wday matcher
+    clock.py                  # RealClock/VirtualClock + parse_clock/parse_duration
     compiler/
       tokenizer.py
       parser.py               # EventScript -> AST
-      codegen.py              # AST -> Python source / code object
-    model.py                  # Event, State, Entity
+      ast.py                  # AST dataclasses
+      codegen.py              # AST -> Python source
     hass/
-      backend.py              # HassBackend protocol
+      backend.py              # HassBackend seam
       fake.py                 # emulated HASS + virtual clock
-      ws.py                   # (later) real WebSocket client
-    props.py                  # property vocabulary / entity adapters
-    builtins.py               # log, fmt, math, table fns, post, cancel
-    triggers.py               # daily/interval/window scheduling
+      ws.py                   # real WebSocket client
   tests/
     test_rules.py             # pytest + FakeHass + virtual clock
-  test/                       # existing HASS container env (integration, later)
   docs/ER-spec.md
 ```
 

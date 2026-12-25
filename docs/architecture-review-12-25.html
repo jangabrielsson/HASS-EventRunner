@@ -1,0 +1,155 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Python Implementation and Architecture Review</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="python-implementation-and-architecture-review">Python Implementation and Architecture Review</h1>
+<p><strong>Date:</strong> 2026-12-25<br />
+<strong>Scope:</strong> Python implementation and architecture, with recommendations for
+improving <code>docs/ARCHITECTURE.md</code>.</p>
+<h2 id="summary">Summary</h2>
+<p>The architecture is coherent for an early-stage engine. EventScript is compiled
+to Python coroutines, Home Assistant is isolated behind a backend seam, and a
+fake backend plus virtual clock make rule behavior deterministic to test. The
+dispatch indexes and data-driven property mappings are also sound choices.</p>
+<p>The main implementation risks are in lifecycle and failure handling, rather
+than the compiler design itself. The test suite passed with <strong>443 tests</strong> during
+this review, though most HASS behavior is exercised through <code>FakeHass</code> or
+mocked WebSocket methods rather than a live Home Assistant connection.</p>
+<h2 id="strengths">Strengths</h2>
+<ul>
+<li><strong>Clear compiler stages.</strong> Tokenization, parsing, AST construction, and code
+  generation have distinct responsibilities. Rules compile at registration
+  rather than being interpreted on every event.</li>
+<li><strong>Useful backend boundary.</strong> <code>EventRunner</code> can use the same interface with
+  <code>FakeHass</code> or <code>WebsocketHass</code>; the virtual clock enables fast, deterministic
+  tests.</li>
+<li><strong>Indexed event dispatch.</strong> Trigger discovery happens during registration;
+  dispatch gathers candidates from indexes, de-duplicates them, and restores
+  declaration order.</li>
+<li><strong>Data-driven HASS vocabulary.</strong> Keeping facets, attributes, and service
+  mappings in <code>props.py</code> avoids scattering domain-specific behavior throughout
+  the runtime.</li>
+<li><strong>A practical architecture guide.</strong> <code>ARCHITECTURE.md</code> explains the compiler,
+  dispatch indexes, device resolution, concurrency model, and known
+  performance tradeoffs clearly.</li>
+</ul>
+<h2 id="implementation-concerns">Implementation concerns</h2>
+<h3 id="1-exceptions-after-an-async-suspension-may-not-be-reported">1. Exceptions after an async suspension may not be reported</h3>
+<p>Dispatch checks a rule task for failure after yielding once. A task that fails
+later—after <code>wait</code>, a service call, or another suspension—does not appear to
+have a reliable exception-reporting path: the completion callback only removes
+the task from the set.</p>
+<p><strong>Recommendation:</strong> Add a task supervisor or completion callback that always
+retrieves task exceptions and logs the rule id and source. Preserve the current
+<code>BREAK</code> ordering behavior.</p>
+<h3 id="2-websocket-cleanup-and-subscription-readiness-need-explicit-ownership">2. WebSocket cleanup and subscription readiness need explicit ownership</h3>
+<p>App teardown calls <code>er.shutdown()</code>, but does not call
+<code>WebsocketHass.disconnect()</code>. This may be hidden when the CLI's event loop
+closes, but an embedding host that keeps its loop alive could retain the reader
+task and socket.</p>
+<p>Startup also waits a fixed 500 ms after registering rules so asynchronous
+subscriptions can settle. A fixed delay is not a readiness guarantee and can
+miss early events on a slow connection.</p>
+<p><strong>Recommendation:</strong> Add an async close operation to the backend contract and
+await it from teardown. Make subscription setup awaitable or expose an
+explicit readiness signal instead of sleeping for a fixed interval.</p>
+<h3 id="3-some-configuration-and-clock-state-is-process-global">3. Some configuration and clock state is process-global</h3>
+<p>Property overrides mutate module-level tables, and log timestamps use a
+module-global clock callback. If multiple runners with different property
+overrides or clocks share a process, they can affect one another.</p>
+<p>This is not necessarily a problem for the current one-runner CLI, but it matters
+for embedded or multi-instance use.</p>
+<p><strong>Recommendation:</strong> Scope property tables and display-clock behavior to a
+runner instance, or explicitly document that only one configured runner per
+process is supported.</p>
+<h3 id="4-runtimepy-is-the-main-maintainability-hotspot">4. <code>runtime.py</code> is the main maintainability hotspot</h3>
+<p><code>runtime.py</code> contains rule registration, dispatch, event matching, timers,
+persistence, device resolution, HASS property reads/writes, and several public
+facades. Centralization is understandable at MVP size, but it makes unrelated
+changes increasingly coupled.</p>
+<p><strong>Recommendation:</strong> Avoid splitting solely for line count, but extract stable
+responsibilities as they evolve: dispatch/subscription indexes, scheduler,
+HASS property resolution, and persistent-variable storage are natural seams.</p>
+<h3 id="5-the-fake-backend-is-not-a-real-hass-contract-test">5. The fake backend is not a real-HASS contract test</h3>
+<p><code>FakeHass</code> is valuable for language and rule semantics, but it cannot validate
+that real integrations accept a service payload or that WebSocket reconnect
+works end-to-end. The WebSocket tests currently use mocked methods and do not
+connect to a live server.</p>
+<p><strong>Recommendation:</strong> Keep the fake tests as the fast default, and add a small,
+opt-in live-HASS smoke test for connection, subscription, service calls, and
+recovery after disconnect.</p>
+<h3 id="6-persistent-variable-failure-behavior-deserves-attention">6. Persistent variable failure behavior deserves attention</h3>
+<p><code>$var</code> values are written directly to a JSON file, and malformed JSON is
+silently ignored on load. An interrupted write can therefore leave a corrupt
+file and silently reset persistent values on restart.</p>
+<p><strong>Recommendation:</strong> Use an atomic write/replace pattern and report a corrupt
+vars file explicitly. Document what persistence guarantees the runtime
+provides.</p>
+<h2 id="improvements-to-architecturemd">Improvements to <code>ARCHITECTURE.md</code></h2>
+<p>The document is a good high-level map. The following additions would make it
+more useful as an implementation guide:</p>
+<ol>
+<li><strong>Startup and shutdown sequence.</strong> Show config and property loading, rule
+   include/directive expansion, HASS state/registry/config fetch, timezone and
+   location setup, rule registration, subscription readiness, startup rules,
+   and teardown.</li>
+<li><strong>Failure and task lifecycle.</strong> Explain whether registration errors skip a
+   rule or stop startup, how exceptions after <code>await</code> are surfaced, and what
+   <code>disable</code>, <code>single</code>, cancellation, and <code>BREAK</code> do to in-flight work.</li>
+<li><strong>State and persistence ownership.</strong> Describe the HASS state cache,
+   state-change-to-sourceTrigger flow, script globals versus trigger variables
+   versus <code>$var</code>, and the <code>$var</code> file's load/save behavior.</li>
+<li><strong>Clock guarantees and limits.</strong> Distinguish the real and virtual clocks,
+   describe timezone handling, and state the current startup-offset/DST
+   limitation so the scheduler is not mistaken for fully zone-aware timing.</li>
+<li><strong>Test boundaries.</strong> State which behaviors are covered by <code>FakeHass</code>,
+   mocked WebSocket tests, and any live-HASS tests; the fake is not a substitute
+   for validating real service semantics.</li>
+<li><strong>Execution and trust boundary.</strong> Explain that generated Python is executed
+   in-process and that EventScript is not a sandbox for untrusted rule authors.</li>
+<li><strong>Compilation entry points.</strong> Clarify that runtime rule files use async
+   evaluation for top-level actions, while the synchronous evaluator is also
+   available as a separate API. “Name resolution at compile time” could be
+   renamed to distinguish code generation from <code>env</code> lookup at runtime.</li>
+</ol>
+<p>The design spec's proposed package-layout section also still describes
+<code>ws.py</code> as a future module and lists a <code>triggers.py</code> that does not exist. It
+should be aligned with the implementation or clearly marked as historical.</p>
+<h2 id="overall-assessment">Overall assessment</h2>
+<p>The compiler/backend split and deterministic test seam are strong foundations.
+Prioritize reliable async error reporting and explicit backend lifecycle
+management before investing in finer modularization. The architecture
+document is already useful; a startup/shutdown walkthrough and explicit
+failure, state, and testing guarantees would make it substantially easier for a
+new contributor to understand the real runtime.</p>
+</body>
+</html>

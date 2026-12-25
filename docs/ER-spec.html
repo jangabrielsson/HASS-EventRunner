@@ -771,28 +771,33 @@ They work both as values (<code>sunset - HHMM()</code>) and as daily triggers (<
 <code>@sunset+00:10</code>). Coordinates come from <code>[location]</code> in <code>eventrunner.toml</code>
 (<code>latitude</code>, <code>longitude</code>); online, <code>zone.home</code> is the fallback. Without a
 location the constants are <code>nil</code> and <code>@sunset</code> triggers never schedule.</p>
-<h2 id="7-proposed-package-layout">7. Proposed package layout</h2>
+<h2 id="7-package-layout">7. Package layout</h2>
 <pre><code>EventRunner/
   pyproject.toml
   src/eventrunner/
     __init__.py
-    cli.py                    # run / compile / sim
-    runtime.py                # rule registry, dispatch, env
+    cli.py                    # run / compile
+    runtime.py                # rule registry, dispatch, env, scheduling
+    engine.py                 # evaluator + builtin injection
+    builtins.py               # log, fmt, math, table fns, post, cancel
+    props.py                  # property/action/facet vocabulary (data)
+    device.py                 # Device, EntityInfo, DeviceTable
+    table.py                  # Table (array + hash)
+    model.py                  # Event, State, Entity
+    solar.py                  # NOAA sunrise/sunset
+    cron.py                   # date/day/month/wday matcher
+    clock.py                  # RealClock/VirtualClock + parse_clock/parse_duration
     compiler/
       tokenizer.py
       parser.py               # EventScript -&gt; AST
-      codegen.py              # AST -&gt; Python source / code object
-    model.py                  # Event, State, Entity
+      ast.py                  # AST dataclasses
+      codegen.py              # AST -&gt; Python source
     hass/
-      backend.py              # HassBackend protocol
+      backend.py              # HassBackend seam
       fake.py                 # emulated HASS + virtual clock
-      ws.py                   # (later) real WebSocket client
-    props.py                  # property vocabulary / entity adapters
-    builtins.py               # log, fmt, math, table fns, post, cancel
-    triggers.py               # daily/interval/window scheduling
+      ws.py                   # real WebSocket client
   tests/
     test_rules.py             # pytest + FakeHass + virtual clock
-  test/                       # existing HASS container env (integration, later)
   docs/ER-spec.md
 </code></pre>
 <p>The compiler is the reuse point between the two entry modes:
