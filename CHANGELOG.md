@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.12] - 2026-12-25
+
+### Changed
+- move review documents under docs/reviews/
+- explain why solar is computed locally, not read from HASS sun
+- architecture review response + expand ARCHITECTURE.md, fix spec layout
+- Address architecture review: async errors, lifecycle, $var durability
+- add ARCHITECTURE.md (pipeline, dispatch, resolution, concurrency)
+- rainy_days — note device/entity string lookup indexing
+- add rainy_days.md — event dispatch sub-indexing idea
+
 ## [0.1.11] - 2026-12-24
 
 ### Changed
