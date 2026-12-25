@@ -584,6 +584,33 @@ block-body `function(x, y) … end`, and the named form
 Recursion, closures, and locals work; a body containing async operations
 (`wait` / `service` / `:verb`) becomes an `async def`, and call sites await it.
 
+### 4.7 `case` dispatch
+
+`case` is a constant-dispatch statement compiled to Python's `match`:
+
+```text
+case expr
+  || lit >> body
+  || lit >> body
+  || _   >> body        -- default (wildcard)
+end
+```
+
+- The **subject** (`expr`) is evaluated once and may be any expression
+  (`now`, `sunset`, a property read, a call).
+- Each **label** must be a compile-time constant — a number/string/bool/nil
+  literal, a folded duration/time literal, or a constant arithmetic/`++`
+  expression (`2*3`, `5min + 30sec`). The codegen folds it and emits a `match`
+  literal pattern, so dispatch is a real jump table, not a linear scan.
+- `_` is the **default** branch (`case _:`).
+- Names (`now` / `sunset` / `midnight`), calls, and property reads are rejected
+  as labels at compile time — they are not constants and cannot be a literal
+  pattern. Duplicate labels are rejected too.
+
+### 4.8 Reserved (unimplemented) rule modifiers
+
+`since` / `debounce` / `cooldown` / `every` / `first_in` remain deferred.
+
 ## 5. HASS integration
 
 The runtime talks to HASS only through a narrow `HassBackend` interface, so the

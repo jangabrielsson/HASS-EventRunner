@@ -454,9 +454,28 @@ for i = 1, 10, 2 do ... end
 for k, v in pairs(t) do ... end  -- key/value pairs (array then hash)
 for i, v in ipairs(t) do ... end -- array part only
 do ... end                       -- bare block: introduces a local scope
+case v                           -- constant dispatch (a Python switch)
+  || 1 >> ...
+  || 2*3 >> ...
+  || _ >> ...
+end
 ```
 
 `return VALUE` ends the rule; `break` exits a loop.
+
+A `case` matches its subject (evaluated once) against a list of constant
+labels, compiling to Python's `match` statement. Labels must be compile-time
+constants — literals or constant expressions such as `2*3` or `5min + 30sec`;
+`_` is the default branch. Names, `now`/`sunset`/`midnight`, and calls are
+rejected as labels:
+
+```text
+case sensor:value
+  || 0 >> log('closed')
+  || 1 >> log('open')
+  || _ >> log('unknown')
+end
+```
 
 A bare `do ... end` block exists only to open a local scope — a `local` declared
 inside it does not leak out:
@@ -706,4 +725,4 @@ the generated Python.
 ## 14. Not yet implemented
 
 These keywords are reserved for future rule modifiers and are not yet usable:
-`since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
+`since`, `debounce`, `cooldown`, `every`, `first_in`.

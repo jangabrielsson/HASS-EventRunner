@@ -541,8 +541,24 @@ for i = 1, 10, 2 do ... end
 for k, v in pairs(t) do ... end  -- key/value pairs (array then hash)
 for i, v in ipairs(t) do ... end -- array part only
 do ... end                       -- bare block: introduces a local scope
+case v                           -- constant dispatch (a Python switch)
+  || 1 &gt;&gt; ...
+  || 2*3 &gt;&gt; ...
+  || _ &gt;&gt; ...
+end
 </code></pre>
 <p><code>return VALUE</code> ends the rule; <code>break</code> exits a loop.</p>
+<p>A <code>case</code> matches its subject (evaluated once) against a list of constant
+labels, compiling to Python's <code>match</code> statement. Labels must be compile-time
+constants — literals or constant expressions such as <code>2*3</code> or <code>5min + 30sec</code>;
+<code>_</code> is the default branch. Names, <code>now</code>/<code>sunset</code>/<code>midnight</code>, and calls are
+rejected as labels:</p>
+<pre><code class="language-text">case sensor:value
+  || 0 &gt;&gt; log('closed')
+  || 1 &gt;&gt; log('open')
+  || _ &gt;&gt; log('unknown')
+end
+</code></pre>
 <p>A bare <code>do ... end</code> block exists only to open a local scope — a <code>local</code> declared
 inside it does not leak out:</p>
 <pre><code class="language-text">do
@@ -856,6 +872,6 @@ the generated Python.</p>
 <hr />
 <h2 id="14-not-yet-implemented">14. Not yet implemented</h2>
 <p>These keywords are reserved for future rule modifiers and are not yet usable:
-<code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>, <code>first_in</code>, <code>case</code>.</p>
+<code>since</code>, <code>debounce</code>, <code>cooldown</code>, <code>every</code>, <code>first_in</code>.</p>
 </body>
 </html>

@@ -694,6 +694,28 @@ block-body <code>function(x, y) … end</code>, and the named form
 <code>function name(...) … end</code> (desugars to <code>name = function(...) … end</code>).
 Recursion, closures, and locals work; a body containing async operations
 (<code>wait</code> / <code>service</code> / <code>:verb</code>) becomes an <code>async def</code>, and call sites await it.</p>
+<h3 id="47-case-dispatch">4.7 <code>case</code> dispatch</h3>
+<p><code>case</code> is a constant-dispatch statement compiled to Python's <code>match</code>:</p>
+<pre><code class="language-text">case expr
+  || lit &gt;&gt; body
+  || lit &gt;&gt; body
+  || _   &gt;&gt; body        -- default (wildcard)
+end
+</code></pre>
+<ul>
+<li>The <strong>subject</strong> (<code>expr</code>) is evaluated once and may be any expression
+  (<code>now</code>, <code>sunset</code>, a property read, a call).</li>
+<li>Each <strong>label</strong> must be a compile-time constant — a number/string/bool/nil
+  literal, a folded duration/time literal, or a constant arithmetic/<code>++</code>
+  expression (<code>2*3</code>, <code>5min + 30sec</code>). The codegen folds it and emits a <code>match</code>
+  literal pattern, so dispatch is a real jump table, not a linear scan.</li>
+<li><code>_</code> is the <strong>default</strong> branch (<code>case _:</code>).</li>
+<li>Names (<code>now</code> / <code>sunset</code> / <code>midnight</code>), calls, and property reads are rejected
+  as labels at compile time — they are not constants and cannot be a literal
+  pattern. Duplicate labels are rejected too.</li>
+</ul>
+<h3 id="48-reserved-unimplemented-rule-modifiers">4.8 Reserved (unimplemented) rule modifiers</h3>
+<p><code>since</code> / <code>debounce</code> / <code>cooldown</code> / <code>every</code> / <code>first_in</code> remain deferred.</p>
 <h2 id="5-hass-integration">5. HASS integration</h2>
 <p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
 emulator and the (future) real client are interchangeable.</p>

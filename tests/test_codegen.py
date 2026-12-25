@@ -343,6 +343,68 @@ def test_do_block_body_uses_its_own_local():
     assert run(stmts) == (2,)
 
 
+def test_case_matches_literal():
+    stmts = [
+        ast.Local(["v"], [ast.Num(2)]),
+        ast.Case(
+            ast.Name("v"),
+            [
+                (ast.Num(1), [ast.Return([ast.Str("one")])]),
+                (ast.Num(2), [ast.Return([ast.Str("two")])]),
+            ],
+        ),
+    ]
+    assert run(stmts) == ("two",)
+
+
+def test_case_folds_constant_expression():
+    stmts = [
+        ast.Local(["v"], [ast.Num(6)]),
+        ast.Case(
+            ast.Name("v"),
+            [(ast.Binary("mul", ast.Num(2), ast.Num(3)), [ast.Return([ast.Str("six")])])],
+        ),
+    ]
+    assert run(stmts) == ("six",)
+
+
+def test_case_default_branch():
+    stmts = [
+        ast.Local(["v"], [ast.Num(99)]),
+        ast.Case(
+            ast.Name("v"),
+            [
+                (ast.Num(1), [ast.Return([ast.Str("one")])]),
+                (ast.Name("_"), [ast.Return([ast.Str("other")])]),
+            ],
+        ),
+    ]
+    assert run(stmts) == ("other",)
+
+
+def test_case_rejects_non_constant_label():
+    import pytest
+
+    with pytest.raises(ValueError, match="not a constant"):
+        generate([ast.Case(ast.Name("x"), [(ast.Name("now"), [ast.Return([ast.Num(1)])])])])
+
+
+def test_case_rejects_duplicate_label():
+    import pytest
+
+    stmts = [
+        ast.Case(
+            ast.Name("x"),
+            [
+                (ast.Num(1), [ast.Return([ast.Num(1)])]),
+                (ast.Binary("add", ast.Num(0), ast.Num(1)), [ast.Return([ast.Num(2)])]),
+            ],
+        )
+    ]
+    with pytest.raises(ValueError, match="duplicate"):
+        generate(stmts)
+
+
 # --- return-value convention -------------------------------------------------
 
 

@@ -69,8 +69,8 @@ def read_rules(path: str | Path) -> RulesFile:
       - A rule begins at column 0; indented lines continue it (multi-line).
         A column-0 line also continues the rule while brackets (``{[(`) or a
         block keyword (``for`` / ``while`` / ``if`` / ``repeat`` / ``do`` /
-        ``function``) are still open, so a closing ``}``, ``end`` or ``until``
-        may sit at column 0.
+        ``function`` / ``case``) are still open, so a closing ``}``, ``end`` or
+        ``until`` may sit at column 0.
       - Blank lines and ``--`` comments are ignored.
     """
     rules: list[tuple[str, dict[str, Any]]] = []
@@ -182,7 +182,7 @@ def _strip_comment(line: str) -> str:
     return line
 
 
-_BLOCK_OPEN = frozenset({"lpar", "lbra", "lsqb", "for", "while", "if", "repeat", "do", "function"})
+_BLOCK_OPEN = frozenset({"lpar", "lbra", "lsqb", "for", "while", "if", "repeat", "do", "function", "case"})
 _BLOCK_CLOSE = frozenset({"rpar", "rbra", "rsqb", "end", "until"})
 
 
@@ -190,9 +190,9 @@ def _continuation_delta(text: str) -> int:
     """Net unclosed-block delta for one line (openers minus closers).
 
     Openers are ``{([`` plus the block keywords ``for`` / ``while`` / ``if`` /
-    ``repeat`` / ``do`` / ``function``; closers are ``})]`` plus ``end`` /
-    ``until``. The tokenizer skips strings and ``--`` comments, so brackets and
-    keywords inside them don't count.
+    ``repeat`` / ``do`` / ``function`` / ``case``; closers are ``})]`` plus
+    ``end`` / ``until``. The tokenizer skips strings and ``--`` comments, so
+    brackets and keywords inside them don't count.
 
     Used to tell whether a column-0 line still belongs to a multi-line
     statement: a closing ``}`` or ``end`` at column 0 continues the open

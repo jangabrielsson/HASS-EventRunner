@@ -121,6 +121,23 @@ def test_read_rules_function_block(tmp_path):
     ]
 
 
+def test_read_rules_case_block(tmp_path):
+    # A ``case ... end`` block closes with a column-0 ``end``.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "case v\n"
+        "  || 1 >> log('one')\n"
+        "  || _ >> log('other')\n"
+        "end\n"
+        "next = 1\n"
+    )
+    rules = read_rules(f).rules
+    assert rules == [
+        ("case v\n|| 1 >> log('one')\n|| _ >> log('other')\nend", {}),
+        ("next = 1", {}),
+    ]
+
+
 def test_read_rules_verbosity(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")

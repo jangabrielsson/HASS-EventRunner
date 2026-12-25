@@ -90,7 +90,6 @@ _EXPR_START_TYPES = {"number", "string", "true", "false", "nil", "identifier", "
 # Leading tokens for syntax that belongs to a later slice of the compiler.
 _UNSUPPORTED_LEADING = {
     "when": "rules (when ... then) are not yet supported",
-    "case": "case expressions are not yet supported",
     "loop": "loop statements are not yet supported",
     "in": "in expressions are not yet supported",
     "since": "since rules are not yet supported",
@@ -103,8 +102,6 @@ _UNSUPPORTED_LEADING = {
     "lsqb": "indexing is not yet supported",
     "dot": "dot access is not yet supported",
     "colon": "method calls are not yet supported",
-    "case_bar": "case expressions are not yet supported",
-    "case_arrow": "case expressions are not yet supported",
     "match": "match operators are not yet supported",
     "rule": "rules are not yet supported",
 }
@@ -587,6 +584,8 @@ class _Parser:
             return self.parse_repeat()
         if t == "do":
             return self.parse_do()
+        if t == "case":
+            return self.parse_case()
         if t == "function":
             name, lam = self.parse_function()
             if name is None:
@@ -641,6 +640,22 @@ class _Parser:
         body = self.parse_block({"end"})
         self._expect_type("end")
         return ast.Block(body)
+
+    def parse_case(self) -> ast.Case:
+        """Parse ``case expr ... || label >> body ... end``."""
+        self.stream.next()  # 'case'
+        subject = self.parse_or()
+        clauses: list[tuple[ast.Expr, list[ast.Stmt]]] = []
+        while self.stream.peek() is not None and self.stream.peek().type == "case_bar":
+            self.stream.next()  # '||'
+            label = self.parse_or()
+            self._expect_type("case_arrow")  # '>>'
+            body = self.parse_block({"case_bar", "end"})
+            clauses.append((label, body))
+        if not clauses:
+            self._err("case statement needs at least one `|| ... >> ...` branch", self.stream.peek())
+        self._expect_type("end")
+        return ast.Case(subject, clauses)
 
     def parse_function(self) -> tuple[str | None, ast.Lambda]:
         """Parse ``function(name)? (params) block end``.

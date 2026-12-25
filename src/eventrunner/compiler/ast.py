@@ -234,6 +234,18 @@ class Block(Stmt):
 
 
 @dataclass(frozen=True)
+class Case(Stmt):
+    """``case expr ... || label >> body ... end`` — constant dispatch.
+
+    ``clauses`` is a list of ``(label, body)``. A label is a constant
+    expression (folded to a literal by the codegen) or ``Name('_')`` for the
+    default/wildcard branch.
+    """
+    subject: Expr
+    clauses: list[tuple[Expr, list[Stmt]]]
+
+
+@dataclass(frozen=True)
 class ExprStmt(Stmt):
     expr: Expr  # a bare function call used as a statement
 

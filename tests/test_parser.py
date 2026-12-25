@@ -88,6 +88,22 @@ def test_break_statement():
     ]
 
 
+def test_case_statement():
+    assert parse("case x || 1 >> return 10 || 2*3 >> return 20 || _ >> return 30 end") == [
+        ast.Case(
+            ast.Name("x"),
+            [
+                (ast.Num(1), [ast.Return([ast.Num(10)])]),
+                (
+                    ast.Binary("mul", ast.Num(2), ast.Num(3)),
+                    [ast.Return([ast.Num(20)])],
+                ),
+                (ast.Name("_"), [ast.Return([ast.Num(30)])]),
+            ],
+        )
+    ]
+
+
 def test_for_numeric_with_step():
     assert parse("for i=1,5,2 do s=s+i end") == [
         ast.ForNumeric(

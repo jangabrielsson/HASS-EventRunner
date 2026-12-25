@@ -238,6 +238,52 @@ def _expr(
     raise NotImplementedError(f"Unknown expression node {type(node).__name__}")
 
 
+_CASE_FOLD_OPS = {
+    "add": lambda a, b: a + b,
+    "sub": lambda a, b: a - b,
+    "mul": lambda a, b: a * b,
+    "div": lambda a, b: a / b,
+    "mod": lambda a, b: a % b,
+    "pow": lambda a, b: a ** b,
+}
+
+
+def _fold_const(node: ast.Expr):
+    """Fold a constant expression to a Python value.
+
+    Raises ``ValueError`` when *node* is not a compile-time constant — a bare
+    name (``now`` / ``sunset`` / ``midnight``), a call, a property read, …
+    """
+    if isinstance(node, ast.Num):
+        return node.value
+    if isinstance(node, ast.Str):
+        return node.value
+    if isinstance(node, ast.Bool):
+        return node.value
+    if isinstance(node, ast.Nil):
+        return None
+    if isinstance(node, ast.Unary):
+        value = _fold_const(node.operand)
+        if node.op == "neg":
+            return -value
+        if node.op == "not":
+            return not value
+        raise ValueError(f"unary operator {node.op!r} is not a constant")
+    if isinstance(node, ast.Binary):
+        if node.op == "concat":
+            return str(_fold_const(node.left)) + str(_fold_const(node.right))
+        fn = _CASE_FOLD_OPS.get(node.op)
+        if fn is None:
+            raise ValueError(f"operator {node.op!r} is not a constant")
+        return fn(_fold_const(node.left), _fold_const(node.right))
+    if isinstance(node, ast.Name):
+        raise ValueError(
+            f"case label '{node.name}' is not a constant "
+            "(names, now/sunset/midnight, and calls are not allowed)"
+        )
+    raise ValueError("case label must be a compile-time constant")
+
+
 def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), async_mode: bool = False, locals: frozenset[str] = frozenset(), return_tuple: bool = True) -> list[str]:
     """Return the indented Python lines for one statement."""
     pad = "    " * indent
@@ -324,6 +370,28 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
     if isinstance(node, ast.Block):
         return _block(node.body, indent, tvars, async_mode, locals, return_tuple)
 
+    if isinstance(node, ast.Case):
+        subject = _expr(node.subject, tvars, async_mode, locals)
+        lines = [pad + f"match {subject}:"]
+        seen: set = set()
+        for label, body in node.clauses:
+            if isinstance(label, ast.Name) and label.name == "_":
+                pattern = "_"
+            else:
+                try:
+                    value = _fold_const(label)
+                except ValueError:
+                    raise
+                except ArithmeticError as exc:
+                    raise ValueError(f"invalid case label: {exc}") from exc
+                if value in seen:
+                    raise ValueError(f"duplicate case label {value!r}")
+                seen.add(value)
+                pattern = repr(value)
+            lines.append(pad + f"    case {pattern}:")
+            lines.extend(_block(body, indent + 2, tvars, async_mode, locals, return_tuple))
+        return lines
+
     if isinstance(node, ast.SetProp):
         await_kw = "await " if async_mode else ""
         return [
@@ -401,6 +469,9 @@ def _stmts_are_async(stmts: list[ast.Stmt]) -> bool:
         elif isinstance(stmt, (ast.ForNumeric, ast.ForIn, ast.While, ast.Repeat, ast.Block)):
             if _stmts_are_async(stmt.body):
                 return True
+        elif isinstance(stmt, ast.Case):
+            if any(_stmts_are_async(body) for _, body in stmt.clauses):
+                return True
     return False
 
 
@@ -452,6 +523,9 @@ def _collect_locals(stmts: list[ast.Stmt]) -> frozenset[str]:
             stack.extend(stmt.body)
         elif isinstance(stmt, ast.Block):
             stack.extend(stmt.body)
+        elif isinstance(stmt, ast.Case):
+            for _, body in stmt.clauses:
+                stack.extend(body)
     return frozenset(names)
 
 
@@ -540,6 +614,14 @@ class _Scoper:
         if isinstance(node, ast.Block):
             self._push(); body = self.stmts(node.body); self._pop()
             return ast.Block(body)
+        if isinstance(node, ast.Case):
+            subject = self.expr(node.subject)
+            clauses = []
+            for label, body in node.clauses:
+                lbl = self.expr(label)
+                self._push(); nb = self.stmts(body); self._pop()
+                clauses.append((lbl, nb))
+            return ast.Case(subject, clauses)
         if isinstance(node, ast.ExprStmt):
             return ast.ExprStmt(self.expr(node.expr))
         if isinstance(node, ast.SetProp):
