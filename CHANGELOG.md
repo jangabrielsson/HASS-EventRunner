@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.13] - 2026-12-25
+
+### Changed
+- compiler: add case statement (compiles to Python match)
+- compiler: support break statements in loops
+- improved examples
+- compiler: block-scoped locals, add do..end block, column-0 function end
+- cli: split logging — user logs to stdout, warnings/errors to stderr
+- rainy_days — sourcemap + source-mapped debugger idea
+- rainy_days — VS Code language-server note
+
 ## [0.1.12] - 2026-12-25
 
 ### Changed
