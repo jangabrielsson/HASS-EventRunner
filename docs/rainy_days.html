@@ -90,5 +90,21 @@ scanning. Removes the remaining linear lookups from the hot path. Note
 <p><strong>Caveat.</strong> At tens-to-low-hundreds of devices this is negligible; it only pays
 off at scale or for very chatty rules.</p>
 <p>Status: <strong>idea</strong> (not implemented).</p>
+<h2 id="vs-code-extension-language-server-diagnostics--completions">VS Code extension: language server (diagnostics + completions)</h2>
+<p><strong>Context.</strong> The extension in <code>vscode/</code> provides syntax highlighting only (a
+TextMate grammar), plus bracket auto-closing and indentation rules. It has no
+inline diagnostics or completions.</p>
+<p><strong>What's wanted.</strong> Inline parser/compiler errors (red squiggles with
+line/column, matching the runtime's source-map error style), and completions
+for devices, entity ids, <code>:properties</code>, and verbs.</p>
+<p><strong>Why it's deferred.</strong> The compiler is Python and the extension is JavaScript,
+so inline diagnostics need either a Python language server (LSP) driving the
+existing compiler, or a JavaScript port of the tokenizer/parser — plus the VS
+Code client wiring. That is a project of its own, not a small fix.</p>
+<p><strong>Minimal first cut (if scoped down).</strong> "Compile on save + show errors": run
+the CLI <code>compile</code> from the extension (spawn Python) and surface the failures as
+problems. This reuses the existing compiler unchanged and defers a full LSP.</p>
+<p>Status: <strong>deferred</strong> (editor work). See
+docs/reviews/architecture-review-12-25.md and docs/reviews/review-24-12.md.</p>
 </body>
 </html>
