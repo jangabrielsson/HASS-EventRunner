@@ -309,3 +309,20 @@ def test_shutdown_clears_registries():
         assert not er._tasks
 
     run(main())
+
+
+def test_shutdown_disconnects_backend():
+    async def main():
+        er = EventRunner()
+        disconnected = []
+        orig = er.backend.disconnect
+
+        async def spy():
+            disconnected.append(True)
+            return await orig()
+
+        er.backend.disconnect = spy  # type: ignore[method-assign]
+        await er.shutdown()
+        assert disconnected == [True]
+
+    run(main())

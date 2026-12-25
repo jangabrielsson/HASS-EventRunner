@@ -121,3 +121,23 @@ def test_disconnect_stops_reconnecting():
     ws = _make_backend()
     asyncio.run(ws.disconnect())
     assert ws._closing is True
+
+
+def test_ready_waits_for_subscription_tasks():
+    ws = _make_backend()
+    sent = []
+
+    async def fake_subscribe(event_type):
+        sent.append(event_type)
+        ws._sub_handlers[42] = lambda ev: None
+
+    ws._subscribe_ws = fake_subscribe  # type: ignore[method-assign]
+
+    async def run():
+        ws.subscribe("state_changed", lambda ev: None)
+        await ws.ready()
+
+    asyncio.run(run())
+
+    assert sent == ["state_changed"]
+    assert not ws._sub_tasks  # ready() drained the in-flight subscription

@@ -33,6 +33,7 @@ class WebsocketHass(HassBackend):
         self._pending: dict[int, asyncio.Future] = {}
         self._sub_handlers: dict[int, Handler] = {}  # HASS subscription id -> handler
         self._type_subs: dict[str, list[Handler]] = {}
+        self._sub_tasks: set[asyncio.Task] = set()
         self._states: dict[str, State] = {}
         self._reader_task: asyncio.Task | None = None
         self._reconnect_task: asyncio.Task | None = None
@@ -182,8 +183,15 @@ class WebsocketHass(HassBackend):
     # -- events ----------------------------------------------------------
     def subscribe(self, event_type: str, handler: Handler) -> Subscription:
         self._type_subs.setdefault(event_type, []).append(handler)
-        asyncio.get_running_loop().create_task(self._subscribe_ws(event_type))
+        task = asyncio.get_running_loop().create_task(self._subscribe_ws(event_type))
+        self._sub_tasks.add(task)
+        task.add_done_callback(self._sub_tasks.discard)
         return _Subscription(self, event_type, handler)
+
+    async def ready(self) -> None:
+        """Wait until in-flight subscription requests have settled."""
+        while self._sub_tasks:
+            await asyncio.gather(*list(self._sub_tasks), return_exceptions=True)
 
     async def _subscribe_ws(self, event_type: str) -> None:
         mid, _ = await self._call(type="subscribe_events", event_type=event_type)

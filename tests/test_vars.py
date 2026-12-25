@@ -65,6 +65,26 @@ def test_file_var_persistence(tmp_path):
     assert er2.eval("return $count") == 7
 
 
+def test_file_var_atomic_write(tmp_path):
+    # The write goes through a temp file + os.replace, so no .tmp is left behind.
+    vars_file = tmp_path / "vars.json"
+    er = EventRunner(vars_file=str(vars_file))
+    er.localVars.count = 7
+    assert vars_file.exists()
+    assert not (tmp_path / "vars.json.tmp").exists()
+
+
+def test_file_var_corrupt_load_ignored(tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="eventrunner")
+    vars_file = tmp_path / "vars.json"
+    vars_file.write_text("{not valid json")
+    er = EventRunner(vars_file=str(vars_file))
+    assert er.eval("return $count") is None  # no vars loaded
+    assert any("corrupt" in r.getMessage() for r in caplog.records)
+
+
 def test_double_dollar_rejected():
     # $$var / $$$var are removed; only $var (file store) is supported.
     er = EventRunner()

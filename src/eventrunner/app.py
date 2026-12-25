@@ -428,10 +428,10 @@ async def run(
     for source, opts in parsed.rules:
         await _register(er, source, opts)
 
-    # Let event subscriptions settle (live WS round-trips), then evaluate
-    # ``start``-flagged rules against the current state, and post a startup
-    # event so ``#startup => ...`` rules run once.
-    await asyncio.sleep(0.5)
+    # Wait for live event subscriptions to settle (a real readiness signal, not
+    # a fixed sleep), then evaluate ``start``-flagged rules against the current
+    # state, and post a startup event so ``#startup => ...`` rules run once.
+    await backend.ready()
     er.start_rules()
     er.post(Event("startup", {}))
 

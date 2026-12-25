@@ -1,6 +1,6 @@
 """The ``HassBackend`` seam: everything the runtime needs from Home Assistant.
 
-The emulated backend (``FakeHass``) and the future WebSocket backend both
+The emulated backend (``FakeHass``) and the WebSocket backend (``ws.py``) both
 implement this, so the rule runtime never talks to HASS directly.
 """
 
@@ -77,3 +77,16 @@ class HassBackend(ABC):
 
     def call_later(self, delay: float, callback: Callable[[], Any]) -> Handle:
         return self.clock.call_later(delay, callback)
+
+    # -- lifecycle -------------------------------------------------------
+    async def ready(self) -> None:
+        """Return once pending work (e.g. event subscriptions) has settled.
+
+        No-op for in-process backends; the WebSocket backend overrides this to
+        wait for subscription round-trips.
+        """
+        return None
+
+    async def disconnect(self) -> None:
+        """Close the backend connection (no-op for in-process backends)."""
+        return None

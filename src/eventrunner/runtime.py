@@ -13,6 +13,7 @@ import contextvars
 import inspect
 import json
 import logging
+import os
 import re
 import zoneinfo as _zoneinfo
 from datetime import date, timedelta
@@ -394,8 +395,20 @@ class Rule:
             return None  # one run at a time — ignore a re-trigger while running
         task = asyncio.create_task(self._invoke(event))
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._task_done)
         return task
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        """Retire a finished run; report an exception that surfaced after ``await``."""
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error(
+                "rule %d failed: %s", self.id, self.source,
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
 
     def fire(self, event: Event | None = None) -> asyncio.Task | None:
         """Schedule a run (from the event bus)."""
@@ -995,15 +1008,23 @@ class EventRunner:
     def _load_vars(self) -> None:
         try:
             with open(self._vars_file, encoding="utf-8") as fh:
-                self._local_vars.update(json.load(fh))
-        except (FileNotFoundError, json.JSONDecodeError, TypeError):
-            pass
+                data = json.load(fh)
+        except FileNotFoundError:
+            return  # first run — no file yet
+        except (json.JSONDecodeError, TypeError) as exc:
+            logger.warning("vars file %s is corrupt (%s); ignoring it", self._vars_file, exc)
+            return
+        if isinstance(data, dict):
+            self._local_vars.update(data)
 
     def _save_vars(self) -> None:
         if self._vars_file is None:
             return
-        with open(self._vars_file, "w", encoding="utf-8") as fh:
+        # Atomic replace so an interrupted write can't leave a corrupt file.
+        tmp = self._vars_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(self._local_vars, fh, indent=2)
+        os.replace(tmp, self._vars_file)
 
     def _resolve_entities(self, name: Any) -> list[str]:
         if name is None:
@@ -1741,6 +1762,10 @@ class EventRunner:
 
         # Let in-flight cancellations unwind one tick.
         await asyncio.sleep(0)
+
+        # Close the backend (e.g. the live WebSocket) so an embedding host that
+        # keeps its loop alive does not retain the reader task or socket.
+        await self.backend.disconnect()
 
     def post_event(self, ev: Any, time: Any = None) -> Any:
         """Emit a sourceTrigger event from a rule action.

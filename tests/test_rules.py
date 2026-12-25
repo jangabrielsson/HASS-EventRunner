@@ -542,3 +542,23 @@ def test_single_rule_ignores_retrigger():
         assert er.env.n == 2  # a fresh run after the first completed
 
     run(main())
+
+
+def test_async_exception_is_logged(caplog):
+    # A rule that fails after an await (post-wait) must still report the error
+    # with its id and source, instead of being silently discarded.
+    caplog.set_level(logging.ERROR, logger="eventrunner")
+
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        er.rule("go == 1 => wait(1); x = 1 / 0")
+        er.triggerVars.go = 1
+        await settle(er)
+        await settle(er, 2)
+
+    run(main())
+
+    failures = [r for r in caplog.records if "rule 1 failed" in r.getMessage()]
+    assert failures
+    assert isinstance(failures[0].exc_info[1], ZeroDivisionError)
