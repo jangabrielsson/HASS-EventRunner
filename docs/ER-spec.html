@@ -771,14 +771,15 @@ assert hass.states[&quot;light.kitchen&quot;].state == &quot;on&quot;
 </code></pre>
 <p>The virtual clock is the test clock; the CLI drives the same <code>HassBackend</code>
 clock seam with real <code>asyncio</code> time. One seam, two clocks (locked §9.4).</p>
-<p>The virtual clock starts at <code>now() = 0</code> by default. <code>[runner] clock</code> pins the
-scheduler's time-of-day in <strong>both</strong> modes — <code>"HH:MM[:SS]"</code> or
-<code>"YYYY-MM-DDTHH:MM[:SS]"</code>. Offline it sets the virtual clock's absolute start;
-online it is translated into a <code>+/-</code> offset from the wall clock (full date+
-time), so a live run against a real HASS can still exercise <code>@HH:MM</code> /
-<code>T1..T2</code> at a chosen virtual time. <code>sleep</code>/<code>wait()</code> keep their normal timing,
-event timestamps are untouched, and <strong>log line timestamps follow the clock</strong>
-(so a rule at virtual 07:00:05 logs <code>[27-12-20][07:00:05]</code>).</p>
+<p>The virtual clock starts at the <strong>current local time</strong> by default (offline
+runs without a pinned clock see today's date, not the 1970 epoch).
+<code>[runner] clock</code> pins the scheduler's time-of-day in <strong>both</strong> modes —
+<code>"HH:MM[:SS]"</code> or <code>"YYYY-MM-DDTHH:MM[:SS]"</code>. Offline it sets the virtual
+clock's absolute start; online it is translated into a <code>+/-</code> offset from the
+wall clock (full date+time), so a live run against a real HASS can still
+exercise <code>@HH:MM</code> / <code>T1..T2</code> at a chosen virtual time. <code>sleep</code>/<code>wait()</code> keep
+their normal timing, event timestamps are untouched, and <strong>log line timestamps
+follow the clock</strong> (so a rule at virtual 07:00:05 logs <code>[27-12-20][07:00:05]</code>).</p>
 <p>In offline mode <code>[runner] speed = N</code> runs the virtual clock <code>N</code>× real time — a
 background ticker advances it, so <code>@@interval</code>, <code>@HH:MM</code>, <code>wait()</code> and time
 windows elapse fast without manual <code>advance()</code> calls. The ticker starts <em>after</em>

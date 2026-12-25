@@ -677,14 +677,15 @@ await hass.advance(120)   # virtual clock +120s, drains timers deterministically
 The virtual clock is the test clock; the CLI drives the same `HassBackend`
 clock seam with real `asyncio` time. One seam, two clocks (locked §9.4).
 
-The virtual clock starts at `now() = 0` by default. `[runner] clock` pins the
-scheduler's time-of-day in **both** modes — `"HH:MM[:SS]"` or
-`"YYYY-MM-DDTHH:MM[:SS]"`. Offline it sets the virtual clock's absolute start;
-online it is translated into a `+/-` offset from the wall clock (full date+
-time), so a live run against a real HASS can still exercise `@HH:MM` /
-`T1..T2` at a chosen virtual time. `sleep`/`wait()` keep their normal timing,
-event timestamps are untouched, and **log line timestamps follow the clock**
-(so a rule at virtual 07:00:05 logs `[27-12-20][07:00:05]`).
+The virtual clock starts at the **current local time** by default (offline
+runs without a pinned clock see today's date, not the 1970 epoch).
+`[runner] clock` pins the scheduler's time-of-day in **both** modes —
+`"HH:MM[:SS]"` or `"YYYY-MM-DDTHH:MM[:SS]"`. Offline it sets the virtual
+clock's absolute start; online it is translated into a `+/-` offset from the
+wall clock (full date+time), so a live run against a real HASS can still
+exercise `@HH:MM` / `T1..T2` at a chosen virtual time. `sleep`/`wait()` keep
+their normal timing, event timestamps are untouched, and **log line timestamps
+follow the clock** (so a rule at virtual 07:00:05 logs `[27-12-20][07:00:05]`).
 
 In offline mode `[runner] speed = N` runs the virtual clock `N`× real time — a
 background ticker advances it, so `@@interval`, `@HH:MM`, `wait()` and time

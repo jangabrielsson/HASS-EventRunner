@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration, tz_offset_seconds
+from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_duration, real_local_epoch, tz_offset_seconds
 from .compiler import parser
 from .compiler.tokenizer import TokenizeError, tokenize
 from .hass.fake import FakeHass
@@ -44,6 +44,13 @@ def _speed_scale(speed_value: Any, offline: bool) -> tuple[bool, float | None]:
     if speed_value is not None:
         return False, float(speed_value)
     return False, 1.0 if offline else None
+
+
+def _offline_clock(clock_value: str | None) -> VirtualClock:
+    """The offline virtual clock: the pinned ``%%clock`` value, else now."""
+    if clock_value is not None:
+        return VirtualClock(start=parse_clock(str(clock_value)))
+    return VirtualClock(start=real_local_epoch())
 
 
 @dataclass
@@ -371,11 +378,7 @@ async def run(
     ticker: asyncio.Task | None = None
 
     if offline:
-        clock_obj = (
-            VirtualClock(start=parse_clock(str(clock_value)))
-            if clock_value is not None
-            else VirtualClock()
-        )
+        clock_obj = _offline_clock(clock_value)
         backend = FakeHass(clock=clock_obj)
         backend.seed_demo_house()
         # ``%%exit N``: stop after N virtual hours (or 'N h/m/s' suffix).

@@ -7,7 +7,8 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from eventrunner.app import _register, _speed_scale, read_rules
+from eventrunner.app import _offline_clock, _register, _speed_scale, read_rules
+from eventrunner.clock import real_local_epoch
 from eventrunner.runtime import EventRunner
 
 
@@ -26,6 +27,20 @@ def test_speed_scale():
     assert _speed_scale("instant", offline=True) == (True, None)
     assert _speed_scale("60", offline=True) == (False, 60.0)
     assert _speed_scale(60.0, offline=True) == (False, 60.0)
+
+
+def test_offline_clock_defaults_to_now():
+    # Without a ``%%clock`` the offline clock starts at the current local time,
+    # not the Unix epoch.
+    clock = _offline_clock(None)
+    assert abs(clock.now() - real_local_epoch()) < 5
+
+
+def test_offline_clock_pins_configured_time():
+    from eventrunner.clock import parse_clock
+
+    clock = _offline_clock("2027-12-20T07:00:00")
+    assert clock.now() == parse_clock("2027-12-20T07:00:00")
 
 
 def test_read_rules_directives_and_multiline(tmp_path):
