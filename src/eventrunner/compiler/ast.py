@@ -223,6 +223,12 @@ class Repeat(Stmt):
 
 
 @dataclass(frozen=True)
+class Block(Stmt):
+    """``do ... end`` — a bare block that introduces a local scope."""
+    body: list[Stmt]
+
+
+@dataclass(frozen=True)
 class ExprStmt(Stmt):
     expr: Expr  # a bare function call used as a statement
 

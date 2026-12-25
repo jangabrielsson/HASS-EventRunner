@@ -44,9 +44,9 @@ motion:breached =>
 nextRule:on       -- a new rule (column 0)
 ```
 
-A multi-line **statement** (a table or a `for` / `while` / `if` / `repeat`
-block) may put its closing `}`, `end` or `until` at the left margin — it still
-belongs to the statement (see §7 and §9).
+A multi-line **statement** (a table or a `for` / `while` / `if` / `repeat` /
+`do` / `function` block) may put its closing `}`, `end` or `until` at the left
+margin — it still belongs to the statement (see §7 and §9).
 
 A line is a **condition** (`=>` present) or a **bare expression** evaluated at
 load time (no `=>`):
@@ -431,7 +431,7 @@ keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 
 | Kind | Syntax | Scope |
 |---|---|---|
-| Local | `local x = 1` | The rule that declares it. |
+| Local | `local x = 1` | The innermost block (`do`/`if`/`for`/`while`/`repeat`/function) that declares it. |
 | Script global | `x = 1` (bare assignment) | All rules; exists from the point of assignment onward. |
 | Trigger | `triggerVar x` | Non-persistent global; writing `x` re-fires rules that read it. |
 | Persistent | `$x = 1`, read `$x` | Saved to `vars_file`, survives restarts. |
@@ -453,9 +453,20 @@ for i = 1, 10 do ... end          -- numeric, optional ,step
 for i = 1, 10, 2 do ... end
 for k, v in pairs(t) do ... end  -- key/value pairs (array then hash)
 for i, v in ipairs(t) do ... end -- array part only
+do ... end                       -- bare block: introduces a local scope
 ```
 
 `return VALUE` ends the rule; `break` exits a loop.
+
+A bare `do ... end` block exists only to open a local scope — a `local` declared
+inside it does not leak out:
+
+```text
+do
+  local tmp = expensive()
+  log('tmp = %s', tmp)
+end
+```
 
 Blocks span multiple lines naturally — `end` / `until` sits at the left margin
 under the opener:

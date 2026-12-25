@@ -318,6 +318,9 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
         lines.append(pad + "        break")
         return lines
 
+    if isinstance(node, ast.Block):
+        return _block(node.body, indent, tvars, async_mode, locals, return_tuple)
+
     if isinstance(node, ast.SetProp):
         await_kw = "await " if async_mode else ""
         return [
@@ -392,7 +395,7 @@ def _stmts_are_async(stmts: list[ast.Stmt]) -> bool:
                 return True
             if stmt.else_body is not None and _stmts_are_async(stmt.else_body):
                 return True
-        elif isinstance(stmt, (ast.ForNumeric, ast.ForIn, ast.While, ast.Repeat)):
+        elif isinstance(stmt, (ast.ForNumeric, ast.ForIn, ast.While, ast.Repeat, ast.Block)):
             if _stmts_are_async(stmt.body):
                 return True
     return False
@@ -444,7 +447,150 @@ def _collect_locals(stmts: list[ast.Stmt]) -> frozenset[str]:
             stack.extend(stmt.body)
         elif isinstance(stmt, ast.Repeat):
             stack.extend(stmt.body)
+        elif isinstance(stmt, ast.Block):
+            stack.extend(stmt.body)
     return frozenset(names)
+
+
+# Names that would collide with the generated function's parameters.
+_RESERVED_LOCALS = frozenset({"env", "event"})
+
+
+class _Scoper:
+    """Rename ``local`` / loop / lambda names to unique Python identifiers.
+
+    EventScript ``local`` is block-scoped (like Lua), but a Python function has
+    one flat local namespace. We give each declaration a fresh name so a nested
+    block's ``local a`` shadows — rather than overwrites — an outer ``local a``.
+    """
+
+    def __init__(self) -> None:
+        self._scope: list[dict[str, str]] = [{}]
+        self._counters: dict[str, int] = {}
+
+    def _fresh(self, base: str) -> str:
+        n = self._counters.get(base, 0)
+        self._counters[base] = n + 1
+        if n == 0 and base not in _RESERVED_LOCALS:
+            return base
+        return f"{base}_{n}"
+
+    def _declare(self, name: str) -> str:
+        py = self._fresh(name)
+        self._scope[-1][name] = py
+        return py
+
+    def _resolve(self, name: str) -> str | None:
+        for frame in reversed(self._scope):
+            if name in frame:
+                return frame[name]
+        return None
+
+    def _push(self) -> None:
+        self._scope.append({})
+
+    def _pop(self) -> None:
+        self._scope.pop()
+
+    def stmts(self, body: list[ast.Stmt]) -> list[ast.Stmt]:
+        return [self.stmt(s) for s in body]
+
+    def stmt(self, node: ast.Stmt) -> ast.Stmt:
+        if isinstance(node, ast.Local):
+            names = [self._declare(n) for n in node.names]
+            values = [self.expr(v) for v in node.values] if node.values is not None else None
+            return ast.Local(names, values)
+        if isinstance(node, ast.Return):
+            return ast.Return([self.expr(v) for v in node.values])
+        if isinstance(node, ast.Assign):
+            return ast.Assign(self.expr(node.target), self.expr(node.value))
+        if isinstance(node, ast.Compound):
+            return ast.Compound(self.expr(node.target), node.op, self.expr(node.value))  # type: ignore[arg-type]
+        if isinstance(node, ast.If):
+            cond = self.expr(node.cond)
+            self._push(); body = self.stmts(node.body); self._pop()
+            else_ifs = []
+            for c, b in node.else_ifs:
+                ec = self.expr(c)
+                self._push(); eb = self.stmts(b); self._pop()
+                else_ifs.append((ec, eb))
+            else_body = None
+            if node.else_body is not None:
+                self._push(); else_body = self.stmts(node.else_body); self._pop()
+            return ast.If(cond, body, else_ifs, else_body)
+        if isinstance(node, ast.ForNumeric):
+            start = self.expr(node.start); stop = self.expr(node.stop)
+            step = self.expr(node.step) if node.step is not None else None
+            self._push(); name = self._declare(node.name); body = self.stmts(node.body); self._pop()
+            return ast.ForNumeric(name, start, stop, step, body)
+        if isinstance(node, ast.ForIn):
+            it = self.expr(node.iter)
+            self._push(); names = [self._declare(n) for n in node.names]; body = self.stmts(node.body); self._pop()
+            return ast.ForIn(names, it, body)
+        if isinstance(node, ast.While):
+            cond = self.expr(node.cond)
+            self._push(); body = self.stmts(node.body); self._pop()
+            return ast.While(cond, body)
+        if isinstance(node, ast.Repeat):
+            self._push(); body = self.stmts(node.body); cond = self.expr(node.cond); self._pop()
+            return ast.Repeat(body, cond)
+        if isinstance(node, ast.Block):
+            self._push(); body = self.stmts(node.body); self._pop()
+            return ast.Block(body)
+        if isinstance(node, ast.ExprStmt):
+            return ast.ExprStmt(self.expr(node.expr))
+        if isinstance(node, ast.SetProp):
+            return ast.SetProp(self.expr(node.obj), node.name, self.expr(node.value))
+        if isinstance(node, ast.SetVar):
+            return ast.SetVar(node.name, node.scope, self.expr(node.value))
+        return node  # TriggerVar and anything else: no local to rename
+
+    def expr(self, node: ast.Expr) -> ast.Expr:
+        if isinstance(node, ast.Name):
+            py = self._resolve(node.name)
+            return ast.Name(py) if py is not None else node
+        if isinstance(node, ast.Unary):
+            return ast.Unary(node.op, self.expr(node.operand))
+        if isinstance(node, ast.Binary):
+            return ast.Binary(node.op, self.expr(node.left), self.expr(node.right))
+        if isinstance(node, ast.Call):
+            return ast.Call(self.expr(node.func), [self.expr(a) for a in node.args])
+        if isinstance(node, ast.Index):
+            return ast.Index(self.expr(node.obj), self.expr(node.index))
+        if isinstance(node, ast.Attr):
+            return ast.Attr(self.expr(node.obj), node.name)
+        if isinstance(node, ast.Table):
+            return ast.Table(
+                [(self.expr(k) if k is not None else None, self.expr(v)) for k, v in node.fields]
+            )
+        if isinstance(node, ast.Event):
+            return ast.Event(node.name, [(k, self.expr(v)) for k, v in node.fields])
+        if isinstance(node, ast.Property):
+            return ast.Property(self.expr(node.obj), node.name)
+        if isinstance(node, ast.Daily):
+            return ast.Daily([self.expr(t) for t in node.times])
+        if isinstance(node, ast.Interval):
+            return ast.Interval(self.expr(node.seconds))
+        if isinstance(node, ast.Between):
+            return ast.Between(self.expr(node.start), self.expr(node.stop))
+        if isinstance(node, ast.PlusTime):
+            return ast.PlusTime(self.expr(node.operand))
+        if isinstance(node, ast.Today):
+            return ast.Today(self.expr(node.operand))
+        if isinstance(node, ast.NextTime):
+            return ast.NextTime(self.expr(node.operand))
+        if isinstance(node, ast.Lambda):
+            self._push()
+            params = [self._declare(p) for p in node.params]
+            body = self.stmts(node.body) if isinstance(node.body, list) else self.expr(node.body)
+            self._pop()
+            return ast.Lambda(params, body)
+        return node  # Num, Str, Bool, Nil, GlobalVar — no Name children
+
+
+def _rename_locals(stmts: list[ast.Stmt]) -> list[ast.Stmt]:
+    """Return *stmts* with ``local``/loop/lambda names renamed to unique ids."""
+    return _Scoper().stmts(stmts)
 
 
 def _event_binding_names(event: ast.Event) -> frozenset[str]:
@@ -459,6 +605,7 @@ def _event_binding_names(event: ast.Event) -> frozenset[str]:
 
 def generate(stmts: list[ast.Stmt]) -> str:
     """Return Python source implementing ``stmts`` as ``_script(env)``."""
+    stmts = _rename_locals(stmts)
     locals = _collect_locals(stmts)
     lines = ["def _script(env):"]
     lines.extend(_block(stmts, 1, locals=locals))
@@ -471,6 +618,7 @@ def generate_async(stmts: list[ast.Stmt]) -> str:
     Async actions (``:prop`` verbs, ``service``, ``wait``, property writes) are
     awaited, so a bare action statement at the top level actually runs.
     """
+    stmts = _rename_locals(stmts)
     locals = _collect_locals(stmts)
     lines = ["async def _script(env):"]
     lines.extend(_block(stmts, 1, async_mode=True, locals=locals))
@@ -570,7 +718,8 @@ def _strip_outer_parens(src: str) -> str:
 def generate_rule(rule: ast.Rule, trigger_vars: frozenset[str]) -> str:
     """Return Python source implementing ``rule`` as ``async def _rule(env, event)``."""
     tvars = frozenset(trigger_vars)
-    locals = _collect_locals(rule.action) | {"event"}
+    action = _rename_locals(rule.action)
+    locals = _collect_locals(action) | {"event"}
     for event in _event_atoms(rule.cond):
         locals = locals | _event_binding_names(event)
 
@@ -580,10 +729,10 @@ def generate_rule(rule: ast.Rule, trigger_vars: frozenset[str]) -> str:
 
     cond = _strip_outer_parens(_expr(rule.cond, tvars, True, locals))
     if cond == "True":
-        lines.extend(_block(rule.action, 1, tvars, True, locals))
+        lines.extend(_block(action, 1, tvars, True, locals))
     else:
         lines.append(f"    if {cond}:")
-        lines.extend(_block(rule.action, 2, tvars, True, locals))
+        lines.extend(_block(action, 2, tvars, True, locals))
 
     lines.append("    return None")
     return "\n".join(lines) + "\n"

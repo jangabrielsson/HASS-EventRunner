@@ -518,7 +518,12 @@ not an `#event{…}` atom (those bind from the current event and re-fire with
 
 ### 4.5 Variables and scope
 
-- `local x = ...` → Python locals inside the generated function.
+- `local x = ...` → Python locals inside the generated function. Locals are
+  **block-scoped**: a `local` in a nested `do`/`if`/`for`/`while`/`repeat`/
+  function body shadows an outer one (the codegen renames shadowed locals to
+  unique identifiers so they don't overwrite the outer binding).
+- `do ... end` → a bare block that only opens a local scope; it emits the body
+  inline (no Python syntax) so its `local`s stay inside it.
 - bare assignment to an unknown name → a shared rule-store (ER7 "global
   EventScript variable"), written through ``env``; a bare name in an expression
   or as the object of `:prop` resolves to it (`btn = 'device_id=…'` then

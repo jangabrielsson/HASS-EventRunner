@@ -293,6 +293,33 @@ def test_repeat_until():
     assert run(stmts) == (3,)
 
 
+def test_do_block_shadows_outer_local():
+    stmts = [
+        ast.Local(["a"], [ast.Num(1)]),
+        ast.Block(
+            [
+                ast.Local(["a"], [ast.Num(2)]),
+                ast.Compound(ast.Name("a"), "add", ast.Num(10)),
+            ]
+        ),
+        ast.Return([ast.Name("a")]),
+    ]
+    assert run(stmts) == (1,)
+
+
+def test_do_block_body_uses_its_own_local():
+    stmts = [
+        ast.Local(["a"], [ast.Num(1)]),
+        ast.Block(
+            [
+                ast.Local(["a"], [ast.Num(2)]),
+                ast.Return([ast.Name("a")]),
+            ]
+        ),
+    ]
+    assert run(stmts) == (2,)
+
+
 # --- return-value convention -------------------------------------------------
 
 

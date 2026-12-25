@@ -640,7 +640,12 @@ not an <code>#event{…}</code> atom (those bind from the current event and re-f
 <code>None</code>).</p>
 <h3 id="45-variables-and-scope">4.5 Variables and scope</h3>
 <ul>
-<li><code>local x = ...</code> → Python locals inside the generated function.</li>
+<li><code>local x = ...</code> → Python locals inside the generated function. Locals are
+  <strong>block-scoped</strong>: a <code>local</code> in a nested <code>do</code>/<code>if</code>/<code>for</code>/<code>while</code>/<code>repeat</code>/
+  function body shadows an outer one (the codegen renames shadowed locals to
+  unique identifiers so they don't overwrite the outer binding).</li>
+<li><code>do ... end</code> → a bare block that only opens a local scope; it emits the body
+  inline (no Python syntax) so its <code>local</code>s stay inside it.</li>
 <li>bare assignment to an unknown name → a shared rule-store (ER7 "global
   EventScript variable"), written through <code>env</code>; a bare name in an expression
   or as the object of <code>:prop</code> resolves to it (<code>btn = 'device_id=…'</code> then

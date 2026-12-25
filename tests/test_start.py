@@ -83,6 +83,44 @@ def test_read_rules_block_statements(tmp_path):
     ]
 
 
+def test_read_rules_do_block(tmp_path):
+    # A bare ``do ... end`` block also lets its closing ``end`` sit at column 0.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "do\n"
+        "  local a = 1\n"
+        "  log('%s', a)\n"
+        "end\n"
+        "next = 1\n"
+    )
+    rules = read_rules(f).rules
+    assert rules == [
+        ("do\nlocal a = 1\nlog('%s', a)\nend", {}),
+        ("next = 1", {}),
+    ]
+
+
+def test_read_rules_function_block(tmp_path):
+    # A ``function ... end`` (named or assigned lambda) closes with a column-0
+    # ``end`` aligned under the opener, like for/while/do.
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "function foo()\n"
+        "  return 1\n"
+        "end\n"
+        "bar = function()\n"
+        "  return 2\n"
+        "end\n"
+        "next = 1\n"
+    )
+    rules = read_rules(f).rules
+    assert rules == [
+        ("function foo()\nreturn 1\nend", {}),
+        ("bar = function()\nreturn 2\nend", {}),
+        ("next = 1", {}),
+    ]
+
+
 def test_read_rules_verbosity(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("%%verbose\nx == 1 => log('x')\n%%silent\ny == 1 => log('y')\n")

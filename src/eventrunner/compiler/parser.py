@@ -584,6 +584,8 @@ class _Parser:
             return self.parse_while()
         if t == "repeat":
             return self.parse_repeat()
+        if t == "do":
+            return self.parse_do()
         if t == "function":
             name, lam = self.parse_function()
             if name is None:
@@ -627,6 +629,13 @@ class _Parser:
             self.stream.next()
             names.append(self._expect_name())
         return ast.TriggerVar(names)
+
+    def parse_do(self) -> ast.Block:
+        """Parse ``do ... end`` — a bare block that introduces a local scope."""
+        self.stream.next()  # 'do'
+        body = self.parse_block({"end"})
+        self._expect_type("end")
+        return ast.Block(body)
 
     def parse_function(self) -> tuple[str | None, ast.Lambda]:
         """Parse ``function(name)? (params) block end``.
