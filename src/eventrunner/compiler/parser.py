@@ -91,7 +91,6 @@ _EXPR_START_TYPES = {"number", "string", "true", "false", "nil", "identifier", "
 _UNSUPPORTED_LEADING = {
     "when": "rules (when ... then) are not yet supported",
     "case": "case expressions are not yet supported",
-    "break": "break statements are not yet supported",
     "loop": "loop statements are not yet supported",
     "in": "in expressions are not yet supported",
     "since": "since rules are not yet supported",
@@ -570,6 +569,8 @@ class _Parser:
         t = tok.type  # type: ignore[union-attr]
         if t == "return":
             return self.parse_return()
+        if t == "break":
+            return self.parse_break()
         if t == "local":
             return self.parse_local()
         if t == "triggervar":
@@ -608,6 +609,10 @@ class _Parser:
         if _is_expr_start(self.stream.peek()):
             values = self.parse_expr_list()
         return ast.Return(values)
+
+    def parse_break(self) -> ast.Break:
+        self.stream.next()  # 'break'
+        return ast.Break()
 
     def parse_local(self) -> ast.Local:
         self.stream.next()  # 'local'

@@ -254,6 +254,29 @@ def test_for_numeric_inclusive_sum():
     assert run(stmts) == (15,)
 
 
+def test_break_exits_loop():
+    stmts = [
+        ast.Local(["s"], [ast.Num(0)]),
+        ast.ForNumeric(
+            "i",
+            ast.Num(1),
+            ast.Num(10),
+            None,
+            [
+                ast.If(
+                    ast.Binary("gt", ast.Name("i"), ast.Num(3)),
+                    [ast.Break()],
+                    [],
+                    None,
+                ),
+                ast.Compound(ast.Name("s"), "add", ast.Name("i")),
+            ],
+        ),
+        ast.Return([ast.Name("s")]),
+    ]
+    assert run(stmts) == (6,)
+
+
 def test_for_numeric_with_step():
     stmts = [
         ast.Local(["s"], [ast.Num(0)]),

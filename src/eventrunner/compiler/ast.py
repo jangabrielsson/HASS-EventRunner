@@ -167,6 +167,11 @@ class Return(Stmt):
 
 
 @dataclass(frozen=True)
+class Break(Stmt):
+    """``break`` — exit the innermost loop."""
+
+
+@dataclass(frozen=True)
 class Assign(Stmt):
     target: Expr  # Name, Attr (``t.x``), or Index (``t[1]``)
     value: Expr

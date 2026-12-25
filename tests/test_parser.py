@@ -82,6 +82,12 @@ def test_for_numeric_without_step():
     ]
 
 
+def test_break_statement():
+    assert parse("for i=1,5 do break end") == [
+        ast.ForNumeric("i", ast.Num(1), ast.Num(5), None, [ast.Break()])
+    ]
+
+
 def test_for_numeric_with_step():
     assert parse("for i=1,5,2 do s=s+i end") == [
         ast.ForNumeric(

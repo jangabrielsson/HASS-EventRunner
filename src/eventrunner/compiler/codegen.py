@@ -252,6 +252,9 @@ def _stmt(node: ast.Stmt, indent: int, tvars: frozenset[str] = frozenset(), asyn
             return [pad + f"return {values[0]}"]
         return [pad + "return (" + ", ".join(values) + ")"]
 
+    if isinstance(node, ast.Break):
+        return [pad + "break"]
+
     if isinstance(node, ast.Assign):
         if isinstance(node.value, ast.Lambda) and isinstance(node.value.body, list):
             lvalue = _assign_lvalue(node.target, tvars, async_mode, locals)
