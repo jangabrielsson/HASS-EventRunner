@@ -1,6 +1,19 @@
 -- Eventscript tests and demonstration
 %%%silent
 
+function bar()
+  case timeparts().wday
+  || 1 >> log('Today is Sunday');
+    || 2 >> log('Today is Monday');
+    || 3 >> log('Today is Tuesday');
+    || 4 >> log('Today is Wednesday');
+    || 5 >> log('Today is Thursday');
+    || 6 >> log('Today is Friday');
+    || 7 >> log('Today is Saturday')
+  end
+end
+bar()
+
 a = 33
 log('The value of a before calling foo is %d', a);
 function foo()
@@ -16,4 +29,6 @@ end
 foo()
 
 log('The value of a outside the function is %d', a);
+
+log(strftime("(%Y-%m-%d, %A)"))
 

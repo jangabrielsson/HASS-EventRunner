@@ -1,0 +1,7 @@
+{
+  "workbench.colorCustomizations": {
+    "debugConsole.infoForeground":    "#d4d4d4",
+    "debugConsole.warningForeground": "#e0a800",
+    "debugConsole.errorForeground":   "#ff5f56"
+  }
+}
