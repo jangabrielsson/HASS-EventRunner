@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Rainy days</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="rainy-days">Rainy days</h1>
+<p>Ideas, rough edges, and deferred optimizations — written down so they are not
+lost, but not yet scheduled.</p>
+<h2 id="event-dispatch-sub-index-literal-event-fields">Event dispatch: sub-index literal <code>#event</code> fields</h2>
+<p><strong>Context.</strong> ER7 routes every trigger as a <code>sourceTrigger</code> event and dispatches
+via a composite hash with fallback to coarser keys: <code>device+id+prop</code> →
+<code>device+id</code> → <code>device</code>. The goal is to find candidate rules for an incoming
+event without scanning all rules.</p>
+<p>EventRunner already does the equivalent multi-level lookup for <code>device</code> events
+in <code>_matching_rules</code>:</p>
+<ul>
+<li><code>_central_subs[(id, property)]</code> — <code>:central</code> / <code>:key</code> triggers (exact).</li>
+<li><code>_entity_subs[(entity, field)]</code> — <code>:prop</code> triggers materialized from
+  <code>state_changed</code>.</li>
+<li><code>_event_subs["device"]</code> — raw <code>#device{…}</code> heads (coarse fallback).</li>
+</ul>
+<p>Then it dedupes and sorts by <code>rule.id</code> to restore declaration order.</p>
+<p><strong>Gap.</strong> A raw <code>#device{id='b1', property='centralSceneEvent'} =&gt; …</code> head (or any
+<code>#event{…}</code> head with literal fields) is indexed only under its event <em>type</em>,
+not its literal fields. So every such rule is a candidate for any event of that
+type, and <code>_match_event</code> filters them. That is the one spot where ER7's
+field-pattern hash narrows the candidate set further than we do.</p>
+<p><strong>Proposed fix (one mechanism, reused).</strong> In <code>_scan</code>, when an <code>#event</code> head has
+<strong>literal</strong> (non-<code>$var</code>) <code>id</code> and/or <code>property</code> fields, index it under a finer
+key — <code>(event_type, id, property)</code> — and have <code>_matching_rules</code> try the finer
+keys first, falling back to the coarse <code>event_type</code> bucket. This is not a new
+per-trigger special case; it generalises the existing index.</p>
+<p><strong>Caveat.</strong> The shipped button examples already use <code>:central</code> / <code>:key</code>, which
+are already O(1), so this only pays off for rules written as raw <code>#device{…}</code>
+heads. At current rule counts it is a micro-optimization, but it is a clean,
+self-contained change if we want the scale guarantee.</p>
+<p>Status: <strong>idea</strong> (not implemented). Add a test that the coarse fallback still
+works if/when it lands.</p>
+</body>
+</html>
