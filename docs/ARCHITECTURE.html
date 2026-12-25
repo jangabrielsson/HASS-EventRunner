@@ -175,7 +175,13 @@ raw HASS name and <code>room/name</code> are currently linear scans (see
   disconnect.</li>
 </ul>
 <p>The clock (real wall-clock with a HASS-timezone offset, or a virtual clock)
-and solar (NOAA <code>sunrise</code>/<code>sunset</code>, timezone-aware) live outside the backend.</p>
+and solar (NOAA <code>sunrise</code>/<code>sunset</code>, timezone-aware) live outside the backend.
+Solar is computed locally rather than read from HASS <code>sun</code>: the scheduler needs
+values for <em>future</em> dates (<code>@sunset</code> re-arms against tomorrow, <code>n/sunset</code> is the
+next occurrence) while HASS <code>sun</code> only reports the next rising/setting. ER7
+carried its own <code>sunCalc</code> for the same reason — the HC3 only returned <em>today's</em>
+sunset. A local calc also keeps offline mode deterministic and the runtime
+dependency-free.</p>
 <h2 id="concurrency-model">Concurrency model</h2>
 <ul>
 <li>Each rule firing is an asyncio <code>Task</code>; overlapping firings are allowed by

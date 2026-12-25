@@ -771,6 +771,12 @@ They work both as values (<code>sunset - HHMM()</code>) and as daily triggers (<
 <code>@sunset+00:10</code>). Coordinates come from <code>[location]</code> in <code>eventrunner.toml</code>
 (<code>latitude</code>, <code>longitude</code>); online, <code>zone.home</code> is the fallback. Without a
 location the constants are <code>nil</code> and <code>@sunset</code> triggers never schedule.</p>
+<p>These are computed locally, not read from HASS <code>sun</code>, because the scheduler
+needs values for <em>future</em> dates — <code>@sunset</code> re-arms against tomorrow and
+<code>n/sunset</code> is the next occurrence — whereas HASS <code>sun</code> only reports the next
+rising/setting. ER7 carried its own <code>sunCalc</code> for the same reason: the HC3 only
+returned <em>today's</em> sunset, so <code>n/sunset</code> needed its own computation. The local
+port also keeps offline mode deterministic and the runtime dependency-free.</p>
 <h2 id="7-package-layout">7. Package layout</h2>
 <pre><code>EventRunner/
   pyproject.toml

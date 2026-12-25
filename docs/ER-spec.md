@@ -677,6 +677,13 @@ They work both as values (`sunset - HHMM()`) and as daily triggers (`@sunset`,
 (`latitude`, `longitude`); online, `zone.home` is the fallback. Without a
 location the constants are `nil` and `@sunset` triggers never schedule.
 
+These are computed locally, not read from HASS `sun`, because the scheduler
+needs values for *future* dates — `@sunset` re-arms against tomorrow and
+`n/sunset` is the next occurrence — whereas HASS `sun` only reports the next
+rising/setting. ER7 carried its own `sunCalc` for the same reason: the HC3 only
+returned *today's* sunset, so `n/sunset` needed its own computation. The local
+port also keeps offline mode deterministic and the runtime dependency-free.
+
 ## 7. Package layout
 
 ```

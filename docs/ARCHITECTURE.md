@@ -133,6 +133,12 @@ raw HASS name and `room/name` are currently linear scans (see
 
 The clock (real wall-clock with a HASS-timezone offset, or a virtual clock)
 and solar (NOAA `sunrise`/`sunset`, timezone-aware) live outside the backend.
+Solar is computed locally rather than read from HASS `sun`: the scheduler needs
+values for *future* dates (`@sunset` re-arms against tomorrow, `n/sunset` is the
+next occurrence) while HASS `sun` only reports the next rising/setting. ER7
+carried its own `sunCalc` for the same reason — the HC3 only returned *today's*
+sunset. A local calc also keeps offline mode deterministic and the runtime
+dependency-free.
 
 ## Concurrency model
 
