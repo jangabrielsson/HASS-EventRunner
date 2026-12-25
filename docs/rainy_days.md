@@ -39,3 +39,34 @@ self-contained change if we want the scale guarantee.
 
 Status: **idea** (not implemented). Add a test that the coarse fallback still
 works if/when it lands.
+
+## Device/entity string lookup: hash `room/name` and raw names
+
+**Context.** A device reference string resolves to a `Device` in
+`runtime._resolve_device` / `device.DeviceTable`. The lookups are split:
+
+- `device_id=…` → `DeviceTable.by_id` → `self._by_id` dict — **O(1)**.
+- camelCase auto-name → `DeviceTable.by_name` → `self._names` dict — **O(1)**.
+- dotted binding (`a.b.c`) → `_lookup_binding` walks script-var/defvars dicts —
+  **O(path length)**.
+- raw HASS name (`"Kitchen light"`, not the auto-name) → `by_name` falls back to
+  a **linear scan** over all devices.
+- `room/name` → `_room_device` scans `self._areas` for the area id and then
+  `DeviceTable.all()` for the device, calling `to_identifier` per item and
+  allocating a fresh list — **O(areas + devices)**.
+
+**Why it matters.** `_resolve_device` runs in the fire path, not just at
+registration: a rule head/action calls it via `env.get_prop` / `env.act` on
+every trigger. So a `'kitchen/kitchenLight'` or raw-name rule pays an O(devices)
+scan per fire; `device_id=` and auto-name rules do not.
+
+**Proposed fix (more indexes, no special cases).** Build two hashed indexes in
+`DeviceTable.from_registries` — `(area_id, identifier) → device` and
+`raw_name → device` — and have `by_name` and `_room_device` use them instead of
+scanning. Removes the remaining linear lookups from the hot path. Note
+`_room_device` also needs the area name→id index (it currently scans `_areas`).
+
+**Caveat.** At tens-to-low-hundreds of devices this is negligible; it only pays
+off at scale or for very chatty rules.
+
+Status: **idea** (not implemented).
