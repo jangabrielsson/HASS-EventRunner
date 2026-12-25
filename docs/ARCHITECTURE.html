@@ -1,0 +1,204 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Architecture</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="architecture">Architecture</h1>
+<p>How EventRunner works, end to end. This is the "why and how" complement to the
+design spec (<a href="ER-spec.html"><code>ER-spec.md</code></a>) and the language reference
+(<a href="es-reference.html"><code>es-reference.md</code></a>).</p>
+<h2 id="big-picture">Big picture</h2>
+<p>EventRunner turns EventScript rule files (<code>.es</code>) into <strong>async Python</strong> and runs
+them against Home Assistant. There is no interpreter: each rule is compiled to a
+Python coroutine function, and the runtime drives it with asyncio.</p>
+<pre><code class="language-text">.es source ──read_rules──▶ split into rules/statements
+                          │  (column-0 lines + %% directives)
+                          ▼
+                     tokenizer ──▶ parser ──▶ AST ──▶ codegen ──▶ Python source
+                                                                    │
+                                                                    ▼
+                                                   exec → async def _rule(env, event)
+                                                                    │
+                                                                    ▼
+                                          EventRunner registers, subscribes, runs
+</code></pre>
+<p>The pipeline is deliberately a compiler, not a tree-walker: the per-fire cost
+is running compiled Python, not re-parsing or interpreting EventScript.</p>
+<h2 id="compile-pipeline">Compile pipeline</h2>
+<p><code>src/eventrunner/compiler/</code> holds the four stages:</p>
+<ol>
+<li><strong><code>tokenizer.py</code></strong> — turns source into tokens. Comments (<code>--</code>) and whitespace
+   are dropped; keywords, symbols, numbers, strings, and time/duration literals
+   become typed tokens. No state is kept between lines.</li>
+<li><strong><code>parser.py</code></strong> — a recursive-descent parser producing the AST
+   (<code>ast.py</code>). One rule is <code>cond =&gt; action</code> (or <code>when cond then action</code>);
+   expressions are Pratt/precedence-climbed (<code>or</code>, <code>and</code>, <code>??</code>, comparisons,
+   arithmetic, unary, postfix <code>:prop</code> / <code>.field</code> / <code>[i]</code> / <code>(args)</code> / <code>-&gt;</code>).
+   Statements cover <code>return</code>, assignment, <code>local</code>, <code>if</code>/<code>for</code>/<code>while</code>/<code>repeat</code>,
+   and property writes.</li>
+<li><strong><code>ast.py</code></strong> — frozen dataclasses for expressions, statements, <code>Rule</code>,
+   and <code>Lambda</code>.</li>
+<li><strong><code>codegen.py</code></strong> — walks the AST and emits Python source:
+   <code>generate_rule(rule, tvars)</code> → <code>async def _rule(env, event): …</code>, and
+   <code>generate(stmts)</code> → <code>def _script(env): …</code> for bare top-level statements.</li>
+</ol>
+<p><strong>Name resolution at compile time.</strong> A bare identifier compiles to <code>env.&lt;name&gt;</code>
+(the <code>Env</code> object resolves it to a script variable, a <code>defvars</code> binding, or a
+builtin at access time). Trigger variables compile to <code>env.get_trigger(name)</code>,
+and <code>local</code> names to plain Python locals. <code>:prop</code> compiles to
+<code>env.get_prop(&lt;obj&gt;, "prop")</code> for reads, <code>env.act(&lt;obj&gt;, "verb")</code> for actions,
+and <code>env.set_prop(&lt;obj&gt;, "prop", value)</code> for writes. <code>wait(sec)</code> compiles to
+<code>await env.sleep(sec)</code>.</p>
+<p><strong>Lambdas/functions</strong> compile to Python lambdas (<code>-&gt;</code> expression body) or hoisted
+<code>def</code>s (<code>function … end</code> statement body); a body with <code>wait</code>/<code>service</code>/<code>:verb</code>
+becomes an <code>async def</code>, and call sites go through a <code>maybe_await</code> helper so a
+callee may be sync or async.</p>
+<h2 id="runtime">Runtime</h2>
+<p><code>src/eventrunner/runtime.py</code> holds <code>EventRunner</code>, <code>Env</code>, and <code>Rule</code>.</p>
+<ul>
+<li><strong><code>Env</code></strong> is the <code>env</code> object rules see. Attribute reads fall back through the
+  script-variable store, <code>defvars</code>, solar constants (<code>sunrise</code>/<code>sunset</code>), <code>now</code>,
+  <code>midnight</code>, and finally the injected builtins.</li>
+<li><strong><code>Rule</code></strong> wraps the compiled <code>fn</code> plus metadata (source, group, <code>single</code>,
+  disabled). <code>Rule._start_task</code> creates an asyncio <code>Task</code> per firing;
+  <code>Rule._invoke</code> runs <code>await fn(env, event)</code> and unwraps the first return value.</li>
+</ul>
+<p><strong>Registration</strong> (<code>_add_rule</code>) scans the head with <code>_scan</code> to find its <em>trigger
+atoms</em>, subscribes to each, and indexes the rule so an incoming event can find
+it without scanning all rules. See <em>Dispatch</em> below.</p>
+<h2 id="dispatch">Dispatch</h2>
+<p>This is where the ER7 <code>toHash</code>/<code>fromHash</code> idea lives, adapted to HASS.</p>
+<p><code>_scan</code> walks the head AST and yields trigger atoms; each atom subscribes the
+rule under a hash map:</p>
+<table>
+<thead>
+<tr>
+<th>atom</th>
+<th>example</th>
+<th>index</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>event</code></td>
+<td><code>#device{…}</code></td>
+<td><code>_event_subs[event_type]</code></td>
+</tr>
+<tr>
+<td><code>entity_prop</code></td>
+<td><code>light:value</code></td>
+<td><code>_entity_subs[(entity_id, field)]</code></td>
+</tr>
+<tr>
+<td><code>central</code></td>
+<td><code>'b1':central</code> / <code>:key</code></td>
+<td><code>_central_subs[(device_id, property)]</code></td>
+</tr>
+<tr>
+<td><code>tvar</code></td>
+<td>trigger variable <code>go</code></td>
+<td><code>_tvar_subs[name]</code></td>
+</tr>
+<tr>
+<td><code>localvar</code></td>
+<td><code>$var</code></td>
+<td><code>_localvar_subs[name]</code></td>
+</tr>
+<tr>
+<td><code>daily</code>/<code>interval</code>/<code>between</code></td>
+<td><code>@07:00</code> / <code>@@30</code> / <code>T1..T2</code></td>
+<td>self-scheduled asyncio timers</td>
+</tr>
+</tbody>
+</table>
+<p>At dispatch, <code>_matching_rules</code> looks candidates up by the event's shape (O(1)
+hash lookups), dedupes, and sorts by <code>rule.id</code> to restore <strong>declaration order</strong>.
+<code>_dispatch</code> starts each in order; a rule returning <code>BREAK</code> stops the rest. Time
+triggers never go through the event path — each is a per-rule asyncio timer.</p>
+<p>A HASS <code>state_changed</code> event is translated by <code>_on_state_changed</code> into
+per-changed-field <code>device</code> sourceTrigger events, which then hit the
+<code>_entity_subs</code> / <code>_central_subs</code> indexes.</p>
+<p>Known gaps in this area are recorded in <a href="rainy_days.html"><code>rainy_days.md</code></a>.</p>
+<h2 id="device-and-entity-resolution">Device and entity resolution</h2>
+<p>A rule object is an evaluated expression — a <strong>string</strong> reference. Strings
+resolve in <code>_resolve_device</code> / <code>_resolve_entities</code>:</p>
+<ol>
+<li><code>device_id=…</code> → device by id (hashed).</li>
+<li><code>room/name</code> → device in that area (<code>/name</code> = no area).</li>
+<li><code>a.b.c</code> (dotted) → walk a bound table to a value, then re-resolve.</li>
+<li><code>name</code> → device by camelCase auto-name or raw HASS name.</li>
+<li>otherwise → a raw entity id (<code>light.kitchen</code>).</li>
+</ol>
+<p><code>_target_entities</code> maps a device to its concrete entity: a <code>:prop</code> read/write
+uses the entity whose <strong>facet</strong> matches that property (<code>:bat</code> → battery), else
+the <strong>primary</strong> entity; a verb acts on the primary entity.</p>
+<p><code>device.py</code> builds the <code>DeviceTable</code> once at <code>refresh_registry()</code>:
+<code>_by_id</code> (device id → device) and <code>_names</code> (auto-name → device id) are hashes;
+raw HASS name and <code>room/name</code> are currently linear scans (see
+<a href="rainy_days.html"><code>rainy_days.md</code></a>).</p>
+<h2 id="hass-integration">HASS integration</h2>
+<p><code>src/eventrunner/hass/</code> defines a <code>HassBackend</code> seam with two implementations:</p>
+<ul>
+<li><strong><code>FakeHass</code></strong> — an in-process HASS for offline/tests, driven by a
+  <code>VirtualClock</code> you <code>advance()</code> manually. Seeds a small demo house.</li>
+<li><strong><code>WebsocketHass</code></strong> — the real backend over the HASS WebSocket API
+  (<code>websockets</code>): state/registry fetch, event subscription, <code>call_service</code>, and
+  a REST fallback for state writes. It reconnects and re-subscribes after a
+  disconnect.</li>
+</ul>
+<p>The clock (real wall-clock with a HASS-timezone offset, or a virtual clock)
+and solar (NOAA <code>sunrise</code>/<code>sunset</code>, timezone-aware) live outside the backend.</p>
+<h2 id="concurrency-model">Concurrency model</h2>
+<ul>
+<li>Each rule firing is an asyncio <code>Task</code>; overlapping firings are allowed by
+  default. <code>single</code> limits a rule to one run at a time.</li>
+<li><code>wait(sec)</code> suspends only that rule's task (a virtual-clock sleep offline, a
+  real <code>asyncio.sleep</code> online).</li>
+<li><code>BREAK</code> stops dispatch only for the synchronous portion — a rule that has
+  already <code>await</code>ed keeps running in the background.</li>
+<li>Persistent <code>$var</code>s and trigger variables are shared state read through <code>env</code>;
+  writes are synchronous, and trigger-variable writes re-fire subscribed rules.</li>
+</ul>
+<h2 id="performance-characteristics">Performance characteristics</h2>
+<ul>
+<li><strong>Compile once, run fast</strong>: rules are Python functions; no EventScript is
+  interpreted per fire.</li>
+<li><strong>Dispatch is indexed</strong>: candidates come from hash lookups keyed by trigger
+  atom, then a small sort for declaration order.</li>
+<li><strong>Device lookup is mostly hashed</strong>: <code>device_id=</code> and auto-names are O(1);
+  <code>room/name</code> and raw names are linear (see <a href="rainy_days.html"><code>rainy_days.md</code></a>).</li>
+<li><strong>Time triggers are per-rule timers</strong>, not a shared scan.</li>
+</ul>
+<p>The two deferred micro-optimizations (literal <code>#event</code> field sub-indexing, and
+hashing <code>room/name</code> + raw names) are recorded, with rationale, in
+<a href="rainy_days.html"><code>rainy_days.md</code></a>.</p>
+</body>
+</html>

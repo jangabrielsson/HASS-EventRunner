@@ -69,6 +69,8 @@ Rules to follow:
 
 ### Design documents
 
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — how it works end to end
+  (compile pipeline, dispatch, device/entity resolution, concurrency).
 - **[docs/ER-spec.md](docs/ER-spec.md)** — the design spec and
   EventScript → Python mapping. Read before touching the compiler/runtime.
 - **[docs/decisions/](docs/decisions/)** — ADRs; check for a relevant decision
