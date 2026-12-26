@@ -145,3 +145,27 @@ def test_truefor_requires_two_arguments():
             er.rule("trueFor(00:05) => return 1")
 
     run(main())
+
+
+def test_truefor_again_retriggers_n_times():
+    async def main():
+        er = EventRunner()
+        er.backend.set_state("light.k", "off")
+        er.defvars({"light": "light.k"})
+        er.eval("n = 0")
+        er.rule("trueFor(10, light:isOn) => n = n + 10*again(5)")
+
+        er.backend.set_state("light.k", "on")
+        await settle(er)  # arm the gate
+        assert er.env.n == 0
+
+        # again(5) returns 1..5, so n accumulates 10, 30, 60, 100, 150.
+        for expected in (10, 30, 60, 100, 150):
+            await settle(er, 10)
+            assert er.env.n == expected
+
+        # count reached 5 — no further re-arm.
+        await settle(er, 10)
+        assert er.env.n == 150
+
+    run(main())

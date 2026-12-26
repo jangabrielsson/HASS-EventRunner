@@ -486,6 +486,28 @@ trueFor(00:05, pump) =&gt; log(&quot;pump on for 5 min&quot;)
 <p>Writing <code>pump</code> re-fires any rule that reads it, so <code>trueFor(00:05, pump)</code>
 works like a property trigger — the trigger variable keeps the state across the
 events without persisting it.</p>
+<p><code>again(n)</code> is <code>trueFor</code>'s companion: called inside the action, it re-arms the
+gate and returns the current re-trigger count (1-based), up to <code>n</code> total:</p>
+<pre><code class="language-text">trueFor(00:10, door:open) =&gt; log('Door open for %d minutes', 10*again(5))
+-- logs 10, 20, 30, 40, 50 minutes while the door stays open
+</code></pre>
+<h3 id="once--rising-edge"><code>once</code> — rising edge</h3>
+<p><code>once(expr)</code> is <code>true</code> only on the <strong>false→true</strong> transition of <code>expr</code>; it
+doesn't re-trigger while <code>expr</code> stays true:</p>
+<pre><code class="language-text">06:00..08:00 &amp; once(motion:breached) =&gt; radio:play
+</code></pre>
+<p><code>expr</code> is the trigger (here <code>motion:breached</code>); each change re-fires the rule,
+and <code>once</code> returns <code>true</code> only when it goes false→true. <code>once(expr, duration)</code>
+adds a cooldown — at most one <code>true</code> per <code>duration</code> (from the last fire), even
+if <code>expr</code> toggles faster:</p>
+<pre><code class="language-text">once(motion:breached, 5min) =&gt; log('first breach in 5 min')
+</code></pre>
+<p>Because <code>once</code> is stateful and <code>&amp;</code> short-circuits, put it <strong>last</strong> in the chain:</p>
+<pre><code class="language-text">06:00..08:00 &amp; once(motion:breached)   -- ✓ window first
+once(motion:breached) &amp; 06:00..08:00   -- ✗ may latch outside the window
+</code></pre>
+<p>There's <strong>no midnight reset</strong>; <code>once</code> clears when <code>expr</code> goes false, or (with a
+duration) when the cooldown elapses and a fresh edge arrives.</p>
 <h3 id="custom-events">Custom events</h3>
 <p>Home Assistant bus events match with <code>#name{...}</code>. The fields bind <code>$vars</code>
 and may carry constraints:</p>
@@ -657,6 +679,14 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>trueFor(duration, expr)</code></td>
 <td>Head guard: true once <code>expr</code> has been continuously true for <code>duration</code> (§5).</td>
+</tr>
+<tr>
+<td><code>again(n)</code></td>
+<td>Inside a <code>trueFor</code> action: re-arm the gate and return the re-trigger count (1..<code>n</code>) (§5).</td>
+</tr>
+<tr>
+<td><code>once(expr)</code> / <code>once(expr, duration)</code></td>
+<td>Head guard: true on the false→true edge of <code>expr</code>; the optional <code>duration</code> adds a cooldown (§5).</td>
 </tr>
 <tr>
 <td><code>return v</code></td>

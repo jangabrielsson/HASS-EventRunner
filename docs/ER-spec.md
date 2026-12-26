@@ -516,6 +516,31 @@ condition should be a state-like test (property, trigger var, comparison) —
 not an `#event{…}` atom (those bind from the current event and re-fire with
 `None`).
 
+`again(n)` is `trueFor`'s companion, valid only inside its action. It re-arms
+the just-resumed gate and returns the re-trigger count (1-based), up to `n`
+total: `trueFor(00:10, door:open) => log(..., 10*again(5))` fires at 10, 20,
+30, 40, 50 minutes while the door stays open. The current gate is carried to
+the action through a second `contextvars.ContextVar` set during the re-fire.
+
+### 4.4b `once(expr)` / `once(expr, duration)` (rising-edge guard)
+
+`once` is the ER7 rising-edge detector, **without** the midnight reset (that
+reset was a daily-cycle hack). It returns true only on `expr`'s false→true
+transition, with state per rule call-site (`(rule_id, call_site)`), like
+`trueFor`.
+
+- `once(expr)` — true on the edge; clears when `expr` goes false.
+- `once(expr, duration)` — edge + cooldown: at most one true per `duration`
+  (measured from the last fire), still requiring a fresh edge after the
+  cooldown elapses. No calendar assumption, so night-shift "once per shift"
+  uses the shift's own duration.
+
+The inner `expr` is scanned as a trigger (like `trueFor`), so `once(go)` on a
+trigger variable re-fires on both the true and false transitions — the false
+transition is what clears the edge. Because evaluation short-circuits, `once`
+must be placed **last** in an `&` chain (`window & once(expr)`), or the edge
+memory never sees the false transition and latches.
+
 ### 4.5 Variables and scope
 
 - `local x = ...` → Python locals inside the generated function. Locals are

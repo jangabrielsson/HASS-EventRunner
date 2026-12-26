@@ -54,6 +54,9 @@ _TriggerVarEvent = "__trigger_var__"
 # rule when a window elapses.
 _current_rule = contextvars.ContextVar("eventrunner_rule", default=None)
 
+# The ``trueFor`` state that just resumed, for ``again(n)`` inside its action.
+_current_truefor = contextvars.ContextVar("eventrunner_truefor", default=None)
+
 # ``post(event, time)``: times above the local-epoch of 2026-01-01 are absolute
 # (long time); times below are seconds from now.
 _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
@@ -61,7 +64,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service", "defvar", "eval"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service", "defvar", "eval", "again"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -316,6 +319,16 @@ class Env:
         """``trueFor(duration, expr)`` — true once ``expr`` has held true for
         ``duration`` seconds (a stateful head guard)."""
         return self.runner._true_for(duration, condval, key)
+
+    def once(self, condval: Any, duration: Any, key: int = 0) -> bool:
+        """``once(expr)`` / ``once(expr, duration)`` — true on the rising edge
+        of ``expr``, with an optional cooldown (a stateful head guard)."""
+        return self.runner._once(condval, duration, key)
+
+    def again(self, n: Any) -> int:
+        """``again(n)`` — re-arm the enclosing ``trueFor`` gate ``n`` times,
+        returning the current re-trigger count (1-based)."""
+        return self.runner._again(n)
 
 
 class TriggerVars:
@@ -582,6 +595,7 @@ class EventRunner:
         self._device_table = DeviceTable([], {})
         self._last_event: dict[tuple[str, str], Any] = {}
         self._truefor_states: dict[tuple[int, int], dict[str, Any]] = {}
+        self._once_states: dict[tuple[int, int], dict[str, Any]] = {}
         self._catchup_rules: set[int] = set()  # rule ids with a pending %%catchup fire
         self._state_changed_sub = None
         self._event_backend_subs: set[str] = set()
@@ -1704,7 +1718,8 @@ class EventRunner:
         if rule is None:
             return bool(condval)  # evaluated outside a rule (e.g. eval)
         state = self._truefor_states.setdefault(
-            (rule.id, key), {"pending": False, "handle": None, "resume": False}
+            (rule.id, key),
+            {"pending": False, "handle": None, "resume": False, "count": 0},
         )
         if state["resume"]:
             state["resume"] = False
@@ -1713,6 +1728,7 @@ class EventRunner:
             if state["pending"]:
                 return False  # a window is already running
             state["pending"] = True
+            state["duration"] = float(duration)
             state["handle"] = self._schedule(
                 float(duration), lambda: self._truefor_complete(rule, state)
             )
@@ -1726,8 +1742,27 @@ class EventRunner:
         state["pending"] = False
         state["handle"] = None
         state["resume"] = True
-        if rule.fire(None) is None:
-            state["resume"] = False  # disabled — don't leave a stale resume flag
+        token = _current_truefor.set(state)
+        try:
+            if rule.fire(None) is None:
+                state["resume"] = False  # disabled — don't leave a stale resume flag
+        finally:
+            _current_truefor.reset(token)
+
+    def _again(self, n: Any) -> int:
+        """``again(n)`` — re-arm the just-resumed ``trueFor`` gate and return
+        the current re-trigger count (1-based), up to ``n`` total."""
+        rule = _current_rule.get()
+        state = _current_truefor.get()
+        if rule is None or state is None:
+            return 0
+        state["count"] = state.get("count", 0) + 1
+        if state["count"] < int(n):
+            state["pending"] = True
+            state["handle"] = self._schedule(
+                state["duration"], lambda: self._truefor_complete(rule, state)
+            )
+        return state["count"]
 
     def _cancel_truefor(self, state: dict[str, Any]) -> None:
         state["pending"] = False
@@ -1735,6 +1770,33 @@ class EventRunner:
         state["handle"] = None
         if handle is not None:
             handle.cancel()
+
+    # -- once (rising-edge gate) -----------------------------------------
+    def _once(self, condval: Any, duration: Any, key: int) -> bool:
+        """``once(expr)`` / ``once(expr, duration)``: true on the rising edge
+        of ``expr``, with an optional cooldown (at most once per ``duration``).
+
+        State is per (rule, call-site) — a separate edge memory per ``once``
+        call in each rule. No auto-reset: the edge clears when ``expr`` goes
+        false, or the cooldown elapses (still requiring a fresh edge).
+        """
+        rule = _current_rule.get()
+        if rule is None:
+            return bool(condval)  # evaluated outside a rule (e.g. eval)
+        state = self._once_states.setdefault(
+            (rule.id, key), {"last": False, "fired_at": None}
+        )
+        val = bool(condval)
+        edge = val and not state["last"]
+        state["last"] = val
+        if not edge:
+            return False
+        if duration is not None:
+            now = self.backend.now()
+            if state["fired_at"] is not None and (now - state["fired_at"]) < float(duration):
+                return False  # still within the cooldown
+            state["fired_at"] = now
+        return True
 
     # -- event dispatch --------------------------------------------------
     def _spawn(self, coro: Any) -> asyncio.Task | None:

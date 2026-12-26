@@ -405,6 +405,42 @@ Writing `pump` re-fires any rule that reads it, so `trueFor(00:05, pump)`
 works like a property trigger — the trigger variable keeps the state across the
 events without persisting it.
 
+`again(n)` is `trueFor`'s companion: called inside the action, it re-arms the
+gate and returns the current re-trigger count (1-based), up to `n` total:
+
+```text
+trueFor(00:10, door:open) => log('Door open for %d minutes', 10*again(5))
+-- logs 10, 20, 30, 40, 50 minutes while the door stays open
+```
+
+### `once` — rising edge
+
+`once(expr)` is `true` only on the **false→true** transition of `expr`; it
+doesn't re-trigger while `expr` stays true:
+
+```text
+06:00..08:00 & once(motion:breached) => radio:play
+```
+
+`expr` is the trigger (here `motion:breached`); each change re-fires the rule,
+and `once` returns `true` only when it goes false→true. `once(expr, duration)`
+adds a cooldown — at most one `true` per `duration` (from the last fire), even
+if `expr` toggles faster:
+
+```text
+once(motion:breached, 5min) => log('first breach in 5 min')
+```
+
+Because `once` is stateful and `&` short-circuits, put it **last** in the chain:
+
+```text
+06:00..08:00 & once(motion:breached)   -- ✓ window first
+once(motion:breached) & 06:00..08:00   -- ✗ may latch outside the window
+```
+
+There's **no midnight reset**; `once` clears when `expr` goes false, or (with a
+duration) when the cooldown elapses and a fresh edge arrives.
+
 ### Custom events
 
 Home Assistant bus events match with `#name{...}`. The fields bind `$vars`
@@ -574,6 +610,8 @@ motion:breached => blink()
 | `post(event)` / `post(event, time)` | Emits a source trigger (see §5). With `time`, schedules a future post and returns a timer ref. |
 | `cancel(ref)` | Cancels a scheduled `post(event, time)` (its timer ref). |
 | `trueFor(duration, expr)` | Head guard: true once `expr` has been continuously true for `duration` (§5). |
+| `again(n)` | Inside a `trueFor` action: re-arm the gate and return the re-trigger count (1..`n`) (§5). |
+| `once(expr)` / `once(expr, duration)` | Head guard: true on the false→true edge of `expr`; the optional `duration` adds a cooldown (§5). |
 | `return v` | Returns `v` from the rule. |
 | `exit(code)` | Terminates the whole run with exit `code` (`exit(0)`, `exit(1)`). |
 | `service('domain.service', data)` | Raw HASS service call, e.g. `service('tts.speak', {entity_id=…, message=…})`. |

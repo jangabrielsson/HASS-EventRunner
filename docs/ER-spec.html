@@ -638,6 +638,28 @@ completion re-fires the rule with a synthetic event, so <code>trueFor</code>'s i
 condition should be a state-like test (property, trigger var, comparison) —
 not an <code>#event{…}</code> atom (those bind from the current event and re-fire with
 <code>None</code>).</p>
+<p><code>again(n)</code> is <code>trueFor</code>'s companion, valid only inside its action. It re-arms
+the just-resumed gate and returns the re-trigger count (1-based), up to <code>n</code>
+total: <code>trueFor(00:10, door:open) =&gt; log(..., 10*again(5))</code> fires at 10, 20,
+30, 40, 50 minutes while the door stays open. The current gate is carried to
+the action through a second <code>contextvars.ContextVar</code> set during the re-fire.</p>
+<h3 id="44b-onceexpr--onceexpr-duration-rising-edge-guard">4.4b <code>once(expr)</code> / <code>once(expr, duration)</code> (rising-edge guard)</h3>
+<p><code>once</code> is the ER7 rising-edge detector, <strong>without</strong> the midnight reset (that
+reset was a daily-cycle hack). It returns true only on <code>expr</code>'s false→true
+transition, with state per rule call-site (<code>(rule_id, call_site)</code>), like
+<code>trueFor</code>.</p>
+<ul>
+<li><code>once(expr)</code> — true on the edge; clears when <code>expr</code> goes false.</li>
+<li><code>once(expr, duration)</code> — edge + cooldown: at most one true per <code>duration</code>
+  (measured from the last fire), still requiring a fresh edge after the
+  cooldown elapses. No calendar assumption, so night-shift "once per shift"
+  uses the shift's own duration.</li>
+</ul>
+<p>The inner <code>expr</code> is scanned as a trigger (like <code>trueFor</code>), so <code>once(go)</code> on a
+trigger variable re-fires on both the true and false transitions — the false
+transition is what clears the edge. Because evaluation short-circuits, <code>once</code>
+must be placed <strong>last</strong> in an <code>&amp;</code> chain (<code>window &amp; once(expr)</code>), or the edge
+memory never sees the false transition and latches.</p>
 <h3 id="45-variables-and-scope">4.5 Variables and scope</h3>
 <ul>
 <li><code>local x = ...</code> → Python locals inside the generated function. Locals are

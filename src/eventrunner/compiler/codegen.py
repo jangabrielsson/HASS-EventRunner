@@ -103,6 +103,21 @@ def _truefor_expr(node: ast.Call, tvars: frozenset[str], async_mode: bool, local
     return f"env.trueFor({duration}, {inner}, {id(node)})"
 
 
+def _once_expr(node: ast.Call, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]) -> str:
+    """``once(expr)`` / ``once(expr, duration)`` — a rising-edge head guard.
+
+    Rendered as ``env.once(...)``; the key is the call-site node id, so the
+    runtime keeps separate edge state per ``once`` call (per rule).
+    """
+    if len(node.args) not in (1, 2):
+        raise NotImplementedError("once expects (expr) or (expr, duration)")
+    inner = _expr(node.args[0], tvars, async_mode, locals)
+    if len(node.args) == 2:
+        duration = _expr(node.args[1], tvars, async_mode, locals)
+        return f"env.once({inner}, {duration}, {id(node)})"
+    return f"env.once({inner}, None, {id(node)})"
+
+
 def _assign_lvalue(
     node: ast.Expr, tvars: frozenset[str], async_mode: bool, locals: frozenset[str]
 ) -> str:
@@ -185,6 +200,8 @@ def _expr(
     if isinstance(node, ast.Call):
         if isinstance(node.func, ast.Name) and node.func.name == "trueFor":
             return _truefor_expr(node, tvars, async_mode, locals)
+        if isinstance(node.func, ast.Name) and node.func.name == "once":
+            return _once_expr(node, tvars, async_mode, locals)
         args = ", ".join(_expr(a, tvars, async_mode, locals) for a in node.args)
         if isinstance(node.func, ast.Name) and node.func.name in _ENV_BUILTINS:
             call = f"env.{_ENV_BUILTINS[node.func.name]}({args})"

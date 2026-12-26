@@ -590,6 +590,59 @@ def test_register_function_host_api():
     assert er.eval("return floor(3.7)") == 3
 
 
+def test_once_rising_edge():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        er.eval("n = 0")
+        er.rule("once(go) => n = n + 1")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.env.n == 1
+
+        er.triggerVars.go = 1  # still true — no new edge
+        await settle(er)
+        assert er.env.n == 1
+
+        er.triggerVars.go = 0  # false resets the edge
+        await settle(er)
+        assert er.env.n == 1
+
+        er.triggerVars.go = 1  # new edge
+        await settle(er)
+        assert er.env.n == 2
+
+    run(main())
+
+
+def test_once_duration_cooldown():
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        er.eval("n = 0")
+        er.rule("once(go, 10) => n = n + 1")
+
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.env.n == 1
+
+        er.triggerVars.go = 0
+        await settle(er)
+        er.triggerVars.go = 1  # new edge within the 10s cooldown
+        await settle(er)
+        assert er.env.n == 1
+
+        await settle(er, 10)  # advance past the cooldown
+        er.triggerVars.go = 0
+        await settle(er)
+        er.triggerVars.go = 1
+        await settle(er)
+        assert er.env.n == 2
+
+    run(main())
+
+
 def test_head_rejects_function_calls():
     # scanHead whitelist: a rule head must be side-effect-free (no calls).
     er = EventRunner()
