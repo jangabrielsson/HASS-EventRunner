@@ -7,7 +7,7 @@ Home Assistant backend — emulated in-process for now, WebSocket later.
 See ``docs/ER-spec.md`` for the design.
 """
 
-__version__ = "0.1.16"
+__version__ = "0.1.17"
 
 # Libraries must not configure logging (the embedding app owns that). Attach a
 # NullHandler so an unconfigured run doesn't emit "no handler found" noise; the
