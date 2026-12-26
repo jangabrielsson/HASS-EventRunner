@@ -786,6 +786,16 @@ class EventRunner:
         """Bind names to entity ids (or lists of entity ids), ER7's HomeTable."""
         self._bindings.update(bindings)
 
+    def register_function(self, name: str, fn: Any) -> "EventRunner":
+        """Bind a Python callable as a bare EventScript global (the FFI).
+
+        ``er.register_function('floor', math.floor)`` makes ``floor(...)``
+        available in rules. The ES-side equivalent is the ``%%python``
+        directive (``%%python floor=math.floor``).
+        """
+        self._evaluator.builtins[name] = fn
+        return self
+
     def triggerVar(self, name: str, init: Any = None) -> "EventRunner":
         """Register a bare EventScript global ``name`` as a trigger variable
         (ER7 ``er.triggerVar``): writes to ``name`` from a rule post an internal

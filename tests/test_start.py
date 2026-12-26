@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("websockets")
 
-from eventrunner.app import _offline_clock, _register, _speed_scale, read_rules
+from eventrunner.app import _import_callable, _offline_clock, _register, _speed_scale, read_rules
 from eventrunner.clock import real_local_epoch
 from eventrunner.runtime import EventRunner
 
@@ -41,6 +41,34 @@ def test_offline_clock_pins_configured_time():
 
     clock = _offline_clock("2027-12-20T07:00:00")
     assert clock.now() == parse_clock("2027-12-20T07:00:00")
+
+
+def test_read_rules_python_directive(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "%%python floor=math.floor, rand=random.randint\n"
+        "%%python choice=random.choice\n"
+        "floor(3.7)\n"
+    )
+    parsed = read_rules(f)
+    assert parsed.settings["python"] == [
+        ("floor", "math.floor"),
+        ("rand", "random.randint"),
+        ("choice", "random.choice"),
+    ]
+
+
+def test_import_callable():
+    assert _import_callable("math.floor")(3.7) == 3
+    with pytest.raises(ValueError, match="module.attr"):
+        _import_callable("math")  # no attribute part
+
+
+def test_read_rules_python_directive_requires_binding(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%python floor\n")
+    with pytest.raises(ValueError, match="name=module.attr"):
+        read_rules(f)
 
 
 def test_read_rules_directives_and_multiline(tmp_path):

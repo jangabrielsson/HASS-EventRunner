@@ -86,6 +86,7 @@ ignored.
 | `%%speed 60` | Offline: run the virtual clock 60× real time (no `%%speed` = 1× real time). |
 | `%%speed instant` | Offline: jump straight to each timer's deadline (fast-forward). |
 | `%%exit 42` | Offline: stop after 42 virtual hours (`42h`, `90m`, `30s`, `2d` also accepted). |
+| `%%python name=module.attr` | Bind a Python callable as an ES name (the FFI) — see below. |
 | `%%start` | Mark the next rule to evaluate once at startup. |
 | `%%catchup` | Fire the next rule's `@` trigger once at load if its time has already passed today. |
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
@@ -102,9 +103,22 @@ useful for shared libraries or splitting a large file:
 
 The path is relative to the file that contains the directive. Each file is
 included **once** (by resolved path), so repeat includes and include cycles are
-harmless. `%%clock` / `%%speed` / `%%exit` inside an included file are ignored —
-those belong to the top-level file only; rule-level directives (`%%group`,
-`%%start`, …) in an included file work normally.
+harmless. `%%clock` / `%%speed` / `%%exit` / `%%python` inside an included file
+are ignored — those belong to the top-level file only; rule-level directives
+(`%%group`, `%%start`, …) in an included file work normally.
+
+`%%python name=module.attr` imports a Python callable and binds it as a bare ES
+name (the FFI), so you can reach any Python function without a code change:
+
+```text
+%%python floor=math.floor, rand=random.randint, choice=random.choice
+```
+
+`floor(3.7)` is then `math.floor(3.7)`, `rand(1, 6)` is `random.randint(1, 6)`.
+The value passes through as-is: ES numbers/strings/bools/nil map naturally, but
+an ES table (`{...}`) stays a `Table` object — bind a function that accepts it,
+or convert first. Both sync and async callables work. The host-side equivalent
+is `er.register_function('name', fn)`.
 
 `%%verbose` / `%%silent` / `%%normal` set the **internal** logging level of the
 next rule (silent < normal < verbose). `%%silent` suppresses that rule's own

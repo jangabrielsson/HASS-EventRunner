@@ -113,6 +113,10 @@ ignored.</p>
 <td>Offline: stop after 42 virtual hours (<code>42h</code>, <code>90m</code>, <code>30s</code>, <code>2d</code> also accepted).</td>
 </tr>
 <tr>
+<td><code>%%python name=module.attr</code></td>
+<td>Bind a Python callable as an ES name (the FFI) — see below.</td>
+</tr>
+<tr>
 <td><code>%%start</code></td>
 <td>Mark the next rule to evaluate once at startup.</td>
 </tr>
@@ -141,9 +145,18 @@ useful for shared libraries or splitting a large file:</p>
 </code></pre>
 <p>The path is relative to the file that contains the directive. Each file is
 included <strong>once</strong> (by resolved path), so repeat includes and include cycles are
-harmless. <code>%%clock</code> / <code>%%speed</code> / <code>%%exit</code> inside an included file are ignored —
-those belong to the top-level file only; rule-level directives (<code>%%group</code>,
-<code>%%start</code>, …) in an included file work normally.</p>
+harmless. <code>%%clock</code> / <code>%%speed</code> / <code>%%exit</code> / <code>%%python</code> inside an included file
+are ignored — those belong to the top-level file only; rule-level directives
+(<code>%%group</code>, <code>%%start</code>, …) in an included file work normally.</p>
+<p><code>%%python name=module.attr</code> imports a Python callable and binds it as a bare ES
+name (the FFI), so you can reach any Python function without a code change:</p>
+<pre><code class="language-text">%%python floor=math.floor, rand=random.randint, choice=random.choice
+</code></pre>
+<p><code>floor(3.7)</code> is then <code>math.floor(3.7)</code>, <code>rand(1, 6)</code> is <code>random.randint(1, 6)</code>.
+The value passes through as-is: ES numbers/strings/bools/nil map naturally, but
+an ES table (<code>{...}</code>) stays a <code>Table</code> object — bind a function that accepts it,
+or convert first. Both sync and async callables work. The host-side equivalent
+is <code>er.register_function('name', fn)</code>.</p>
 <p><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code> set the <strong>internal</strong> logging level of the
 next rule (silent &lt; normal &lt; verbose). <code>%%silent</code> suppresses that rule's own
 declaration and lifecycle messages; your own <code>log(...)</code> calls and errors still

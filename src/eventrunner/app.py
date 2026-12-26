@@ -7,6 +7,7 @@ the format: ``%%directives``, single- and multi-line rules, ``--`` comments).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import re
 import tomllib
@@ -152,7 +153,7 @@ _DIRECTIVES = {
     "normal": ("verbosity", "normal"),
 }
 
-_FILE_DIRECTIVES = {"clock", "speed", "exit"}
+_FILE_DIRECTIVES = {"clock", "speed", "exit", "python"}
 
 _DIRECTIVE_RE = re.compile(r"^([^\s:]+)\s*:?\s*(.*)$")
 
@@ -269,9 +270,40 @@ def _expand_includes(
 
 def _apply_file_directive(settings: dict[str, Any], directive: str) -> None:
     name, value = _split_directive(directive)
+    if name == "python":
+        if not value:
+            raise ValueError("directive %%python requires name=module.attr bindings")
+        bindings = settings.setdefault("python", [])
+        for item in value.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            if "=" not in item:
+                raise ValueError(f"%%python binding {item!r} needs 'name=module.attr'")
+            es_name, path = item.split("=", 1)
+            es_name, path = es_name.strip(), path.strip()
+            if not es_name or not path:
+                raise ValueError(f"%%python binding {item!r} needs 'name=module.attr'")
+            bindings.append((es_name, path))
+        return
     if not value:
         raise ValueError(f"directive %%{name} requires a value")
     settings[name] = value
+
+
+def _import_callable(path: str) -> Any:
+    """Import ``module.attr`` and return the attribute (for ``%%python``)."""
+    module_path, _, attr = path.rpartition(".")
+    if not module_path or not attr:
+        raise ValueError(f"python binding {path!r} needs 'module.attr'")
+    try:
+        module = importlib.import_module(module_path)
+    except ImportError as exc:
+        raise ValueError(f"%%python cannot import {module_path!r}: {exc}") from exc
+    try:
+        return getattr(module, attr)
+    except AttributeError as exc:
+        raise ValueError(f"%%python: module {module_path!r} has no attribute {attr!r}") from exc
 
 
 def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -> None:
@@ -410,6 +442,10 @@ async def run(
 
     er = EventRunner(backend, vars_file=vars_file)
     er._exit_handler = stop.set  # exit(n) stops the run with that code
+
+    # Bind %%python FFI names (ES name -> importable Python callable).
+    for name, path in parsed.settings.get("python", []):
+        er.register_function(name, _import_callable(path))
 
     # Fetch initial state + registries so entity/device reads resolve first.
     if not offline:

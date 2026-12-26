@@ -620,6 +620,28 @@ end
 
 `since` / `debounce` / `cooldown` / `every` / `first_in` remain deferred.
 
+### 4.9 Python FFI (`%%python` + `register_function`)
+
+ES reaches Python functions without a code change through two equivalent seams:
+
+- **`%%python name=module.attr`** — a file-scoped directive (top file only):
+  ```text
+  %%python floor=math.floor, rand=random.randint
+  ```
+  The runtime imports `module` and binds `name` into the builtin namespace, so
+  `floor(3.7)` is a plain bare call. Both sync and async callables work (call
+  sites route through ``maybe_await``).
+- **`er.register_function(name, fn)`** — the host-side seam for callables that
+  aren't importable by module path (closures, app-defined helpers).
+
+Values pass through as-is: ES numbers/strings/bools/`nil` map naturally, an ES
+`Table` stays a `Table` object, and a called function may be sync or async.
+This is **not** a security boundary (rules are authored and run by the same
+user); it's a convenience, and it's explicit — only declared names are bound,
+so `os`/`sys` are never auto-exposed. The head whitelist is name-based, so an
+imported side-effecting call can slip into a rule head (same caveat as
+user-defined lambdas).
+
 ## 5. HASS integration
 
 The runtime talks to HASS only through a narrow `HassBackend` interface, so the

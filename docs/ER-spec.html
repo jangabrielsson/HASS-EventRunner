@@ -725,6 +725,25 @@ end
 </ul>
 <h3 id="48-reserved-unimplemented-rule-modifiers">4.8 Reserved (unimplemented) rule modifiers</h3>
 <p><code>since</code> / <code>debounce</code> / <code>cooldown</code> / <code>every</code> / <code>first_in</code> remain deferred.</p>
+<h3 id="49-python-ffi-python--register_function">4.9 Python FFI (<code>%%python</code> + <code>register_function</code>)</h3>
+<p>ES reaches Python functions without a code change through two equivalent seams:</p>
+<ul>
+<li><strong><code>%%python name=module.attr</code></strong> — a file-scoped directive (top file only):
+  <code>text
+  %%python floor=math.floor, rand=random.randint</code>
+  The runtime imports <code>module</code> and binds <code>name</code> into the builtin namespace, so
+  <code>floor(3.7)</code> is a plain bare call. Both sync and async callables work (call
+  sites route through <code>maybe_await</code>).</li>
+<li><strong><code>er.register_function(name, fn)</code></strong> — the host-side seam for callables that
+  aren't importable by module path (closures, app-defined helpers).</li>
+</ul>
+<p>Values pass through as-is: ES numbers/strings/bools/<code>nil</code> map naturally, an ES
+<code>Table</code> stays a <code>Table</code> object, and a called function may be sync or async.
+This is <strong>not</strong> a security boundary (rules are authored and run by the same
+user); it's a convenience, and it's explicit — only declared names are bound,
+so <code>os</code>/<code>sys</code> are never auto-exposed. The head whitelist is name-based, so an
+imported side-effecting call can slip into a rule head (same caveat as
+user-defined lambdas).</p>
 <h2 id="5-hass-integration">5. HASS integration</h2>
 <p>The runtime talks to HASS only through a narrow <code>HassBackend</code> interface, so the
 emulator and the (future) real client are interchangeable.</p>

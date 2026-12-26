@@ -582,6 +582,14 @@ def test_eval_rejected_in_rule_head():
         er.rule("eval('return 1') => log('x')")
 
 
+def test_register_function_host_api():
+    import math
+
+    er = EventRunner()
+    er.register_function("floor", math.floor)
+    assert er.eval("return floor(3.7)") == 3
+
+
 def test_head_rejects_function_calls():
     # scanHead whitelist: a rule head must be side-effect-free (no calls).
     er = EventRunner()
