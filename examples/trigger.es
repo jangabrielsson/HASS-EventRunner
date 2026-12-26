@@ -22,4 +22,3 @@ for k,v in pairs(HT) do defvar(k,v) end
 kitchen.light:trigger => log.white('Kitchen light is %s', kitchen.light:isOn & 'on' | 'off')
 kitchen.light:isOn => wait(5); kitchen.light:off
 @07:00:05 => log.white('Turning light on'); kitchen.light:on
-

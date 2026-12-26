@@ -5,3 +5,4 @@
 #hue_event{id='$id', type='$t', device_id='$did', subtype='$s'} =>
   --log('Hue event %s',event);
   post(#device{id="device_id="++did, property='centralSceneEvent', value = {keyId=s, keyAttribute=t}})
+

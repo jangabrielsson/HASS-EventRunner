@@ -92,7 +92,7 @@ vardagsrum = {
  }
 
 player = 'device_id=2fa3c46577c861e465e4ab4b68984945'
-@now+1 => log('play'); player:play
+--@now+1 => log('play'); player:stop
 
 
 #speak{msg='$m'} =>
@@ -103,4 +103,27 @@ player = 'device_id=2fa3c46577c861e465e4ab4b68984945'
     message = m
   })
 
-post(#speak{msg='Hello world"'})
+--post(#speak{msg='Hello world"'})
+
+function persistentMessage(title,msg,id)
+  service('persistent_notification.create', {
+    title = title,
+    message = msg,
+    notification_id = id
+  })
+end
+
+function persistentMessageDismiss(id)
+  service('persistent_notification.dismiss', {
+    notification_id = id
+  })
+end
+
+@now+5s => 
+  log('Message set');
+  persistentMessage('Water Leak Detected', 'Moisture detected by the **kitchen sink** sensor.', 'kitchen_leak');
+  wait(10s);
+  log('Message dismissed');
+  persistentMessageDismiss('kitchen_leak')
+
+a = noRoom.notifyEntity
