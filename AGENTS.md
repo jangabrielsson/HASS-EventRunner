@@ -19,7 +19,9 @@ Agents may be asked to do one of two very different jobs:
 1. **Write rule files** for a user (`.es` files + `eventrunner.toml`).
 2. **Work on the codebase** (change the engine, fix bugs, add features).
 
-Read the right section below before acting.
+Read the right section below before acting. Skill-shaped, focused instructions
+live in **[.github/skills/](.github/skills/)** — load `develop-eventscript-rules`
+for (1) or `develop-eventrunner-cli` for (2).
 
 ---
 
@@ -30,7 +32,7 @@ Read these first:
 - **[docs/es-tutorial.md](docs/es-tutorial.md)** — step-by-step, start here.
 - **[docs/es-reference.md](docs/es-reference.md)** — the complete EventScript
   language and `:property`/verb reference.
-- **`examples/`** — working rule files (`rules.es`, `schedule.es`,
+- **`examples/`** — working rule files (`examples/app/rules.es`, `schedule.es`,
   `test-hue.es`) and `examples/app/eventrunner.toml`.
 
 Rules to follow:
@@ -38,14 +40,15 @@ Rules to follow:
 - Only use features that actually exist. The reference is the source of truth;
   do **not** invent syntax or properties.
 - These keywords are reserved but **not implemented** yet — do not use them:
-  `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
+  `since`, `debounce`, `cooldown`, `every`, `first_in`.
   (`single` **is** implemented: prefix a rule with `single` to run one instance
   at a time.)
 - A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
   it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
 - `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
-  `%%group`, `%%start`, `%%disabled`, `%%catchup`) take either `%%name value` or
-  `%%name:value`; `%%%name` sets a file-scoped default for a rule directive.
+  `%%group`, `%%start`, `%%disabled`, `%%catchup`, `%%verbose` / `%%silent` /
+  `%%normal`, `%%python`) take either `%%name value` or `%%name:value`;
+  `%%%name` sets a file-scoped default for a rule directive.
 
 ## If you are working on the codebase
 
