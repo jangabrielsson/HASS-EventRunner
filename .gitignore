@@ -21,7 +21,8 @@ vscode/node_modules/
 .DS_Store
 
 # secrets
-.hass_token
+.local_hass_token
+.prod_hass_token
 .eventrunner-vars.json
 
 # Home Assistant test environment (hass_server) — runtime state, regenerated
@@ -44,3 +45,6 @@ hass_server/config/www/
 
 # Matter Server runtime state (fabric/credentials) — regenerated on first run.
 hass_server/matter-data/
+
+# Production HASS setup
+production/
