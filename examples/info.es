@@ -27,8 +27,3 @@ for _,d in ipairs(getDevices()) do
   end
 end 
 
-log('DeviceClass %s', deviceClass('vardagsrum'))
-
-vd = "device_id=2fa3c46577c861e465e4ab4b68984945"
-'vardagsrum':play
---vd:stop
