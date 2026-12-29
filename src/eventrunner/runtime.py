@@ -31,6 +31,7 @@ from .solar import sun_times
 from .props import (
     ACTION_SERVICE as _ACTION_SERVICE,
     ACTION_SERVICE_BY_DOMAIN as _ACTION_SERVICE_BY_DOMAIN,
+    CONTROLLABLE_DOMAINS as _CONTROLLABLE_DOMAINS,
     LIST_ALL as _LIST_ALL,
     LIST_ANY as _LIST_ANY,
     PROP_ATTRIBUTE as _PROP_ATTRIBUTE,
@@ -173,6 +174,15 @@ class _ERNamespace:
 
     def hasFacet(self, device: Any, facet: str) -> bool:
         return self._runner.has_facet(device, facet)
+
+    def facets(self, device: Any) -> Table:
+        return self._runner.device_facets(device)
+
+    def actions(self, device: Any) -> Table:
+        return self._runner.device_actions(device)
+
+    def props(self, device: Any) -> Table:
+        return self._runner.device_props(device)
 
     def lookup(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
         return self._runner.lookup_device(room, type_, name)
@@ -378,6 +388,18 @@ class Env:
         """True when ``device`` has an entity providing ``facet``
         (``hasFacet(dev, 'bat')`` → it has a battery)."""
         return self.runner.has_facet(device, facet)
+
+    def facets(self, device: Any) -> Table:
+        """The facet names a device supports as a list (``facets('device_id=…')``)."""
+        return self.runner.device_facets(device)
+
+    def actions(self, device: Any) -> Table:
+        """The verbs a device supports (``actions('device_id=…')`` → ``['on','off',…]``)."""
+        return self.runner.device_actions(device)
+
+    def props(self, device: Any) -> Table:
+        """The readable properties a device supports (``props('device_id=…')``)."""
+        return self.runner.device_props(device)
 
     def lookupDevice(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
         """Find a device by room / entity type / name; return its ``device_id=…``.
@@ -998,9 +1020,11 @@ class EventRunner:
         )
 
     def get_devices(self) -> Table:
-        """All devices as a list of tables: ``{id, name, room, type, entities}``."""
+        """All devices as a list of tables: ``{id, name, room, type, entities, facets, actions, props}``."""
         result = Table()
         for dev in self._device_table.all():
+            primary = dev.primary_entity()
+            domain = primary.split(".", 1)[0] if primary else ""
             result.array.append(
                 Table(
                     [],
@@ -1010,10 +1034,36 @@ class EventRunner:
                         "room": self._area_name(dev.area_id),
                         "type": dev.primary_type(),
                         "entities": Table([e.entity_id for e in dev.entities]),
+                        "facets": Table(dev.facets()),
+                        "actions": self._entity_actions(domain) if domain else Table(),
+                        "props": Table(sorted({"value", "state", "isOn", "isOff"} | set(dev.facets()))),
                     },
                 )
             )
         return result
+
+    def device_facets(self, device: Any) -> Table:
+        """The facet names a device supports as a list (``facets(dev)``)."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        if dev is None:
+            return Table()
+        return Table(dev.facets())
+
+    def device_actions(self, device: Any) -> Table:
+        """The verbs a device supports as a list (``actions(dev)``) — from its
+        primary entity's domain (``:on``/``:off``/``:play``/…)."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        if dev is None or dev.primary_entity() is None:
+            return Table()
+        return self._entity_actions(dev.primary_entity().split(".", 1)[0])
+
+    def device_props(self, device: Any) -> Table:
+        """The readable properties a device supports (``props(dev)``): the generic
+        ``value``/``state``/``isOn``/``isOff`` tests plus its facet names."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        if dev is None:
+            return Table()
+        return Table(sorted({"value", "state", "isOn", "isOff"} | set(dev.facets())))
 
     def lookup_device(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
         """Return the ``device_id=…`` of the first device matching the criteria.
@@ -1077,9 +1127,14 @@ class EventRunner:
         return None
 
     def _entity_actions(self, domain: str) -> Table:
-        """The EventScript verbs available on ``domain`` (sorted list)."""
-        actions = set(_ACTION_SERVICE)
-        actions.update(_ACTION_SERVICE_BY_DOMAIN.get(domain, {}))
+        """The EventScript verbs available on ``domain`` (sorted list).
+
+        The generic ``on``/``off``/``toggle``/``start``/``kill`` verbs only apply
+        to controllable domains; sensors/binary sensors have none.
+        """
+        actions = set(_ACTION_SERVICE_BY_DOMAIN.get(domain, {}))
+        if domain in _CONTROLLABLE_DOMAINS:
+            actions.update(_ACTION_SERVICE)
         return Table(sorted(actions))
 
     @property

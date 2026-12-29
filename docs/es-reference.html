@@ -780,6 +780,18 @@ motion:breached =&gt; blink()
 <td>True when <code>dev</code> has an entity providing <code>facet</code> (<code>hasFacet(dev, 'bat')</code> → battery).</td>
 </tr>
 <tr>
+<td><code>facets(dev)</code></td>
+<td>The facet names a device supports as a list (<code>facets('device_id=…')</code> → <code>['bat','temp']</code>).</td>
+</tr>
+<tr>
+<td><code>props(dev)</code></td>
+<td>The readable properties a device supports — generic <code>value</code>/<code>state</code>/<code>isOn</code>/<code>isOff</code> plus its facets.</td>
+</tr>
+<tr>
+<td><code>actions(dev)</code></td>
+<td>The verbs a device supports (from its primary domain): <code>['on','off','toggle',…]</code>.</td>
+</tr>
+<tr>
 <td><code>entityInfo(entity)</code></td>
 <td>Table inspecting an entity id: <code>id</code>, <code>domain</code>, <code>type</code>, <code>device</code>, <code>state</code>, <code>attributes</code>, <code>actions</code>.</td>
 </tr>
@@ -797,7 +809,7 @@ motion:breached =&gt; blink()
 </tr>
 <tr>
 <td><code>devices()</code></td>
-<td>The devices as a list of tables: <code>{id, name, room, type, entities}</code> (alias <code>getDevices</code>).</td>
+<td>The devices as a list of tables: <code>{id, name, room, type, entities, facets, props, actions}</code> (alias <code>getDevices</code>).</td>
 </tr>
 <tr>
 <td><code>hometable()</code></td>
@@ -887,6 +899,18 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>ER.hasFacet(dev, facet)</code></td>
 <td>Same as <code>hasFacet(dev, facet)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.facets(dev)</code></td>
+<td>Same as <code>facets(dev)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.props(dev)</code></td>
+<td>Same as <code>props(dev)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.actions(dev)</code></td>
+<td>Same as <code>actions(dev)</code>.</td>
 </tr>
 <tr>
 <td><code>ER.lookup(room, type, name)</code></td>

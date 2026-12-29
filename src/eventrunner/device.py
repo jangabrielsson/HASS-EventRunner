@@ -74,6 +74,10 @@ class Device:
                 return e.entity_id
         return None
 
+    def facets(self) -> list[str]:
+        """The distinct facet names across the device's entities (sorted)."""
+        return sorted({e.facet for e in self.entities if e.facet})
+
     def primary_entity(self) -> str | None:
         """Return the device's primary entity.
 

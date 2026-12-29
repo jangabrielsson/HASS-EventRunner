@@ -637,11 +637,14 @@ motion:breached => blink()
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
 | `entities(dev)` | The entity ids of a device (`entities('device_id=…')`; alias `deviceEntities`). |
 | `hasFacet(dev, facet)` | True when `dev` has an entity providing `facet` (`hasFacet(dev, 'bat')` → battery). |
+| `facets(dev)` | The facet names a device supports as a list (`facets('device_id=…')` → `['bat','temp']`). |
+| `props(dev)` | The readable properties a device supports — generic `value`/`state`/`isOn`/`isOff` plus its facets. |
+| `actions(dev)` | The verbs a device supports (from its primary domain): `['on','off','toggle',…]`. |
 | `entityInfo(entity)` | Table inspecting an entity id: `id`, `domain`, `type`, `device`, `state`, `attributes`, `actions`. |
 | `lookupDevice(room, type, name)` | First device matching the criteria; returns its `device_id=…` (empty criteria match anything). |
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
-| `devices()` | The devices as a list of tables: `{id, name, room, type, entities}` (alias `getDevices`). |
+| `devices()` | The devices as a list of tables: `{id, name, room, type, entities, facets, props, actions}` (alias `getDevices`). |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |
@@ -669,6 +672,9 @@ The HASS/EventRunner introspection functions are grouped under the built-in
 | `ER.entityInfo(entity)` | Same as `entityInfo(entity)`. |
 | `ER.parent(entity)` | Same as `parent(entity)`. |
 | `ER.hasFacet(dev, facet)` | Same as `hasFacet(dev, facet)`. |
+| `ER.facets(dev)` | Same as `facets(dev)`. |
+| `ER.props(dev)` | Same as `props(dev)`. |
+| `ER.actions(dev)` | Same as `actions(dev)`. |
 | `ER.lookup(room, type, name)` | Same as `lookupDevice(room, type, name)`. |
 
 Two kinds of time appear as constants:

@@ -211,3 +211,39 @@ def test_er_namespace_and_renamed_functions():
         assert er.eval("return ER.hasFacet('device_id=dev1', 'bat')") is True
 
     run(main())
+
+
+def test_device_facets():
+    async def main():
+        er = EventRunner()
+        er.backend.register_device("dev1", name="Thermostat")
+        er.backend.register_entity("climate.living", device_id="dev1")
+        er.backend.register_entity("sensor.thermostat_battery", device_id="dev1", device_class="battery")
+        await er.refresh_registry()
+
+        assert er.eval("return facets('device_id=dev1')").array == ["bat", "temp"]
+        assert er.eval("return ER.facets('device_id=dev1')").array == ["bat", "temp"]
+        dev = er.eval("return ER.devices()")[1]
+        assert dev.facets.array == ["bat", "temp"]
+
+    run(main())
+
+
+def test_device_actions_and_props():
+    async def main():
+        er = EventRunner()
+        er.backend.register_device("dev1", name="Light")
+        er.backend.register_entity("light.kitchen", device_id="dev1")
+        er.backend.register_device("dev2", name="Motion")
+        er.backend.register_entity("binary_sensor.motion", device_id="dev2", device_class="motion")
+        await er.refresh_registry()
+
+        # a light has the on/off/toggle verbs and isOn/isOff props
+        assert set(er.eval("return actions('device_id=dev1')").array) == {"on", "off", "toggle", "start", "kill"}
+        assert "isOn" in er.eval("return props('device_id=dev1')").array
+        assert "isOff" in er.eval("return props('device_id=dev1')").array
+        # a motion sensor has no verbs but has the breached prop
+        assert er.eval("return actions('device_id=dev2')").array == []
+        assert "breached" in er.eval("return props('device_id=dev2')").array
+
+    run(main())

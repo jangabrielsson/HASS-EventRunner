@@ -18,12 +18,11 @@ log.yellow('HASS currency: %s', hass.currency)
 -- hometable()
 
 for _,d in ipairs(ER.devices()) do
-  log('%s',d);
-  log.white('%s %s %s', d.name, d.id, ER.type(d.id)); 
+  log.white('%s %s %s', d.name, d.id, ER.type(d.id));
+  log.white('  facets=%s props=%s actions=%s', d.facets, d.props, d.actions);
   for _,e in ipairs(d.entities) do
     local ei = ER.entityInfo(e)
-    --log("E %s", ei)
-    log.white('  Entity: %s %s %s %s', ei.id, ei.type, ei.attributes, ei.actions);
+    log.white('  Entity: %s %s', ei.id, ei.type);
   end
 end 
 
