@@ -691,3 +691,46 @@ def test_async_exception_is_logged(caplog):
     failures = [r for r in caplog.records if "rule 1 failed" in r.getMessage()]
     assert failures
     assert isinstance(failures[0].exc_info[1], ZeroDivisionError)
+
+
+def test_rule_fire_logging(caplog):
+    # A firing rule logs "rule N fired by <event>" at normal verbosity.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        with caplog.at_level(logging.INFO):
+            er.rule("go => log('x')")
+            er.triggerVars.go = 1
+            await settle(er)
+        assert any("rule 1 fired by triggerVar go = 1" in r.message for r in caplog.records)
+
+    run(main())
+
+
+def test_rule_name_verbose_wait_logging(caplog):
+    # %%name gives a label; %%verbose adds the source and wait() logging.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        with caplog.at_level(logging.INFO):
+            er.rule("go == 1 => wait(1); log('x')", name="myRule", verbosity="verbose")
+            er.triggerVars.go = 1
+            await settle(er)
+        msgs = [r.message for r in caplog.records]
+        assert any("rule 1 (myRule) fired by triggerVar go = 1" in m for m in msgs)
+        assert any("rule 1 (myRule) waiting 1s" in m for m in msgs)
+
+    run(main())
+
+
+def test_rule_silent_no_fire_log(caplog):
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        with caplog.at_level(logging.INFO):
+            er.rule("go => log('x')", verbosity="silent")
+            er.triggerVars.go = 1
+            await settle(er)
+        assert not any("fired by" in r.message for r in caplog.records)
+
+    run(main())

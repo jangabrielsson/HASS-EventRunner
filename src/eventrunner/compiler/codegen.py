@@ -831,9 +831,11 @@ def generate_rule(rule: ast.Rule, trigger_vars: frozenset[str]) -> str:
 
     cond = _strip_outer_parens(_expr(rule.cond, tvars, True, locals))
     if cond == "True":
+        lines.append("    env._log_fire(event)")
         lines.extend(_block(action, 1, tvars, True, locals))
     else:
         lines.append(f"    if {cond}:")
+        lines.append("        env._log_fire(event)")
         lines.extend(_block(action, 2, tvars, True, locals))
 
     lines.append("    return None")

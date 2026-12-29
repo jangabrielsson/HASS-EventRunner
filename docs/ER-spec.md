@@ -403,7 +403,13 @@ value of the property.
 A rule may carry a `%%group NAME` directive; `enable(name)` / `disable(name)`
 (from a rule action, or `er.enable_group`/`er.disable_group` from the host)
 toggle every rule in the group. `%%disabled` registers a rule in the disabled
-state.
+state. A `%%name LABEL` gives a rule a log label (``rule 5 (label)``).
+
+Rules are numbered by registration order (`rule.id`). When a rule's condition
+is true the runner logs it, gated by its verbosity: `%%silent` → nothing,
+`%%normal` → `rule N fired by <event>`, `%%verbose` → also the source and each
+`wait(sec)` as `rule N waiting 120s`. The `<event>` is a short description
+(trigger var, device property, custom event, schedule, startup, or manual).
 
 Disabling is **destructive**: it cancels the rule's in-flight `asyncio.Task`s
 (running or `wait`-ing) and every `post(event, time)` it has scheduled into the

@@ -312,6 +312,10 @@ def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -
         if not value:
             raise ValueError(f"directive {prefix}group requires a name")
         opts["group"] = value
+    elif name == "name":
+        if not value:
+            raise ValueError(f"directive {prefix}name requires a label")
+        opts["name"] = value
     elif name in _DIRECTIVES:
         key, val = _DIRECTIVES[name]
         opts[key] = val
@@ -332,7 +336,7 @@ def _read_token(hass: dict[str, Any], base: Path) -> str:
 async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     verbosity = opts.get("verbosity", "normal")
     try:
-        er.rule(source, **opts)
+        rule = er.rule(source, **opts)
     except parser.ParseError as rule_err:
         # No ``=>`` — try a bare expression/statement, evaluated in place.
         try:
@@ -350,7 +354,7 @@ async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
         logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
     else:
         if verbosity != "silent":
-            logger.info("[eventrunner] rule: %s", source)
+            logger.info("[eventrunner] rule %d: %s", rule.id, source)
 
 
 async def run(

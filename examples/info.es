@@ -17,11 +17,11 @@ log.yellow('HASS currency: %s', hass.currency)
 -- show a home table with the installed devices ( <room>.<device>)
 -- hometable()
 
-for _,d in ipairs(devices()) do
+for _,d in ipairs(ER.devices()) do
   log('%s',d);
-  log.white('%s %s %s', d.name, d.id, deviceClass(d.id)); 
+  log.white('%s %s %s', d.name, d.id, ER.type(d.id)); 
   for _,e in ipairs(d.entities) do
-    local ei = entityInfo(e)
+    local ei = ER.entityInfo(e)
     --log("E %s", ei)
     log.white('  Entity: %s %s %s %s', ei.id, ei.type, ei.attributes, ei.actions);
   end

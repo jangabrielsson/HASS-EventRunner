@@ -91,7 +91,8 @@ ignored.
 | `%%catchup` | Fire the next rule's `@` trigger once at load if its time has already passed today. |
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
-| `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule. |
+| `%%name LABEL` | Give the next rule a label, shown in firing logs. |
+| `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule (see below). |
 
 `%%include FILE` loads another rules file as if its lines were typed in place —
 useful for shared libraries or splitting a large file:
@@ -123,7 +124,15 @@ is `er.register_function('name', fn)`.
 `%%verbose` / `%%silent` / `%%normal` set the **internal** logging level of the
 next rule (silent < normal < verbose). `%%silent` suppresses that rule's own
 declaration and lifecycle messages; your own `log(...)` calls and errors still
-print. `%%verbose` is currently a placeholder for extra per-rule diagnostics.
+print. When a rule fires (its condition is true), the runner logs it:
+
+| Level | Log |
+|---|---|
+| `silent` | nothing |
+| `normal` | `rule 5 fired by <event>` |
+| `verbose` | `rule 5 fired by <event>: <source>`, plus each `wait(sec)` as `rule 5 waiting 120s` |
+
+A `%%name LABEL` adds a label: `rule 5 (kitchen light) fired by …`.
 
 Any rule directive can be written with an extra `%` to make it a **file-scoped
 default** (applies to every rule in the file unless overridden):

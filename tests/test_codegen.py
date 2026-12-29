@@ -60,6 +60,9 @@ class FakeEnv:
         # Bare names evaluate to their own name in these round-trip tests.
         return name
 
+    def _log_fire(self, event):
+        pass
+
     def get_trigger(self, name):
         return self._tvars.get(name)
 

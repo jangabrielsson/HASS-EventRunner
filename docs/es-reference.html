@@ -133,8 +133,12 @@ ignored.</p>
 <td>Put the next rule in a named group.</td>
 </tr>
 <tr>
+<td><code>%%name LABEL</code></td>
+<td>Give the next rule a label, shown in firing logs.</td>
+</tr>
+<tr>
 <td><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code></td>
-<td>Internal logging level for the next rule.</td>
+<td>Internal logging level for the next rule (see below).</td>
 </tr>
 </tbody>
 </table>
@@ -160,7 +164,30 @@ is <code>er.register_function('name', fn)</code>.</p>
 <p><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code> set the <strong>internal</strong> logging level of the
 next rule (silent &lt; normal &lt; verbose). <code>%%silent</code> suppresses that rule's own
 declaration and lifecycle messages; your own <code>log(...)</code> calls and errors still
-print. <code>%%verbose</code> is currently a placeholder for extra per-rule diagnostics.</p>
+print. When a rule fires (its condition is true), the runner logs it:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Log</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>silent</code></td>
+<td>nothing</td>
+</tr>
+<tr>
+<td><code>normal</code></td>
+<td><code>rule 5 fired by &lt;event&gt;</code></td>
+</tr>
+<tr>
+<td><code>verbose</code></td>
+<td><code>rule 5 fired by &lt;event&gt;: &lt;source&gt;</code>, plus each <code>wait(sec)</code> as <code>rule 5 waiting 120s</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <code>%%name LABEL</code> adds a label: <code>rule 5 (kitchen light) fired by …</code>.</p>
 <p>Any rule directive can be written with an extra <code>%</code> to make it a <strong>file-scoped
 default</strong> (applies to every rule in the file unless overridden):</p>
 <pre><code class="language-text">%%%silent             -- every rule in this file defaults to silent

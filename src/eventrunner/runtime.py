@@ -113,6 +113,35 @@ def _head_has_call(node: Any) -> bool:
     return False
 
 
+def _rule_tag(rule: "Rule") -> str:
+    """A short log label for a rule: ``rule 5`` or ``rule 5 (name)``."""
+    return f"rule {rule.id}" + (f" ({rule.name})" if rule.name else "")
+
+
+def _describe_event(event: Event | None) -> str:
+    """A one-line description of the event that triggered a rule."""
+    if event is None:
+        return "(manual)"
+    et = event.event_type
+    if et == _TriggerVarEvent:
+        return f"triggerVar {event.data.get('name')} = {event.data.get('value')!r}"
+    if et == "__local_var__":
+        return f"$var {event.data.get('name')} = {event.data.get('value')!r}"
+    if et == "device":
+        return f"{event.data.get('id')}:{event.data.get('property')}"
+    if et == "startup":
+        return "#startup"
+    if et == "daily":
+        return "@daily (catchup)" if event.data.get("catchup") else "@daily"
+    if et == "interval":
+        return f"@@{event.data.get('seconds')}"
+    if et == "between":
+        return "window"
+    if et == "truefor":
+        return "trueFor"
+    return f"#{et}"
+
+
 class _ERNamespace:
     """The ``ER`` introspection namespace (devices, entities, hass, version, …)."""
 
@@ -231,7 +260,23 @@ class Env:
         return self.runner.make_hometable()
 
     async def sleep(self, seconds: float) -> None:
+        rule = _current_rule.get()
+        if rule is not None and rule.verbosity == "verbose":
+            ts = format_now(self.runner.backend.now())
+            logger.info("%s: %s waiting %ss", ts, _rule_tag(rule), seconds)
         await self.runner.backend.sleep(seconds)
+
+    def _log_fire(self, event: Event | None) -> None:
+        """Log a rule firing (condition true) — gated by the rule's verbosity."""
+        rule = _current_rule.get()
+        if rule is None or rule.verbosity == "silent":
+            return
+        ts = format_now(self.runner.backend.now())
+        desc = _describe_event(event)
+        if rule.verbosity == "verbose":
+            logger.info("%s: %s fired by %s: %s", ts, _rule_tag(rule), desc, rule.source)
+        else:
+            logger.info("%s: %s fired by %s", ts, _rule_tag(rule), desc)
 
     def match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
         return self.runner._match_event(event, name, fields)
@@ -446,6 +491,7 @@ class Rule:
         source: str,
         group: str | None = None,
         verbosity: str = "normal",
+        name: str | None = None,
         start_at_load: bool = False,
         disabled: bool = False,
         single: bool = False,
@@ -455,6 +501,7 @@ class Rule:
         self.source = source
         self.group = group
         self.verbosity = verbosity
+        self.name = name
         self.start_at_load = start_at_load
         self.id = 0  # assigned at registration
         self.result: Any = None
@@ -717,6 +764,7 @@ class EventRunner:
             self, fn, source,
             group=opts.get("group"),
             verbosity=opts.get("verbosity", "normal"),
+            name=opts.get("name"),
             start_at_load=start,
             disabled=opts.get("disabled", False),
             single=single,
@@ -744,7 +792,7 @@ class EventRunner:
                     self._schedule_daily_expr(rule, t)
                 if opts.get("catchup") and any(self._daily_passed(t) for t in name):
                     self._catchup_rules.add(rule.id)
-                    rule.fire(None)  # catch up a missed firing
+                    rule.fire(Event("daily", {"catchup": True}))  # catch up a missed firing
             elif kind == "interval":
                 seconds = self._const(name)
                 if seconds is not None:
@@ -762,7 +810,7 @@ class EventRunner:
         """Evaluate all ``start``-flagged rules once (the ER7 ``.start()`` pattern)."""
         for rule in self._rules:
             if rule.start_at_load:
-                rule.start()
+                rule.start(Event("startup", {}))
 
     def enable_group(self, name: str) -> None:
         for rule in self.get_group(name):
@@ -1688,7 +1736,7 @@ class EventRunner:
         )
 
     def _fire_daily_expr(self, rule: Rule, expr: ast.Expr) -> None:
-        rule.fire(None)
+        rule.fire(Event("daily", {}))
         self._schedule_daily_expr(rule, expr)
 
     def _daily_deadline(self, expr: ast.Expr, now: float) -> float | None:
@@ -1745,7 +1793,7 @@ class EventRunner:
         self._schedule(seconds, lambda: self._fire_interval(rule, seconds))
 
     def _fire_interval(self, rule: Rule, seconds: float) -> None:
-        rule.fire(None)
+        rule.fire(Event("interval", {"seconds": seconds}))
         self._schedule_interval(rule, seconds)
 
     def _schedule_between(self, rule: Rule, start: float, stop: float) -> None:
@@ -1757,7 +1805,7 @@ class EventRunner:
         self._schedule(delay, lambda: self._fire_between(rule, start, stop))
 
     def _fire_between(self, rule: Rule, start: float, stop: float) -> None:
-        rule.fire(None)
+        rule.fire(Event("between", {"start": start, "stop": stop}))
         self._schedule_between(rule, start, stop)
 
     def _in_window(self, now: int, start: float, stop: float) -> bool:
@@ -1805,7 +1853,7 @@ class EventRunner:
         state["resume"] = True
         token = _current_truefor.set(state)
         try:
-            if rule.fire(None) is None:
+            if rule.fire(Event("truefor", {})) is None:
                 state["resume"] = False  # disabled — don't leave a stale resume flag
         finally:
             _current_truefor.reset(token)
