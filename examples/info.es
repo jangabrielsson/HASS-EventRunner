@@ -17,7 +17,7 @@ log.yellow('HASS currency: %s', hass.currency)
 -- show a home table with the installed devices ( <room>.<device>)
 -- hometable()
 
-for _,d in ipairs(getDevices()) do
+for _,d in ipairs(devices()) do
   log('%s',d);
   log.white('%s %s %s', d.name, d.id, deviceClass(d.id)); 
   for _,e in ipairs(d.entities) do

@@ -625,12 +625,13 @@ motion:breached => blink()
 | `date(spec)` | Cron guard, `"min hour day month wday"`. |
 | `day(s)` / `month(s)` / `wday(s)` | Cron guards on one field (§11). |
 | `deviceClass(dev)` | The device's class string (e.g. `"light"`). |
-| `deviceEntities(dev)` | The entity ids of a device (`deviceEntities('device_id=…')`). |
+| `entities(dev)` | The entity ids of a device (`entities('device_id=…')`; alias `deviceEntities`). |
+| `hasFacet(dev, facet)` | True when `dev` has an entity providing `facet` (`hasFacet(dev, 'bat')` → battery). |
 | `entityInfo(entity)` | Table inspecting an entity id: `id`, `domain`, `type`, `device`, `state`, `attributes`, `actions`. |
 | `lookupDevice(room, type, name)` | First device matching the criteria; returns its `device_id=…` (empty criteria match anything). |
 | `parent(entity)` | The `device_id=…` an entity belongs to, or `nil`. |
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
-| `getDevices()` | The devices as a list of tables: `{id, name, room, type, entities}`. |
+| `devices()` | The devices as a list of tables: `{id, name, room, type, entities}` (alias `getDevices`). |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |
@@ -642,6 +643,23 @@ motion:breached => blink()
 | `table(array, hash)` | Build a table. |
 | `math.abs/max/min/floor/ceil/sqrt` | Math helpers. |
 | `json.encode(v)` / `json.decode(s)` | JSON round-trip. |
+
+### The `ER` namespace
+
+The HASS/EventRunner introspection functions are grouped under the built-in
+`ER` table:
+
+| Member | Meaning |
+|---|---|
+| `ER.version` | The EventRunner version string. |
+| `ER.hass` | The `hassInfo()` table. |
+| `ER.devices()` | Same as `devices()`. |
+| `ER.type(dev)` | Same as `deviceClass(dev)`. |
+| `ER.entities(dev)` | Same as `entities(dev)`. |
+| `ER.entityInfo(entity)` | Same as `entityInfo(entity)`. |
+| `ER.parent(entity)` | Same as `parent(entity)`. |
+| `ER.hasFacet(dev, facet)` | Same as `hasFacet(dev, facet)`. |
+| `ER.lookup(room, type, name)` | Same as `lookupDevice(room, type, name)`. |
 
 Two kinds of time appear as constants:
 

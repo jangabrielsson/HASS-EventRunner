@@ -343,6 +343,13 @@ Time and introspection helpers (available as bare calls):
   `"light"`, `"sensor_temperature"`), or `nil` if unknown.
 - `parent(entity)` → the `device_id=…` the entity belongs to, or `nil` if the
   entity is orphaned or not an entity.
+- `devices()` / `entities(dev)` / `entityInfo(entity)` / `hasFacet(dev, facet)` /
+  `lookupDevice(room, type, name)` / `hassInfo()` — the HASS/device introspection
+  helpers (`hasFacet(dev, 'bat')` is true when the device has a battery entity).
+- The same introspection is grouped under the built-in **`ER`** namespace:
+  `ER.version`, `ER.hass`, `ER.devices()`, `ER.type(dev)`, `ER.entities(dev)`,
+  `ER.entityInfo(entity)`, `ER.parent(entity)`, `ER.hasFacet(dev, facet)`,
+  `ER.lookup(room, type, name)`.
 - `date("min hour day month wday")` → a cron guard (ER7 `dateTest`): boolean
   test on the current time. Conveniences `day(s)`, `month(s)`, `wday(s)` fill
   the leading `*` fields. Fields support `*`, ranges (`8-17`, wrapping

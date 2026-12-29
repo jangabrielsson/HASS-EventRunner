@@ -741,8 +741,12 @@ motion:breached =&gt; blink()
 <td>The device's class string (e.g. <code>"light"</code>).</td>
 </tr>
 <tr>
-<td><code>deviceEntities(dev)</code></td>
-<td>The entity ids of a device (<code>deviceEntities('device_id=…')</code>).</td>
+<td><code>entities(dev)</code></td>
+<td>The entity ids of a device (<code>entities('device_id=…')</code>; alias <code>deviceEntities</code>).</td>
+</tr>
+<tr>
+<td><code>hasFacet(dev, facet)</code></td>
+<td>True when <code>dev</code> has an entity providing <code>facet</code> (<code>hasFacet(dev, 'bat')</code> → battery).</td>
 </tr>
 <tr>
 <td><code>entityInfo(entity)</code></td>
@@ -761,8 +765,8 @@ motion:breached =&gt; blink()
 <td>Logs the device table — <code>name id room</code>; <code>listdevices(true)</code> also logs each entity (<code>entity_id type [facet]</code>).</td>
 </tr>
 <tr>
-<td><code>getDevices()</code></td>
-<td>The devices as a list of tables: <code>{id, name, room, type, entities}</code>.</td>
+<td><code>devices()</code></td>
+<td>The devices as a list of tables: <code>{id, name, room, type, entities}</code> (alias <code>getDevices</code>).</td>
 </tr>
 <tr>
 <td><code>hometable()</code></td>
@@ -807,6 +811,55 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>json.encode(v)</code> / <code>json.decode(s)</code></td>
 <td>JSON round-trip.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-er-namespace">The <code>ER</code> namespace</h3>
+<p>The HASS/EventRunner introspection functions are grouped under the built-in
+<code>ER</code> table:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ER.version</code></td>
+<td>The EventRunner version string.</td>
+</tr>
+<tr>
+<td><code>ER.hass</code></td>
+<td>The <code>hassInfo()</code> table.</td>
+</tr>
+<tr>
+<td><code>ER.devices()</code></td>
+<td>Same as <code>devices()</code>.</td>
+</tr>
+<tr>
+<td><code>ER.type(dev)</code></td>
+<td>Same as <code>deviceClass(dev)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.entities(dev)</code></td>
+<td>Same as <code>entities(dev)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.entityInfo(entity)</code></td>
+<td>Same as <code>entityInfo(entity)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.parent(entity)</code></td>
+<td>Same as <code>parent(entity)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.hasFacet(dev, facet)</code></td>
+<td>Same as <code>hasFacet(dev, facet)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.lookup(room, type, name)</code></td>
+<td>Same as <code>lookupDevice(room, type, name)</code>.</td>
 </tr>
 </tbody>
 </table>

@@ -19,6 +19,7 @@ import zoneinfo as _zoneinfo
 from datetime import date, timedelta
 from typing import Any, Callable
 
+from . import __version__ as _VERSION
 from .builtins import BREAK
 from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
@@ -112,6 +113,42 @@ def _head_has_call(node: Any) -> bool:
     return False
 
 
+class _ERNamespace:
+    """The ``ER`` introspection namespace (devices, entities, hass, version, …)."""
+
+    def __init__(self, runner: "EventRunner"):
+        object.__setattr__(self, "_runner", runner)
+
+    @property
+    def version(self) -> str:
+        return _VERSION
+
+    @property
+    def hass(self) -> Table:
+        return self._runner.hass_info()
+
+    def devices(self) -> Table:
+        return self._runner.get_devices()
+
+    def type(self, device: Any) -> str | None:
+        return self._runner._device_class(device)
+
+    def entities(self, device: Any) -> Table:
+        return self._runner.entities_of(device)
+
+    def entityInfo(self, entity: Any) -> Table:
+        return self._runner.entity_info(entity)
+
+    def parent(self, entity: Any) -> str | None:
+        return self._runner._parent(entity)
+
+    def hasFacet(self, device: Any, facet: str) -> bool:
+        return self._runner.has_facet(device, facet)
+
+    def lookup(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
+        return self._runner.lookup_device(room, type_, name)
+
+
 class Env:
     """The runtime context exposed to compiled rule functions as ``env``.
 
@@ -121,6 +158,7 @@ class Env:
 
     def __init__(self, runner: "EventRunner"):
         object.__setattr__(self, "runner", runner)
+        object.__setattr__(self, "ER", _ERNamespace(runner))
 
     def __setattr__(self, name: str, value: Any) -> None:
         self.runner._script_vars[name] = value
@@ -269,7 +307,11 @@ class Env:
         return self.runner._parent(entity)
 
     def deviceEntities(self, device: Any) -> Table:
-        """The entity ids of a device as a list (``deviceEntities('device_id=…')``)."""
+        """Alias for :meth:`entities` (the entity ids of a device)."""
+        return self.entities(device)
+
+    def entities(self, device: Any) -> Table:
+        """The entity ids of a device as a list (``entities('device_id=…')``)."""
         return self.runner.entities_of(device)
 
     def entityInfo(self, entity: Any) -> Table:
@@ -278,8 +320,17 @@ class Env:
         return self.runner.entity_info(entity)
 
     def getDevices(self) -> Table:
+        """Alias for :meth:`devices` (all devices as a list of tables)."""
+        return self.devices()
+
+    def devices(self) -> Table:
         """All devices as a list of tables: ``{id, name, room, type, entities}``."""
         return self.runner.get_devices()
+
+    def hasFacet(self, device: Any, facet: str) -> bool:
+        """True when ``device`` has an entity providing ``facet``
+        (``hasFacet(dev, 'bat')`` → it has a battery)."""
+        return self.runner.has_facet(device, facet)
 
     def lookupDevice(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
         """Find a device by room / entity type / name; return its ``device_id=…``.
@@ -294,21 +345,8 @@ class Env:
         return self.runner._hass_config.get("version")
 
     def hassInfo(self) -> Table:
-        """The HASS instance config as a table (``version``, ``name``, ``timezone``,
-        ``latitude``/``longitude``/``elevation``, ``currency``)."""
-        cfg = self.runner._hass_config
-        return Table(
-            [],
-            {
-                "version": cfg.get("version"),
-                "name": cfg.get("location_name"),
-                "timezone": cfg.get("time_zone"),
-                "latitude": cfg.get("latitude"),
-                "longitude": cfg.get("longitude"),
-                "elevation": cfg.get("elevation"),
-                "currency": cfg.get("currency"),
-            },
-        )
+        """The HASS instance config as a table (see :meth:`ER.hass`)."""
+        return self.runner.hass_info()
 
     def exit(self, code: int = 0) -> None:
         """Terminate the run with an exit code (``exit(0)`` / ``exit(1)``)."""
@@ -882,6 +920,29 @@ class EventRunner:
         if dev is None:
             return Table()
         return Table([e.entity_id for e in dev.entities])
+
+    def has_facet(self, device: Any, facet: str) -> bool:
+        """True when ``device`` has an entity providing ``facet``
+        (``hasFacet(dev, 'bat')`` → it has a battery)."""
+        dev = self._resolve_device(device) if isinstance(device, str) else None
+        return dev is not None and dev.facet_entity(facet) is not None
+
+    def hass_info(self) -> Table:
+        """The HASS instance config as a table (``version``, ``name``, ``timezone``,
+        ``latitude``/``longitude``/``elevation``, ``currency``)."""
+        cfg = self._hass_config
+        return Table(
+            [],
+            {
+                "version": cfg.get("version"),
+                "name": cfg.get("location_name"),
+                "timezone": cfg.get("time_zone"),
+                "latitude": cfg.get("latitude"),
+                "longitude": cfg.get("longitude"),
+                "elevation": cfg.get("elevation"),
+                "currency": cfg.get("currency"),
+            },
+        )
 
     def get_devices(self) -> Table:
         """All devices as a list of tables: ``{id, name, room, type, entities}``."""

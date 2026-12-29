@@ -179,3 +179,35 @@ def test_get_devices():
         assert first.entities.array == ["light.kitchen"]
 
     run(main())
+
+
+def test_er_namespace_and_renamed_functions():
+    async def main():
+        er = EventRunner()
+        er.backend.register_device("dev1", name="Thermostat")
+        er.backend.register_entity("climate.living", device_id="dev1")
+        er.backend.register_entity("sensor.thermostat_battery", device_id="dev1", device_class="battery")
+        await er.refresh_registry()
+
+        # renamed flat functions
+        assert len(er.eval("return devices()").array) == 1
+        assert er.eval("return entities('device_id=dev1')").array == [
+            "climate.living", "sensor.thermostat_battery"
+        ]
+        assert er.eval("return hasFacet('device_id=dev1', 'bat')") is True
+        assert er.eval("return hasFacet('device_id=dev1', 'temp')") is True
+        assert er.eval("return hasFacet('device_id=dev1', 'breached')") is False
+
+        # ER namespace
+        assert isinstance(er.eval("return ER.version"), str)
+        assert er.eval("return ER.hass.name") == "Home"
+        assert len(er.eval("return ER.devices()").array) == 1
+        assert er.eval("return ER.type('device_id=dev1')") == "climate"
+        assert er.eval("return ER.entities('device_id=dev1')").array == [
+            "climate.living", "sensor.thermostat_battery"
+        ]
+        assert er.eval("return ER.entityInfo('climate.living').domain") == "climate"
+        assert er.eval("return ER.parent('climate.living')") == "device_id=dev1"
+        assert er.eval("return ER.hasFacet('device_id=dev1', 'bat')") is True
+
+    run(main())

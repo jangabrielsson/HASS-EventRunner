@@ -504,6 +504,13 @@ through the device + facet model.</p>
   <code>"light"</code>, <code>"sensor_temperature"</code>), or <code>nil</code> if unknown.</li>
 <li><code>parent(entity)</code> → the <code>device_id=…</code> the entity belongs to, or <code>nil</code> if the
   entity is orphaned or not an entity.</li>
+<li><code>devices()</code> / <code>entities(dev)</code> / <code>entityInfo(entity)</code> / <code>hasFacet(dev, facet)</code> /
+  <code>lookupDevice(room, type, name)</code> / <code>hassInfo()</code> — the HASS/device introspection
+  helpers (<code>hasFacet(dev, 'bat')</code> is true when the device has a battery entity).</li>
+<li>The same introspection is grouped under the built-in <strong><code>ER</code></strong> namespace:
+  <code>ER.version</code>, <code>ER.hass</code>, <code>ER.devices()</code>, <code>ER.type(dev)</code>, <code>ER.entities(dev)</code>,
+  <code>ER.entityInfo(entity)</code>, <code>ER.parent(entity)</code>, <code>ER.hasFacet(dev, facet)</code>,
+  <code>ER.lookup(room, type, name)</code>.</li>
 <li><code>date("min hour day month wday")</code> → a cron guard (ER7 <code>dateTest</code>): boolean
   test on the current time. Conveniences <code>day(s)</code>, <code>month(s)</code>, <code>wday(s)</code> fill
   the leading <code>*</code> fields. Fields support <code>*</code>, ranges (<code>8-17</code>, wrapping
