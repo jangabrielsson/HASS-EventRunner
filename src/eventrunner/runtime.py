@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 
 from . import __version__ as _VERSION
-from .builtins import BREAK
+from .builtins import BREAK, colorize
 from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
 from .device import Device, DeviceTable, device_id, facet_property, to_identifier
@@ -263,7 +263,8 @@ class Env:
         rule = _current_rule.get()
         if rule is not None and rule.verbosity == "verbose":
             ts = format_now(self.runner.backend.now())
-            logger.info("%s: %s waiting %ss", ts, _rule_tag(rule), seconds)
+            msg = colorize(rule.logcolor, f"{_rule_tag(rule)} waiting {seconds}s")
+            logger.info("%s: %s", ts, msg)
         await self.runner.backend.sleep(seconds)
 
     def _log_fire(self, event: Event | None) -> None:
@@ -274,9 +275,10 @@ class Env:
         ts = format_now(self.runner.backend.now())
         desc = _describe_event(event)
         if rule.verbosity == "verbose":
-            logger.info("%s: %s fired by %s: %s", ts, _rule_tag(rule), desc, rule.source)
+            msg = f"{_rule_tag(rule)} fired by {desc}: {rule.source}"
         else:
-            logger.info("%s: %s fired by %s", ts, _rule_tag(rule), desc)
+            msg = f"{_rule_tag(rule)} fired by {desc}"
+        logger.info("%s: %s", ts, colorize(rule.logcolor, msg))
 
     def match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
         return self.runner._match_event(event, name, fields)
@@ -492,6 +494,7 @@ class Rule:
         group: str | None = None,
         verbosity: str = "normal",
         name: str | None = None,
+        logcolor: str | None = None,
         start_at_load: bool = False,
         disabled: bool = False,
         single: bool = False,
@@ -502,6 +505,7 @@ class Rule:
         self.group = group
         self.verbosity = verbosity
         self.name = name
+        self.logcolor = logcolor
         self.start_at_load = start_at_load
         self.id = 0  # assigned at registration
         self.result: Any = None
@@ -765,6 +769,7 @@ class EventRunner:
             group=opts.get("group"),
             verbosity=opts.get("verbosity", "normal"),
             name=opts.get("name"),
+            logcolor=opts.get("logcolor"),
             start_at_load=start,
             disabled=opts.get("disabled", False),
             single=single,

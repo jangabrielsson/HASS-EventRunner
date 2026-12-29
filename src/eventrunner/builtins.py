@@ -66,6 +66,14 @@ _ANSI_COLORS = {
 _RESET = "\033[0m"
 
 
+def colorize(color: str | None, text: str) -> str:
+    """Wrap ``text`` in an ANSI color (a name like ``'blue'``, or ``None``)."""
+    code = _ANSI_COLORS.get(color) if color else None
+    if code is None:
+        return text
+    return f"\033[{code}m{text}{_RESET}"
+
+
 class _Log:
     """Callable ``log`` object: ``log(...)`` plain, ``log.<color>(...)`` colored."""
 

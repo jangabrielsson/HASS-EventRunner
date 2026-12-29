@@ -734,3 +734,17 @@ def test_rule_silent_no_fire_log(caplog):
         assert not any("fired by" in r.message for r in caplog.records)
 
     run(main())
+
+
+def test_rule_fire_log_color(caplog):
+    # %%logcolor wraps the firing line in the ANSI color code.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        with caplog.at_level(logging.INFO):
+            er.rule("go => log('x')", logcolor="blue")
+            er.triggerVars.go = 1
+            await settle(er)
+        assert any("\033[34m" in r.message for r in caplog.records)
+
+    run(main())

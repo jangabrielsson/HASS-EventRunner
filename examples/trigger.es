@@ -2,6 +2,7 @@
 %%clock:2026-12-20T07:00:00 
 --%%speed:instant
 --%%exit:40d
+%%%logcolor:blue
 
 %%silent
 HT = {

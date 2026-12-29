@@ -316,6 +316,10 @@ def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -
         if not value:
             raise ValueError(f"directive {prefix}name requires a label")
         opts["name"] = value
+    elif name == "logcolor":
+        if not value:
+            raise ValueError(f"directive {prefix}logcolor requires a color")
+        opts["logcolor"] = value
     elif name in _DIRECTIVES:
         key, val = _DIRECTIVES[name]
         opts[key] = val

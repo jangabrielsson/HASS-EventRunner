@@ -92,6 +92,7 @@ ignored.
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
 | `%%name LABEL` | Give the next rule a label, shown in firing logs. |
+| `%%logcolor COLOR` | Color the rule's firing/wait logs (e.g. `blue`, `yellow`). |
 | `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule (see below). |
 
 `%%include FILE` loads another rules file as if its lines were typed in place —

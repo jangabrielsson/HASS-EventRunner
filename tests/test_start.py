@@ -97,6 +97,13 @@ def test_read_rules_name_directive(tmp_path):
     assert rules == [("motion:breached => light:on", {"name": "kitchen light"})]
 
 
+def test_read_rules_logcolor_directive(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%logcolor blue\nmotion:breached => light:on\n")
+    rules = read_rules(f).rules
+    assert rules == [("motion:breached => light:on", {"logcolor": "blue"})]
+
+
 def test_read_rules_column0_closing_brace(tmp_path):
     # A closing } at column 0 continues the open table instead of starting a
     # new rule — the Python/C style is accepted, not just the indented form.
