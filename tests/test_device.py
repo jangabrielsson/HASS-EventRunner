@@ -79,6 +79,46 @@ def test_media_player_is_primary_over_switches():
     run(main())
 
 
+def test_light_is_primary_over_generic_sensors():
+    # A Shelly light exposes a light entity plus generic sensors (power, energy,
+    # uptime) with no device_class; the light must be primary so :on/:off target
+    # turn_on/turn_off, not the sensors.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("shelly", name="Shelly Vintage")
+        b.register_entity("sensor.shelly_power", device_id="shelly")
+        b.register_entity("sensor.shelly_energy", device_id="shelly")
+        b.register_entity("sensor.shelly_uptime", device_id="shelly")
+        b.register_entity("light.shelly_bulb", device_id="shelly")  # registered last
+        await er.refresh_registry()
+
+        dev = er.device("shellyVintage")
+        assert dev.primary_entity() == "light.shelly_bulb"
+        assert dev.primary_type() == "light"
+
+    run(main())
+
+
+def test_light_is_primary_over_scenes():
+    # A scene-group device has scene + select + light entities; the light is
+    # primary (a scene has turn_on but no turn_off, so verbs must not hit it).
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("stars", name="Stars")
+        b.register_entity("scene.stars_rest", device_id="stars")
+        b.register_entity("select.stars_scene", device_id="stars")
+        b.register_entity("light.stars", device_id="stars")
+        await er.refresh_registry()
+
+        dev = er.device("stars")
+        assert dev.primary_entity() == "light.stars"
+        assert dev.primary_type() == "light"
+
+    run(main())
+
+
 def test_to_identifier():
     assert to_identifier("Outdoor sensor") == "outdoorSensor"
     assert to_identifier("Virtual Device 2") == "virtualDevice2"

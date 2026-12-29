@@ -183,6 +183,16 @@ DOMAIN_FACET: dict[str, str] = {
     "binary_sensor": "breached",
 }
 
+# Domains whose entity controls the device. When a device groups both a
+# controllable entity (light/switch/…) and passive sensor entities — which all
+# map to the ``value`` facet — the controllable one is the primary entity.
+# Auxiliary-but-callable domains (scene/select/script/number) are deliberately
+# excluded: they can be activated but are not the device's primary value.
+CONTROLLABLE_DOMAINS: frozenset[str] = frozenset({
+    "light", "switch", "fan", "siren", "media_player", "cover", "lock",
+    "valve", "climate", "water_heater", "vacuum", "humidifier",
+})
+
 # facet -> the EventRunner property to read from the facet's entity.
 # Most facets are aliases for the entity's primary value; a few are derived.
 FACET_PROPERTY: dict[str, str] = {

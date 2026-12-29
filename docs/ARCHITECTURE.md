@@ -113,7 +113,10 @@ resolve in `_resolve_device` / `_resolve_entities`:
 
 `_target_entities` maps a device to its concrete entity: a `:prop` read/write
 uses the entity whose **facet** matches that property (`:bat` → battery), else
-the **primary** entity; a verb acts on the primary entity.
+the **primary** entity; a verb acts on the primary entity. The primary entity is
+the device's **controllable** entity (light/switch/fan/…) when present, else any
+`value`-facet entity (a pure sensor), else the first entity — so a Shelly light
+with generic power/energy sensors still resolves `:on` to the light.
 
 `device.py` builds the `DeviceTable` once at `refresh_registry()`:
 `_by_id` (device id → device) and `_names` (auto-name → device id) are hashes;

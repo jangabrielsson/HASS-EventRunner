@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .props import (
+    CONTROLLABLE_DOMAINS,
     DOMAIN_FACET,
     FACET_PROPERTY,
     FACET_TABLE,
@@ -74,7 +75,15 @@ class Device:
         return None
 
     def primary_entity(self) -> str | None:
-        """Return the device's primary entity (the ``value`` facet, else the first)."""
+        """Return the device's primary entity.
+
+        Prefer a controllable entity (light/switch/fan/…) over a passive sensor
+        when several share the ``value`` facet; fall back to any ``value`` facet,
+        then to the first entity.
+        """
+        for e in self.entities:
+            if e.domain in CONTROLLABLE_DOMAINS:
+                return e.entity_id
         for e in self.entities:
             if e.facet == "value":
                 return e.entity_id
