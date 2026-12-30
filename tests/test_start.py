@@ -7,6 +7,7 @@ import pytest
 
 pytest.importorskip("websockets")
 
+import eventrunner.app as app
 from eventrunner.app import _import_callable, _offline_clock, _register, _speed_scale, read_rules
 from eventrunner.clock import real_local_epoch
 from eventrunner.runtime import EventRunner
@@ -466,5 +467,20 @@ def test_shutdown_disconnects_backend():
         er.backend.disconnect = spy  # type: ignore[method-assign]
         await er.shutdown()
         assert disconnected == [True]
+
+    run(main())
+
+
+def test_run_rules_flag_is_cwd_relative(tmp_path, monkeypatch):
+    # --rules on the command line is relative to the CWD, not the config dir.
+    async def main():
+        (tmp_path / "conf").mkdir()
+        (tmp_path / "conf" / "eventrunner.toml").write_text(
+            '[hass]\nurl = "ws://localhost:8123/api/websocket"\n\n'
+            '[runner]\nrules_file = "nope.es"\n'
+        )
+        (tmp_path / "rules.es").write_text("%%exit 0\nlog('ok')\n")
+        monkeypatch.chdir(tmp_path)
+        await app.run("conf/eventrunner.toml", offline=True, rules="rules.es")
 
     run(main())

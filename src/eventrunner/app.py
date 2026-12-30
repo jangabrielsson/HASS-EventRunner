@@ -429,6 +429,9 @@ async def run(
         hass_cfg["token_file"] = token_file  # resolved against the config dir
     if rules is not None:
         runner_cfg["rules_file"] = rules
+        rules_from_cli = True
+    else:
+        rules_from_cli = False
 
     # Optional user override of the :prop -> HASS mapping (see props.py).
     props_file = runner_cfg.get("props_file")
@@ -440,7 +443,9 @@ async def run(
     # Read the rules file up front: its header may set clock/speed.
     rules_file = runner_cfg.get("rules_file", "rules.es")
     rules_path = Path(rules_file)
-    if not rules_path.is_absolute():
+    # A ``--rules`` path on the command line is relative to the CWD; a
+    # ``rules_file`` from the config is relative to the config directory.
+    if not rules_path.is_absolute() and not rules_from_cli:
         rules_path = base / rules_path
     parsed = read_rules(rules_path)
 
