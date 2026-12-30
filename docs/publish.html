@@ -1,0 +1,224 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Publishing EventRunner</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="publishing-eventrunner">Publishing EventRunner</h1>
+<h2 id="the-model-a-container-app-not-a-hass-integration">The model: a container app, not a HASS integration</h2>
+<p>EventRunner runs user-authored EventScript — arbitrary loops, recursion,
+<code>eval(...)</code>, and the Python FFI (<code>%%python name=module.attr</code>). Running that
+inside Home Assistant <strong>core</strong> would let a buggy rule hang or crash Home
+Assistant itself.</p>
+<p>So EventRunner ships as a <strong>separate container</strong> that talks to HASS only over
+the WebSocket API, using a long-lived access token:</p>
+<pre><code>┌──────────────┐   ws://…/api/websocket    ┌─────────────────────┐
+│ HASS core    │ ◄──────────────────────── │ EventRunner container│
+│ (port 8123)  │         access token      │  eventrunner-cli     │
+└──────────────┘                          │  run eventrunner.toml│
+                                          └─────────────────────┘
+</code></pre>
+<p>An infinite loop (<code>while true do end</code>) then hangs only the EventRunner
+container — HASS core keeps running — and EventRunner can be restarted on its
+own. HASS core is untouched: no custom component, no integration.</p>
+<h2 id="distribution-targets">Distribution targets</h2>
+<ol>
+<li><strong>HASS add-on</strong> (HAOS / Supervised) — a Supervisor-managed container with a
+   config page in the HASS UI. <em>Recommended.</em></li>
+<li><strong>Standalone container</strong> (docker-compose) — for HASS Container / Core
+   installs that don't have the Supervisor.</li>
+</ol>
+<h2 id="current-state">Current state</h2>
+<ul>
+<li><code>eventrunner-cli</code> is on PyPI (<code>pip install eventrunner-cli</code>).</li>
+<li><code>eventrunner-cli run CONFIG.toml</code> connects to HASS over WebSocket and runs
+  until interrupted.</li>
+<li>Config lives in <code>eventrunner.toml</code>:</li>
+<li><code>[hass]</code> — <code>url</code>, <code>token</code> / <code>token_file</code></li>
+<li><code>[runner]</code> — <code>rules_file</code>, <code>vars_file</code>, <code>props_file</code>, <code>clock</code>, <code>speed</code></li>
+<li><code>[location]</code> — <code>latitude</code> / <code>longitude</code> (for sunrise/sunset)</li>
+</ul>
+<h2 id="readiness-checklist">Readiness checklist</h2>
+<ul>
+<li>[ ] <strong>Dockerfile</strong> — <code>python:3.11-slim</code>, <code>pip install eventrunner-cli</code>.</li>
+<li>[ ] <strong>HASS add-on manifest</strong> — <code>config.yaml</code> + <code>run.sh</code> + <code>Dockerfile</code>.</li>
+<li>[ ] <strong>docker-compose example</strong> — the standalone route.</li>
+<li>[ ] <strong>Config/rules template</strong> — a ready <code>eventrunner.toml</code> + <code>rules.es</code> skeleton.</li>
+<li>[ ] <strong>Token via env var</strong> — read the token from <code>SUPERVISOR_TOKEN</code> (what the
+      add-on provides) or a plain env var, not only <code>token_file</code>.</li>
+<li>[ ] <strong>SIGTERM handling</strong> — flush <code>vars_file</code> and disconnect cleanly on
+      SIGTERM. <code>app.run</code> currently catches only <code>KeyboardInterrupt</code>/SIGINT; a
+      container stop (SIGTERM) skips that cleanup.</li>
+<li>[ ] <em>(future)</em> <strong>runaway-rule watchdog</strong> — a per-rule time budget so an
+      infinite loop wedges neither HASS <em>nor</em> the EventRunner container.</li>
+</ul>
+<h2 id="steps">Steps</h2>
+<h3 id="1-publish-to-pypi">1. Publish to PyPI</h3>
+<p>Already done — <code>eventrunner-cli</code> is on PyPI. The container installs from it, so
+a release is just <code>pip install eventrunner-cli==&lt;version&gt;</code>.</p>
+<h3 id="2-dockerfile-shared-by-both-routes">2. Dockerfile (shared by both routes)</h3>
+<pre><code class="language-dockerfile">FROM python:3.11-slim
+RUN pip install --no-cache-dir eventrunner-cli
+WORKDIR /config
+ENTRYPOINT [&quot;eventrunner-cli&quot;]
+</code></pre>
+<h3 id="3-hass-add-on--app">3. HASS add-on / app</h3>
+<p>A separate repo (<code>hassio-addon-eventrunner</code>), standard Supervisor app layout.
+Note HASS is migrating terminology from "add-ons" to "apps" (the App Store /
+App Repository), but the underlying mechanism is the same: a Supervisor-managed
+container with a <code>config.yaml</code> + a pre-built ghcr.io image.</p>
+<pre><code class="language-yaml"># config.yaml
+name: EventRunner
+version: &quot;0.1.x&quot;
+slug: eventrunner
+description: EventScript rules for Home Assistant
+arch: [aarch64, amd64, armv7]
+startup: application
+boot: auto
+init: false
+
+# Inject SUPERVISOR_TOKEN so the app can talk to HA's WebSocket/REST API.
+homeassistant_api: true
+
+# Mount HA's /config at /homeassistant inside the container.
+map:
+  - homeassistant_config:rw
+
+# Pre-built image (omit the version tag).
+image: ghcr.io/jangabrielsson/hass-eventrunner
+</code></pre>
+<pre><code class="language-yaml"># build.yaml — which base image per CPU arch (HA's Alpine Python base).
+build_from:
+  aarch64: ghcr.io/home-assistant/aarch64-base-python:3.12-alpine3.20
+  amd64: ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.20
+  armv7: ghcr.io/home-assistant/armv7-base-python:3.12-alpine3.20
+</code></pre>
+<pre><code class="language-bash"># run.sh — with-contenv bashio reads options; SUPERVISOR_TOKEN is injected.
+#!/usr/bin/with-contenv bashio
+set -e
+bashio::log.info &quot;Starting EventRunner&quot;
+cd /homeassistant/eventrunner || exit 1
+exec eventrunner-cli run eventrunner.toml --token &quot;${SUPERVISOR_TOKEN}&quot;
+</code></pre>
+<p>The rules + <code>eventrunner.toml</code> live under <code>/config/eventrunner/</code> (mounted at
+<code>/homeassistant/eventrunner/</code>), and HA is reached at the Supervisor proxy
+<code>ws://supervisor/core/websocket</code> — not the external host:8123.</p>
+<h3 id="4-standalone-container-docker-compose">4. Standalone container (docker-compose)</h3>
+<pre><code class="language-yaml">services:
+  eventrunner:
+    image: ghcr.io/jangabrielsson/hass-eventrunner:latest
+    restart: unless-stopped
+    volumes:
+      - ./eventrunner:/config
+    environment:
+      - HASS_URL=ws://homeassistant:8123/api/websocket
+      - HASS_TOKEN_FILE=/config/.token
+</code></pre>
+<h3 id="5-config-template">5. Config template</h3>
+<pre><code class="language-toml">[hass]
+# add-on/app: the Supervisor proxy to core's WebSocket.
+url = &quot;ws://supervisor/core/websocket&quot;
+# standalone: the HASS host. url = &quot;ws://homeassistant:8123/api/websocket&quot;
+
+[runner]
+rules_file = &quot;rules.es&quot;
+vars_file = &quot;.eventrunner-vars.json&quot;
+
+[location]
+latitude = 59.3293
+longitude = 18.0686
+</code></pre>
+<h3 id="6-token">6. Token</h3>
+<p>HASS → your profile → <strong>Security → Long-lived access tokens</strong>. In a HASS add-on
+the Supervisor already exports <code>SUPERVISOR_TOKEN</code>; the standalone route mounts a
+token file or sets an env var. Never commit a token (the repo already ignores
+<code>.prod_hass_token</code> / <code>.local_hass_token</code>).</p>
+<h3 id="7-multi-arch-build-workflow">7. Multi-arch build workflow</h3>
+<p><code>.github/workflows/builder.yml</code> in the app repo builds each arch and pushes a
+multi-arch manifest to ghcr.io using the official HASS actions:</p>
+<pre><code class="language-yaml">name: Build App
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare matrix
+        id: matrix
+        uses: home-assistant/actions/apps/prepare-multi-arch-matrix@master
+        with:
+          path: ./eventrunner
+      - name: Build
+        uses: home-assistant/actions/apps/build-image@master
+        with:
+          path: ./eventrunner
+          arch: ${{ matrix.arch }}
+          push: ${{ github.event_name != 'pull_request' }}
+      - name: Publish manifest
+        if: github.event_name != 'pull_request'
+        uses: home-assistant/actions/apps/publish-multi-arch-manifest@master
+        with:
+          path: ./eventrunner
+</code></pre>
+<h3 id="8-release-checklist">8. Release checklist</h3>
+<ol>
+<li>Push the app files to a public GitHub repo.</li>
+<li>After the first build, set the ghcr.io package to <strong>Public</strong> (GitHub →
+   Packages → <code>eventrunner</code> → Package settings → visibility) — it's private by
+   default, which blocks installs.</li>
+<li>Test locally: HASS → Settings → Apps → App Store → ⋮ → Repositories, paste
+   the repo URL, install.</li>
+<li>To release an update, bump <code>version</code> in <code>config.yaml</code> and push; HASS notifies
+   users once the new image is built.</li>
+</ol>
+<h2 id="safety-notes">Safety notes</h2>
+<ul>
+<li>EventRunner is <strong>process-isolated</strong> from HASS core by the container boundary.</li>
+<li>The WebSocket client reconnects and restores subscriptions (see
+  <code>docs/ARCHITECTURE.md</code>).</li>
+<li>A runaway rule currently hangs the EventRunner container's event loop; a
+  per-rule watchdog is the planned mitigation (see the checklist).</li>
+</ul>
+</body>
+</html>
