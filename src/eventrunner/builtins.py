@@ -8,6 +8,7 @@ evaluator injects them into the compiled function's namespace.
 from __future__ import annotations
 
 import asyncio as _asyncio
+import contextvars
 import json as _json
 import logging
 import math as _math
@@ -65,6 +66,12 @@ _ANSI_COLORS = {
 }
 _RESET = "\033[0m"
 
+# The default color for bare ``log(...)`` calls in the current rule (``%%color``).
+# Set by the runtime around ``Rule._invoke``; ``None`` means no color.
+_log_color: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "eventrunner_log_color", default=None
+)
+
 
 def colorize(color: str | None, text: str) -> str:
     """Wrap ``text`` in an ANSI color (a name like ``'blue'``, or ``None``)."""
@@ -78,7 +85,8 @@ class _Log:
     """Callable ``log`` object: ``log(...)`` plain, ``log.<color>(...)`` colored."""
 
     def __call__(self, format_str: str, *args: Any) -> str:
-        return self._emit(None, format_str, *args)
+        code = _ANSI_COLORS.get(_log_color.get()) if _log_color.get() else None
+        return self._emit(code, format_str, *args)
 
     def __getattr__(self, name: str):
         code = _ANSI_COLORS.get(name)

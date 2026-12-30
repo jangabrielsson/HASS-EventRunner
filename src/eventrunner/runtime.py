@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 
 from . import __version__ as _VERSION
-from .builtins import BREAK, colorize
+from .builtins import BREAK, _log_color as _LOG_COLOR, colorize
 from .clock import VirtualClock, format_now, set_display_now
 from .compiler import ast, codegen, parser
 from .device import Device, DeviceTable, device_id, facet_property, to_identifier
@@ -273,7 +273,7 @@ class Env:
         rule = _current_rule.get()
         if rule is not None and rule.verbosity == "verbose":
             ts = format_now(self.runner.backend.now())
-            msg = colorize(rule.logcolor, f"{_rule_tag(rule)} waiting {seconds}s")
+            msg = colorize(rule.syscolor, f"{_rule_tag(rule)} waiting {seconds}s")
             logger.info("%s: %s", ts, msg)
         await self.runner.backend.sleep(seconds)
 
@@ -288,7 +288,7 @@ class Env:
             msg = f"{_rule_tag(rule)} fired by {desc}: {rule.source}"
         else:
             msg = f"{_rule_tag(rule)} fired by {desc}"
-        logger.info("%s: %s", ts, colorize(rule.logcolor, msg))
+        logger.info("%s: %s", ts, colorize(rule.syscolor, msg))
 
     def match_event(self, event: Event | None, name: str, fields: list[tuple[str, str]]) -> dict[str, Any] | None:
         return self.runner._match_event(event, name, fields)
@@ -516,7 +516,8 @@ class Rule:
         group: str | None = None,
         verbosity: str = "normal",
         name: str | None = None,
-        logcolor: str | None = None,
+        syscolor: str | None = None,
+        color: str | None = None,
         start_at_load: bool = False,
         disabled: bool = False,
         single: bool = False,
@@ -527,7 +528,8 @@ class Rule:
         self.group = group
         self.verbosity = verbosity
         self.name = name
-        self.logcolor = logcolor
+        self.syscolor = syscolor
+        self.color = color
         self.start_at_load = start_at_load
         self.id = 0  # assigned at registration
         self.result: Any = None
@@ -602,6 +604,7 @@ class Rule:
 
     async def _invoke(self, event: Event | None) -> Any:
         token = _current_rule.set(self)
+        color_token = _LOG_COLOR.set(self.color)
         try:
             result = _first_value(await self.fn(self.runner.env, event))
             self.result = result
@@ -612,6 +615,7 @@ class Rule:
             return result
         finally:
             _current_rule.reset(token)
+            _LOG_COLOR.reset(color_token)
 
 
 class Entity:
@@ -791,7 +795,8 @@ class EventRunner:
             group=opts.get("group"),
             verbosity=opts.get("verbosity", "normal"),
             name=opts.get("name"),
-            logcolor=opts.get("logcolor"),
+            syscolor=opts.get("syscolor"),
+            color=opts.get("color"),
             start_at_load=start,
             disabled=opts.get("disabled", False),
             single=single,

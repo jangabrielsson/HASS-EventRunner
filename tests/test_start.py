@@ -97,11 +97,41 @@ def test_read_rules_name_directive(tmp_path):
     assert rules == [("motion:breached => light:on", {"name": "kitchen light"})]
 
 
-def test_read_rules_logcolor_directive(tmp_path):
+def test_read_rules_syscolor_directive(tmp_path):
     f = tmp_path / "rules.es"
-    f.write_text("%%logcolor blue\nmotion:breached => light:on\n")
+    f.write_text("%%syscolor blue\nmotion:breached => light:on\n")
     rules = read_rules(f).rules
-    assert rules == [("motion:breached => light:on", {"logcolor": "blue"})]
+    assert rules == [("motion:breached => light:on", {"syscolor": "blue"})]
+
+
+def test_read_rules_color_directive(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%color yellow\nmotion:breached => light:on\n")
+    rules = read_rules(f).rules
+    assert rules == [("motion:breached => light:on", {"color": "yellow"})]
+
+
+def test_read_rules_comma_separated_directives(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%silent, name:kitchen, syscolor:blue\nmotion => light:on\n")
+    rules = read_rules(f).rules
+    assert rules == [
+        ("motion => light:on", {"verbosity": "silent", "name": "kitchen", "syscolor": "blue"})
+    ]
+
+
+def test_read_rules_python_not_split_on_commas(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text("%%python floor=math.floor, rand=random.randint\nmotion => light:on\n")
+    parsed = read_rules(f)
+    assert parsed.settings["python"] == [("floor", "math.floor"), ("rand", "random.randint")]
+
+
+def test_read_rules_quoted_value_with_comma(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text('%%name "kitchen, dining"\nmotion => light:on\n')
+    rules = read_rules(f).rules
+    assert rules == [("motion => light:on", {"name": "kitchen, dining"})]
 
 
 def test_read_rules_column0_closing_brace(tmp_path):

@@ -77,7 +77,10 @@ could leave two overlapping runs racing to turn the light on and off.
 
 Lines starting with `%%` at the top of the file set options. Both
 `%%name value` and `%%name:value` are accepted, and a trailing `--` comment is
-ignored.
+ignored. Several directives may share a line, separated by commas:
+`%%silent, color:blue, name:kitchen` — a value that needs a comma quotes it:
+`%%name "kitchen, dining"`. (`%%python` is the exception: its comma-separated
+bindings are never split.)
 
 | Directive | Meaning |
 |---|---|
@@ -92,7 +95,8 @@ ignored.
 | `%%disabled` | Register the next rule **disabled** (it won't trigger until `enable`d). |
 | `%%group NAME` | Put the next rule in a named group. |
 | `%%name LABEL` | Give the next rule a label, shown in firing logs. |
-| `%%logcolor COLOR` | Color the rule's firing/wait logs (e.g. `blue`, `yellow`). |
+| `%%syscolor COLOR` | Color the rule's firing/wait (system) logs (e.g. `blue`, `yellow`). |
+| `%%color COLOR` | Default color for bare `log(...)` calls in the rule; `log.<color>(...)` overrides. |
 | `%%verbose` / `%%silent` / `%%normal` | Internal logging level for the next rule (see below). |
 
 `%%include FILE` loads another rules file as if its lines were typed in place —

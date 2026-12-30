@@ -405,9 +405,11 @@ value of the property.
 A rule may carry a `%%group NAME` directive; `enable(name)` / `disable(name)`
 (from a rule action, or `er.enable_group`/`er.disable_group` from the host)
 toggle every rule in the group. `%%disabled` registers a rule in the disabled
-state. A `%%name LABEL` gives a rule a log label (``rule 5 (label)``), and a
-`%%logcolor COLOR` colors its firing/wait logs (the same names as
-`log.<color>(…)`: ``blue``, ``yellow``, ``red``, …).
+state. A `%%name LABEL` gives a rule a log label (``rule 5 (label)``); a
+`%%syscolor COLOR` colors its firing/wait (system) logs, and a `%%color COLOR`
+sets the default color for its bare `log(...)` calls (an explicit
+`log.<color>(…)` overrides). Colors use the `log.<color>(…)` names: ``blue``,
+``yellow``, ``red``, ….
 
 Rules are numbered by registration order (`rule.id`). When a rule's condition
 is true the runner logs it, gated by its verbosity: `%%silent` → nothing,

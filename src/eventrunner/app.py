@@ -113,18 +113,20 @@ def read_rules(path: str | Path) -> RulesFile:
             directive = stripped[3:].strip()
             directive = directive.split("--", 1)[0].rstrip()
             emit()  # a directive ends any previous rule
-            _apply_directive(file_defaults.setdefault(file, {}), directive, prefix="%%%")
+            for sub in _split_directives(directive):
+                _apply_directive(file_defaults.setdefault(file, {}), sub, prefix="%%%")
             continue
         if stripped.startswith("%%"):
             directive = stripped[2:].strip()
             # A trailing EventScript comment is not part of the directive value.
             directive = directive.split("--", 1)[0].rstrip()
             emit()  # a directive ends any previous rule
-            name, _ = _split_directive(directive)
-            if name in _FILE_DIRECTIVES:
-                _apply_file_directive(settings, directive)
-            else:
-                _apply_directive(pending, directive)
+            for sub in _split_directives(directive):
+                name, _ = _split_directive(sub)
+                if name in _FILE_DIRECTIVES:
+                    _apply_file_directive(settings, sub)
+                else:
+                    _apply_directive(pending, sub)
             continue
         if raw[:1] in (" ", "\t"):
             if not lines:
@@ -168,6 +170,30 @@ def _split_directive(directive: str) -> tuple[str, str]:
     if match is None:
         return directive.strip(), ""
     return match.group(1), match.group(2).strip()
+
+
+def _split_directives(directive: str) -> list[str]:
+    """Split a directive line on commas into individual directives.
+
+    ``%%python`` keeps its comma-separated bindings (its value is a distinct
+    comma grammar); commas inside quotes are not separators.
+    """
+    if _split_directive(directive)[0] == "python":
+        return [directive]
+    parts: list[str] = []
+    cur: list[str] = []
+    quote: str | None = None
+    for ch in directive:
+        if ch in "\"'" and (quote is None or quote == ch):
+            quote = None if quote == ch else ch
+            cur.append(ch)
+        elif ch == "," and quote is None:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur).strip())
+    return [p for p in parts if p]
 
 
 def _strip_quotes(value: str) -> str:
@@ -250,20 +276,26 @@ def _expand_includes(
     lines: list[tuple[Path, str]] = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         stripped = raw.strip()
+        if stripped.startswith("%%%"):
+            lines.append((path, raw))  # file-scoped defaults — handled in read_rules
+            continue
         if stripped.startswith("%%"):
             directive = stripped[2:].strip()
             directive = directive.split("--", 1)[0].rstrip()
-            name, value = _split_directive(directive)
-            if name == "include":
-                if not value:
-                    raise ValueError(f"%%include needs a file path (in {path})")
-                target = (path.parent / _strip_quotes(value)).resolve()
-                if not target.is_file():
-                    raise ValueError(f"%%include file not found: {value!r} (from {path})")
-                lines.extend(_expand_includes(target, seen, is_top=False))
-                continue
-            if not is_top and name in _FILE_DIRECTIVES:
-                continue  # file-level settings only apply to the top file
+            for sub in _split_directives(directive):
+                name, value = _split_directive(sub)
+                if name == "include":
+                    if not value:
+                        raise ValueError(f"%%include needs a file path (in {path})")
+                    target = (path.parent / _strip_quotes(value)).resolve()
+                    if not target.is_file():
+                        raise ValueError(f"%%include file not found: {value!r} (from {path})")
+                    lines.extend(_expand_includes(target, seen, is_top=False))
+                elif not is_top and name in _FILE_DIRECTIVES:
+                    continue  # file-level settings only apply to the top file
+                else:
+                    lines.append((path, "%%" + sub))
+            continue
         lines.append((path, raw))
     return lines
 
@@ -308,6 +340,7 @@ def _import_callable(path: str) -> Any:
 
 def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -> None:
     name, value = _split_directive(directive)
+    value = _strip_quotes(value)
     if name == "group":
         if not value:
             raise ValueError(f"directive {prefix}group requires a name")
@@ -317,9 +350,15 @@ def _apply_directive(opts: dict[str, Any], directive: str, prefix: str = "%%") -
             raise ValueError(f"directive {prefix}name requires a label")
         opts["name"] = value
     elif name == "logcolor":
+        raise ValueError(f"directive {prefix}logcolor was renamed to syscolor")
+    elif name == "syscolor":
         if not value:
-            raise ValueError(f"directive {prefix}logcolor requires a color")
-        opts["logcolor"] = value
+            raise ValueError(f"directive {prefix}syscolor requires a color")
+        opts["syscolor"] = value
+    elif name == "color":
+        if not value:
+            raise ValueError(f"directive {prefix}color requires a color")
+        opts["color"] = value
     elif name in _DIRECTIVES:
         key, val = _DIRECTIVES[name]
         opts[key] = val

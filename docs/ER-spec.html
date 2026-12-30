@@ -552,9 +552,11 @@ value of the property.</p>
 <p>A rule may carry a <code>%%group NAME</code> directive; <code>enable(name)</code> / <code>disable(name)</code>
 (from a rule action, or <code>er.enable_group</code>/<code>er.disable_group</code> from the host)
 toggle every rule in the group. <code>%%disabled</code> registers a rule in the disabled
-state. A <code>%%name LABEL</code> gives a rule a log label (<code>rule 5 (label)</code>), and a
-<code>%%logcolor COLOR</code> colors its firing/wait logs (the same names as
-<code>log.&lt;color&gt;(…)</code>: <code>blue</code>, <code>yellow</code>, <code>red</code>, …).</p>
+state. A <code>%%name LABEL</code> gives a rule a log label (<code>rule 5 (label)</code>); a
+<code>%%syscolor COLOR</code> colors its firing/wait (system) logs, and a <code>%%color COLOR</code>
+sets the default color for its bare <code>log(...)</code> calls (an explicit
+<code>log.&lt;color&gt;(…)</code> overrides). Colors use the <code>log.&lt;color&gt;(…)</code> names: <code>blue</code>,
+<code>yellow</code>, <code>red</code>, ….</p>
 <p>Rules are numbered by registration order (<code>rule.id</code>). When a rule's condition
 is true the runner logs it, gated by its verbosity: <code>%%silent</code> → nothing,
 <code>%%normal</code> → <code>rule N fired by &lt;event&gt;</code>, <code>%%verbose</code> → also the source and each

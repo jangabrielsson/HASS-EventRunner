@@ -83,7 +83,10 @@ could leave two overlapping runs racing to turn the light on and off.</p>
 <h2 id="2-file-header--directives">2. File header (<code>%%</code> directives)</h2>
 <p>Lines starting with <code>%%</code> at the top of the file set options. Both
 <code>%%name value</code> and <code>%%name:value</code> are accepted, and a trailing <code>--</code> comment is
-ignored.</p>
+ignored. Several directives may share a line, separated by commas:
+<code>%%silent, color:blue, name:kitchen</code> — a value that needs a comma quotes it:
+<code>%%name "kitchen, dining"</code>. (<code>%%python</code> is the exception: its comma-separated
+bindings are never split.)</p>
 <table>
 <thead>
 <tr>
@@ -137,8 +140,12 @@ ignored.</p>
 <td>Give the next rule a label, shown in firing logs.</td>
 </tr>
 <tr>
-<td><code>%%logcolor COLOR</code></td>
-<td>Color the rule's firing/wait logs (e.g. <code>blue</code>, <code>yellow</code>).</td>
+<td><code>%%syscolor COLOR</code></td>
+<td>Color the rule's firing/wait (system) logs (e.g. <code>blue</code>, <code>yellow</code>).</td>
+</tr>
+<tr>
+<td><code>%%color COLOR</code></td>
+<td>Default color for bare <code>log(...)</code> calls in the rule; <code>log.&lt;color&gt;(...)</code> overrides.</td>
 </tr>
 <tr>
 <td><code>%%verbose</code> / <code>%%silent</code> / <code>%%normal</code></td>

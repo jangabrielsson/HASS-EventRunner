@@ -736,15 +736,30 @@ def test_rule_silent_no_fire_log(caplog):
     run(main())
 
 
-def test_rule_fire_log_color(caplog):
-    # %%logcolor wraps the firing line in the ANSI color code.
+def test_rule_fire_syscolor(caplog):
+    # %%syscolor wraps the firing line in the ANSI color code.
     async def main():
         er = EventRunner()
         er.triggerVars.go = 0
         with caplog.at_level(logging.INFO):
-            er.rule("go => log('x')", logcolor="blue")
+            er.rule("go => log('x')", syscolor="blue")
             er.triggerVars.go = 1
             await settle(er)
         assert any("\033[34m" in r.message for r in caplog.records)
+
+    run(main())
+
+
+def test_rule_color_default(caplog):
+    # %%color sets the default color for bare log(...); log.<color> overrides.
+    async def main():
+        er = EventRunner()
+        er.triggerVars.go = 0
+        with caplog.at_level(logging.INFO):
+            er.rule("go => log('plain'); log.red('red')", color="blue")
+            er.triggerVars.go = 1
+            await settle(er)
+        assert any("\033[34mplain" in r.message for r in caplog.records)
+        assert any("\033[31mred" in r.message for r in caplog.records)
 
     run(main())
