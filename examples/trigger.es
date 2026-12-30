@@ -35,3 +35,7 @@ trueFor(5s, pump) => log.white('Pump has been on for %d seconds', 5*again(4))
 
 @now+1s => log('Pump on'); pump = true
 @now+18s => log('Pump off'); pump = false
+
+@sunset =>
+ log('Sunset triggered');
+ log('Sunset handling complete')

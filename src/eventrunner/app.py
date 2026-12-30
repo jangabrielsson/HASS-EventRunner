@@ -376,6 +376,14 @@ def _read_token(hass: dict[str, Any], base: Path) -> str:
     raise RuntimeError("config [hass] needs 'token' or 'token_file'")
 
 
+def _summarize(text: str, limit: int = 80) -> str:
+    """Collapse a multi-line source to one line, truncated to ``limit`` chars."""
+    one_line = " ".join(text.split())
+    if len(one_line) <= limit:
+        return one_line
+    return one_line[: limit - 3] + "..."
+
+
 async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
     verbosity = opts.get("verbosity", "normal")
     try:
@@ -392,12 +400,12 @@ async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
             logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
         else:
             if verbosity != "silent":
-                logger.info("[eventrunner] expr: %s", source)
+                logger.info("[eventrunner] expr: %s", _summarize(source))
     except Exception as exc:  # noqa: BLE001 — report and continue
         logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
     else:
         if verbosity != "silent":
-            logger.info("[eventrunner] rule %d: %s", rule.id, source)
+            logger.info("[eventrunner] rule %d: %s", rule.id, _summarize(source))
 
 
 async def run(
