@@ -1,3 +1,4 @@
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
 
 balkong = {
   balkong = 'device_id=4e8c79d97e01a7e434ee8c0225ab2c17',  -- light

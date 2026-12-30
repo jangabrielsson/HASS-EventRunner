@@ -5,6 +5,8 @@
 -- listdevices(true)
 %%%silent
 
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
+
 hass = hassInfo()
 log.yellow('HASS version: %s', hass.version)
 log.yellow('HASS name: %s', hass.name)

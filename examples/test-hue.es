@@ -1,6 +1,8 @@
 -- Test of Hue button integration
 -- Run against a HASS instancve with Hue integration setup
 
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
+
 --syslog('HASS*')
 %%include integration.es
 

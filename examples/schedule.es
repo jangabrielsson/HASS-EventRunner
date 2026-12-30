@@ -4,6 +4,8 @@
 %%speed:instant
 %%exit:31d
 
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
+
 %%%silent
 log.yellow("Sunset %s", HHMM(sunset))
 log.yellow("Sunrise %s", HHMM(sunrise))

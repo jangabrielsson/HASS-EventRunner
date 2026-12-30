@@ -4,6 +4,8 @@
 --%%exit:40d
 %%%logcolor:blue
 
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
+
 %%silent
 HT = {
   kitchen = {

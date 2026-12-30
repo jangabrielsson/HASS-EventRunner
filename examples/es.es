@@ -1,6 +1,8 @@
 -- Eventscript tests and demonstration
 %%%silent
 
+log.yellow("🚀 HASS EventRunner v%s", ER.version)
+
 function bar()
   case timeparts().wday
   || 1 >> log('Today is Sunday');
