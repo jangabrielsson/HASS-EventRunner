@@ -42,6 +42,22 @@ For the examples here you can run <strong>offline</strong> (no HASS needed) with
 <p>or against a real HASS by pointing the config at it (see the
 <a href="es-reference.html">reference</a> §13).</p>
 <hr />
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#1-the-shape-of-a-rule">1. The shape of a rule</a></li>
+<li><a href="#2-turning-a-light-on-with-a-motion-sensor">2. Turning a light on with a motion sensor</a></li>
+<li><a href="#3-turning-it-off-again-after-a-delay">3. Turning it off again after a delay</a></li>
+<li><a href="#4-time-of-day-triggers">4. Time-of-day triggers</a></li>
+<li><a href="#5-reacting-to-a-button">5. Reacting to a button</a></li>
+<li><a href="#6-remembering-things-with-variables">6. Remembering things with <code>$variables</code></a></li>
+<li><a href="#7-weekdays-and-dates-cron-guards">7. Weekdays and dates (cron guards)</a></li>
+<li><a href="#8-sunrise-and-sunset">8. Sunrise and sunset</a></li>
+<li><a href="#9-fast-forwarding-time-for-tests">9. Fast-forwarding time for tests</a></li>
+<li><a href="#10-stopping-on-a-condition">10. Stopping on a condition</a></li>
+<li><a href="#11-truefor--has-been-true-for-a-while">11. <code>trueFor</code> — "has been true for a while"</a></li>
+<li><a href="#12-defining-functions">12. Defining functions</a></li>
+<li><a href="#where-to-go-next">Where to go next</a></li>
+</ul>
 <h2 id="1-the-shape-of-a-rule">1. The shape of a rule</h2>
 <p>Every rule is <strong><code>condition =&gt; action</code></strong>: when the condition fires, the action
 runs.</p>

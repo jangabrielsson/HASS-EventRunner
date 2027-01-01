@@ -16,6 +16,36 @@ motion:breached => light:on
 
 ---
 
+## Contents
+
+- [1. Rules](#1-rules)
+    - [`single`](#single)
+- [2. File header (`%%` directives)](#2-file-header--directives)
+- [3. Devices and properties](#3-devices-and-properties)
+    - [What `name` can be](#what-name-can-be)
+    - [Property vocabulary](#property-vocabulary)
+    - [Actions (verbs)](#actions-verbs)
+    - [Lists](#lists)
+- [4. Conditions and operators](#4-conditions-and-operators)
+- [5. Triggers](#5-triggers)
+    - [Property triggers](#property-triggers)
+    - [Time triggers](#time-triggers)
+    - [`trueFor` — continuously true for a duration](#truefor--continuously-true-for-a-duration)
+    - [`once` — rising edge](#once--rising-edge)
+    - [Custom events](#custom-events)
+- [6. Variables](#6-variables)
+- [7. Control flow](#7-control-flow)
+    - [Lambdas and functions](#lambdas-and-functions)
+- [8. Built-in functions](#8-built-in-functions)
+    - [The `ER` namespace](#the-er-namespace)
+    - [The `RGB` namespace](#the-rgb-namespace)
+- [9. Tables](#9-tables)
+- [10. The `event` variable and `:trigger`](#10-the-event-variable-and-trigger)
+- [11. Cron guards](#11-cron-guards)
+- [12. Buttons, remotes, `:central`, `:key`](#12-buttons-remotes-central-key)
+- [13. Configuration (`eventrunner.toml`)](#13-configuration-eventrunnertoml)
+- [14. Not yet implemented](#14-not-yet-implemented)
+
 ## 1. Rules
 
 The core shape is **`condition => action`**. When the condition fires, the

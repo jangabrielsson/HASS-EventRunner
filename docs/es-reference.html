@@ -43,6 +43,46 @@ light  = 'light.hallway'                  -- or a raw entity id
 motion:breached =&gt; light:on
 </code></pre>
 <hr />
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#1-rules">1. Rules</a><ul>
+<li><a href="#single"><code>single</code></a></li>
+</ul>
+</li>
+<li><a href="#2-file-header--directives">2. File header (<code>%%</code> directives)</a></li>
+<li><a href="#3-devices-and-properties">3. Devices and properties</a><ul>
+<li><a href="#what-name-can-be">What <code>name</code> can be</a></li>
+<li><a href="#property-vocabulary">Property vocabulary</a></li>
+<li><a href="#actions-verbs">Actions (verbs)</a></li>
+<li><a href="#lists">Lists</a></li>
+</ul>
+</li>
+<li><a href="#4-conditions-and-operators">4. Conditions and operators</a></li>
+<li><a href="#5-triggers">5. Triggers</a><ul>
+<li><a href="#property-triggers">Property triggers</a></li>
+<li><a href="#time-triggers">Time triggers</a></li>
+<li><a href="#truefor--continuously-true-for-a-duration"><code>trueFor</code> — continuously true for a duration</a></li>
+<li><a href="#once--rising-edge"><code>once</code> — rising edge</a></li>
+<li><a href="#custom-events">Custom events</a></li>
+</ul>
+</li>
+<li><a href="#6-variables">6. Variables</a></li>
+<li><a href="#7-control-flow">7. Control flow</a><ul>
+<li><a href="#lambdas-and-functions">Lambdas and functions</a></li>
+</ul>
+</li>
+<li><a href="#8-built-in-functions">8. Built-in functions</a><ul>
+<li><a href="#the-er-namespace">The <code>ER</code> namespace</a></li>
+<li><a href="#the-rgb-namespace">The <code>RGB</code> namespace</a></li>
+</ul>
+</li>
+<li><a href="#9-tables">9. Tables</a></li>
+<li><a href="#10-the-event-variable-and-trigger">10. The <code>event</code> variable and <code>:trigger</code></a></li>
+<li><a href="#11-cron-guards">11. Cron guards</a></li>
+<li><a href="#12-buttons-remotes-central-key">12. Buttons, remotes, <code>:central</code>, <code>:key</code></a></li>
+<li><a href="#13-configuration-eventrunnertoml">13. Configuration (<code>eventrunner.toml</code>)</a></li>
+<li><a href="#14-not-yet-implemented">14. Not yet implemented</a></li>
+</ul>
 <h2 id="1-rules">1. Rules</h2>
 <p>The core shape is <strong><code>condition =&gt; action</code></strong>. When the condition fires, the
 action runs.</p>

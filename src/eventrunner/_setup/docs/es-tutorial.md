@@ -16,6 +16,22 @@ or against a real HASS by pointing the config at it (see the
 
 ---
 
+## Contents
+
+- [1. The shape of a rule](#1-the-shape-of-a-rule)
+- [2. Turning a light on with a motion sensor](#2-turning-a-light-on-with-a-motion-sensor)
+- [3. Turning it off again after a delay](#3-turning-it-off-again-after-a-delay)
+- [4. Time-of-day triggers](#4-time-of-day-triggers)
+- [5. Reacting to a button](#5-reacting-to-a-button)
+- [6. Remembering things with `$variables`](#6-remembering-things-with-variables)
+- [7. Weekdays and dates (cron guards)](#7-weekdays-and-dates-cron-guards)
+- [8. Sunrise and sunset](#8-sunrise-and-sunset)
+- [9. Fast-forwarding time for tests](#9-fast-forwarding-time-for-tests)
+- [10. Stopping on a condition](#10-stopping-on-a-condition)
+- [11. `trueFor` — "has been true for a while"](#11-truefor--has-been-true-for-a-while)
+- [12. Defining functions](#12-defining-functions)
+- [Where to go next](#where-to-go-next)
+
 ## 1. The shape of a rule
 
 Every rule is **`condition => action`**: when the condition fires, the action
