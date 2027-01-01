@@ -416,6 +416,88 @@ async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> bool:
     return True
 
 
+@dataclass
+class Prepared:
+    """A connected runner + backend for read-only inspection/eval commands."""
+
+    backend: Any
+    clock_obj: Any
+    er: EventRunner
+
+
+async def prepare_runner(
+    config_path: str | Path,
+    *,
+    offline: bool = False,
+    url: str | None = None,
+    token: str | None = None,
+    token_file: str | None = None,
+    clock: str | None = None,
+) -> Prepared:
+    """Build a ready EventRunner: backend, registries, timezone, solar location.
+
+    This is the read-only startup half of :func:`run` (no rules, no service
+    loop), shared by the ``discover`` and ``eval`` CLI commands.
+    """
+    config_path = Path(config_path)
+    config = load_config(config_path)
+    base = config_path.parent
+    hass_cfg = dict(config.get("hass", {}))
+    runner_cfg = dict(config.get("runner", {}))
+    location = dict(config.get("location", {}))
+
+    if url is not None:
+        hass_cfg["url"] = url
+    if token is not None:
+        hass_cfg["token"] = token
+    elif token_file is not None:
+        hass_cfg["token_file"] = token_file  # resolved against the config dir
+
+    props_file = runner_cfg.get("props_file")
+    if props_file:
+        load_overrides(load_config(base / props_file))
+
+    if offline:
+        clock_obj = _offline_clock(clock)
+        backend = FakeHass(clock=clock_obj)
+        backend.seed_demo_house()
+        vars_file = None
+    else:
+        ws_url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
+        access_token = _read_token(hass_cfg, base)
+        clock_obj = (
+            RealClock(offset=offset_for(clock)) if clock is not None else RealClock()
+        )
+        backend = WebsocketHass(ws_url, access_token, clock=clock_obj)
+        vars_file = runner_cfg.get("vars_file")
+        if vars_file:
+            vars_file = str(base / vars_file)
+
+    er = EventRunner(backend, vars_file=vars_file)
+
+    if not offline:
+        await backend.get_states()
+    await er.refresh_registry()
+
+    if not offline:
+        tz = er._hass_config.get("time_zone")
+        if tz:
+            clock_obj.offset += tz_offset_seconds(str(tz))
+            er.set_timezone(str(tz))
+
+    lat = location.get("latitude")
+    lon = location.get("longitude")
+    if (lat is None or lon is None) and not offline:
+        home = backend.get_state_sync("zone.home")
+        if home is not None:
+            lat = lat if lat is not None else home.attributes.get("latitude")
+            lon = lon if lon is not None else home.attributes.get("longitude")
+    if lat is not None and lon is not None:
+        er.set_location(float(lat), float(lon))
+
+    return Prepared(backend, clock_obj, er)
+
+
 async def run(
     config_path: str | Path,
     offline: bool = False,
@@ -427,34 +509,21 @@ async def run(
     token_file: str | None = None,
     clock: str | None = None,
     speed: float | None = None,
-) -> None:
+) -> int:
     config_path = Path(config_path)
     config = load_config(config_path)
     base = config_path.parent
-
-    hass_cfg = dict(config.get("hass", {}))
     runner_cfg = dict(config.get("runner", {}))
-    location = dict(config.get("location", {}))
 
     # CLI flags override the config file.
-    if url is not None:
-        hass_cfg["url"] = url
-    if token is not None:
-        hass_cfg["token"] = token
-    elif token_file is not None:
-        hass_cfg["token_file"] = token_file  # resolved against the config dir
     if rules is not None:
         runner_cfg["rules_file"] = rules
         rules_from_cli = True
     else:
         rules_from_cli = False
 
-    # Optional user override of the :prop -> HASS mapping (see props.py).
-    props_file = runner_cfg.get("props_file")
-    if props_file:
-        overrides = load_config(base / props_file)
-        load_overrides(overrides)
-        logger.info("[eventrunner] loaded props overrides from %s", props_file)
+    if runner_cfg.get("props_file"):
+        logger.info("[eventrunner] loaded props overrides from %s", runner_cfg["props_file"])
 
     # Read the rules file up front: its header may set clock/speed.
     rules_file = runner_cfg.get("rules_file", "rules.es")
@@ -475,16 +544,22 @@ async def run(
     exit_value = parsed.settings.get("exit") or runner_cfg.get("exit")
     instant, scale = _speed_scale(speed_value, offline)
     stop = stop_event if stop_event is not None else asyncio.Event()
-    ticker: asyncio.Task | None = None
+
+    prepared = await prepare_runner(
+        config_path,
+        offline=offline,
+        url=url,
+        token=token,
+        token_file=token_file,
+        clock=clock_value,
+    )
+    er = prepared.er
+    backend = prepared.backend
+    clock_obj = prepared.clock_obj
 
     if offline:
-        clock_obj = _offline_clock(clock_value)
-        backend = FakeHass(clock=clock_obj)
-        backend.seed_demo_house()
-        # ``%%exit N``: stop after N virtual hours (or 'N h/m/s' suffix).
         if exit_value is not None:
             clock_obj.call_later(parse_duration(str(exit_value)), stop.set)
-        vars_file = None
         if instant:
             logger.info("[eventrunner] offline mode (FakeHass) instant")
         elif scale is not None and scale > 0:
@@ -495,51 +570,14 @@ async def run(
         else:
             logger.info("[eventrunner] offline mode (FakeHass)")
     else:
-        ws_url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")
-        access_token = _read_token(hass_cfg, base)
-        clock_obj = (
-            RealClock(offset=offset_for(clock_value))
-            if clock_value is not None
-            else RealClock()
-        )
-        backend = WebsocketHass(ws_url, access_token, clock=clock_obj)
-        vars_file = runner_cfg.get("vars_file")
-        if vars_file:
-            vars_file = str(base / vars_file)
+        ws_url = url or config.get("hass", {}).get("url", "ws://localhost:8123/api/websocket")
         logger.info("[eventrunner] connecting to %s", ws_url)
 
-    er = EventRunner(backend, vars_file=vars_file)
     er._exit_handler = stop.set  # exit(n) stops the run with that code
 
     # Bind %%python FFI names (ES name -> importable Python callable).
     for name, path in parsed.settings.get("python", []):
         er.register_function(name, _import_callable(path))
-
-    # Fetch initial state + registries so entity/device reads resolve first.
-    if not offline:
-        await backend.get_states()
-    await er.refresh_registry()
-
-    # Align the real clock and solar with HASS's configured timezone (the host
-    # tz may differ). The clock uses a startup-time snapshot; solar uses the
-    # zoneinfo zone so DST is honoured per date.
-    if not offline:
-        tz = er._hass_config.get("time_zone")
-        if tz:
-            clock_obj.offset += tz_offset_seconds(str(tz))
-            er.set_timezone(str(tz))
-            logger.info("[eventrunner] clock aligned to HASS timezone %s", tz)
-
-    # Solar location: [location] config wins; online falls back to HASS zone.home.
-    lat = location.get("latitude")
-    lon = location.get("longitude")
-    if (lat is None or lon is None) and not offline:
-        home = backend.get_state_sync("zone.home")
-        if home is not None:
-            lat = lat if lat is not None else home.attributes.get("latitude")
-            lon = lon if lon is not None else home.attributes.get("longitude")
-    if lat is not None and lon is not None:
-        er.set_location(float(lat), float(lon))
 
     failed = False
     for source, opts in parsed.rules:
@@ -555,6 +593,7 @@ async def run(
 
     # Start the speed ticker only after startup rules have run, so the pinned
     # clock is still at its start time when they evaluate.
+    ticker: asyncio.Task | None = None
     if offline and instant:
         ticker = asyncio.create_task(clock_obj.run_instant(stop))
     elif offline and scale is not None and scale > 0:

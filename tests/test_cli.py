@@ -46,6 +46,42 @@ def test_main_version_flag_exits_zero():
     assert exc.value.code == 0
 
 
+def _write_config(tmp_path) -> str:
+    cfg = tmp_path / "eventrunner.toml"
+    cfg.write_text('[hass]\nurl = "ws://localhost:8123/api/websocket"\n')
+    return str(cfg)
+
+
+def test_discover_devices_json(tmp_path, capsys):
+    cfg = _write_config(tmp_path)
+    code = cli.main(["discover", "devices", "--offline", "--config", cfg, "--json"])
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert "device_id=dev_kitchen_light" in out
+
+
+def test_discover_entity_json_keeps_attributes_as_dict(tmp_path, capsys):
+    cfg = _write_config(tmp_path)
+    code = cli.main(["discover", "entity", "light.kitchen", "--offline", "--config", cfg, "--json"])
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert '"attributes": {}' in out
+    assert '"device": "device_id=dev_kitchen_light"' in out
+
+
+def test_eval_prints_value(tmp_path, capsys):
+    cfg = _write_config(tmp_path)
+    code = cli.main(["eval", "entityInfo('light.kitchen')", "--offline", "--config", cfg])
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert "light.kitchen" in out
+
+
+def test_eval_returns_nonzero_on_error(tmp_path):
+    cfg = _write_config(tmp_path)
+    assert cli.main(["eval", "x =", "--offline", "--config", cfg]) == 1
+
+
 def test_log_split_stdout_stderr(capsys):
     # INFO (user `log(...)`) -> stdout; WARNING+ -> stderr.
     cli._configure_logging()

@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import shutil
 import sys
 from importlib import metadata as _metadata
 from pathlib import Path
+from typing import Any
 
 from . import __version__ as _module_version
 from . import app
-from .compiler import codegen, parser
+from .compiler import ast, codegen, parser
+from .table import Table
 
 _logging_configured = False
 
@@ -154,6 +157,218 @@ def cmd_setup(args: argparse.Namespace) -> int:
     return setup_mod.run(args.dir)
 
 
+def _plain(value: Any) -> Any:
+    """Recursively convert EventScript Tables to plain dicts/lists for JSON."""
+    if isinstance(value, Table):
+        if value.hash:
+            return {k: _plain(v) for k, v in value.hash.items()}
+        return [_plain(v) for v in value.array]
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _entity_info_dict(info: Table) -> dict[str, Any]:
+    """Plain-dict form of ``entity_info`` (attributes stay a dict, not a list)."""
+    attrs = info.hash.get("attributes")
+    actions = info.hash.get("actions")
+    return {
+        "id": info.hash.get("id"),
+        "domain": info.hash.get("domain"),
+        "type": info.hash.get("type"),
+        "device": info.hash.get("device"),
+        "state": info.hash.get("state"),
+        "attributes": dict(attrs.hash) if isinstance(attrs, Table) else (dict(attrs) if attrs else {}),
+        "actions": list(actions.array) if isinstance(actions, Table) else list(actions or []),
+    }
+
+
+def _value_wrap(source: str) -> str:
+    """Wrap a single bare value expression in ``return`` so ``eval`` prints it.
+
+    A lone ``entityInfo('…')`` evaluates to a value but the async evaluator
+    discards statement results; ``return`` yields it. Property actions and the
+    ``wait``/``service`` statements are left alone (they are not value reads).
+    """
+    try:
+        stmts = parser.parse(source)
+    except parser.ParseError:
+        return source
+    if len(stmts) != 1 or not isinstance(stmts[0], ast.ExprStmt):
+        return source
+    expr = stmts[0].expr
+    if isinstance(expr, ast.Property):
+        return source
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Name)
+        and expr.func.name in {"wait", "service"}
+    ):
+        return source
+    return f"return {source}"
+
+
+async def _open_prepared(args: argparse.Namespace) -> app.Prepared:
+    return await app.prepare_runner(
+        args.config,
+        offline=args.offline,
+        url=args.url,
+        token=args.token,
+        token_file=args.token_file,
+        clock=args.clock,
+    )
+
+
+async def _discover_devices(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        devices = prepared.er.get_devices()
+        if args.json:
+            print(json.dumps(_plain(devices), indent=2, default=str))
+            return 0
+        by_room: dict[str, list[Any]] = {}
+        for dev in devices.array:
+            room = dev.hash.get("room") or "-"
+            by_room.setdefault(str(room), []).append(dev)
+        for room in sorted(by_room):
+            print(f"{room}:")
+            for dev in sorted(by_room[room], key=lambda d: str(d.hash.get("name", ""))):
+                print(
+                    f"  {dev.hash.get('name')}  {dev.hash.get('id')}  "
+                    f"[{dev.hash.get('type')}]"
+                )
+                for eid in dev.hash.get("entities").array:
+                    print(f"    {eid}")
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+async def _discover_entities(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        if args.device:
+            dev = prepared.er.device(args.device)
+            if dev is None:
+                print(f"error: no device {args.device!r}", file=sys.stderr)
+                return 1
+            entity_ids = prepared.er.entities_of(dev.id).array
+        else:
+            entity_ids = []
+            for d in prepared.er.get_devices().array:
+                entity_ids.extend(d.hash.get("entities").array)
+
+        rows = []
+        for eid in entity_ids:
+            info = prepared.er.entity_info(eid)
+            rows.append(
+                {
+                    "entity": eid,
+                    "type": info.hash.get("type") if info else None,
+                    "device": info.hash.get("device") if info else None,
+                }
+            )
+        if args.json:
+            print(json.dumps(_plain(rows), indent=2, default=str))
+            return 0
+        for row in rows:
+            device = row["device"] or "-"
+            print(f"{row['entity']}  [{row['type'] or '-'}]  {device}")
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+async def _discover_entity(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        info = prepared.er.entity_info(args.entity_id)
+        if info is None:
+            print(f"error: {args.entity_id!r} is not a domain.entity id", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(_entity_info_dict(info), indent=2, default=str))
+        else:
+            print(info)
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+async def _discover_hometable(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        print(prepared.er.make_hometable())
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+async def _eval(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        result = await prepared.er.eval_async(_value_wrap(args.expr))
+        if result is not None:
+            print(result)
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await prepared.er.shutdown()
+
+
+def cmd_discover_devices(args: argparse.Namespace) -> int:
+    return asyncio.run(_discover_devices(args))
+
+
+def cmd_discover_entities(args: argparse.Namespace) -> int:
+    return asyncio.run(_discover_entities(args))
+
+
+def cmd_discover_entity(args: argparse.Namespace) -> int:
+    return asyncio.run(_discover_entity(args))
+
+
+def cmd_discover_hometable(args: argparse.Namespace) -> int:
+    return asyncio.run(_discover_hometable(args))
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    return asyncio.run(_eval(args))
+
+
+def _add_backend_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--config", default="eventrunner.toml", help="path to eventrunner.toml")
+    p.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
+    p.add_argument("--url", help="HASS WebSocket URL (overrides [hass] url)")
+    p.add_argument("--token", help="long-lived access token (overrides [hass] token)")
+    p.add_argument("--token-file", help="file containing the token (overrides [hass] token_file)")
+    p.add_argument("--clock", help="pin scheduler time (overrides [runner] clock)")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser_obj = argparse.ArgumentParser(
         prog="eventrunner",
@@ -166,6 +381,35 @@ def main(argv: list[str] | None = None) -> int:
 
     doctor_parser = sub.add_parser("doctor", help="show version, executable, interpreter and import path")
     doctor_parser.set_defaults(func=cmd_doctor)
+
+    discover_parser = sub.add_parser("discover", help="read-only device/entity discovery")
+    discover_sub = discover_parser.add_subparsers(dest="discover_cmd", required=True)
+
+    devices_p = discover_sub.add_parser("devices", help="list devices grouped by area")
+    _add_backend_options(devices_p)
+    devices_p.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    devices_p.set_defaults(func=cmd_discover_devices)
+
+    entities_p = discover_sub.add_parser("entities", help="list entities, optionally by device")
+    _add_backend_options(entities_p)
+    entities_p.add_argument("--device", help="filter by device_id=... or device name")
+    entities_p.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    entities_p.set_defaults(func=cmd_discover_entities)
+
+    entity_p = discover_sub.add_parser("entity", help="inspect one entity")
+    _add_backend_options(entity_p)
+    entity_p.add_argument("entity_id", help="domain.entity id to inspect")
+    entity_p.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    entity_p.set_defaults(func=cmd_discover_entity)
+
+    hometable_p = discover_sub.add_parser("hometable", help="print the hometable literal")
+    _add_backend_options(hometable_p)
+    hometable_p.set_defaults(func=cmd_discover_hometable)
+
+    eval_parser = sub.add_parser("eval", help="evaluate a single EventScript expression and exit")
+    eval_parser.add_argument("expr", help="EventScript expression to evaluate")
+    _add_backend_options(eval_parser)
+    eval_parser.set_defaults(func=cmd_eval)
 
     setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
     setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")

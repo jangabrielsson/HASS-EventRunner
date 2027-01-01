@@ -105,6 +105,11 @@ eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                                 [--token TOKEN | --token-file PATH]
                                 [--clock TIME] [--speed N]
 eventrunner-cli compile FILE.es           print compiled Python for each rule
+eventrunner-cli discover devices [--json]  list devices grouped by area (read-only)
+eventrunner-cli discover entities [--device ID] [--json]
+eventrunner-cli discover entity ENTITY_ID [--json]
+eventrunner-cli discover hometable        print the hometable literal
+eventrunner-cli eval EXPR                  evaluate one expression and print its value
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -125,6 +130,14 @@ version, the `eventrunner-cli` executable, the Python interpreter and import
 path, and the interpreter VS Code should select. A rule or expression that
 fails to load now makes `eventrunner-cli run` exit nonzero, so scripted checks
 can't mistake an error for success.
+
+`eventrunner-cli discover` and `eventrunner-cli eval` are read-only/one-shot
+inspection commands. They default to a live connection (`[hass]` in
+`eventrunner.toml`) and accept `--offline` for the seeded fake house, plus the
+same `--url` / `--token` / `--token-file` / `--clock` overrides as `run`.
+`discover` prints device IDs as `device_id=…`, distinct from `domain.entity`
+IDs, and `--json` emits machine-readable output. `eval` runs one expression,
+prints its value, and exits nonzero on any error.
 
 ## License
 
