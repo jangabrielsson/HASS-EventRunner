@@ -410,6 +410,19 @@ def test_register_bad_source_logs_clean_error(caplog):
     assert not any("Traceback" in m for m in messages)
 
 
+def test_register_returns_false_on_bad_source():
+    # _register signals success so the runner can fail the process on errors.
+    async def main():
+        er = EventRunner()
+        ok = await _register(er, "log('ok')", {})
+        bad = await _register(er, "x =", {})
+        return ok, bad
+
+    ok, bad = run(main())
+    assert ok is True
+    assert bad is False
+
+
 def test_register_bare_action_is_awaited():
     # A bare :action statement (no =>) must actually run its async service call.
     async def main():
@@ -484,3 +497,17 @@ def test_run_rules_flag_is_cwd_relative(tmp_path, monkeypatch):
         await app.run("conf/eventrunner.toml", offline=True, rules="rules.es")
 
     run(main())
+
+
+def test_run_returns_nonzero_on_rule_error(tmp_path):
+    # A failing rule/expression must fail the process even with %%exit 0.
+    (tmp_path / "eventrunner.toml").write_text(
+        '[hass]\nurl = "ws://localhost:8123/api/websocket"\n\n'
+        '[runner]\nrules_file = "rules.es"\n'
+    )
+    (tmp_path / "rules.es").write_text("%%exit 0\nx =\n")
+
+    async def main():
+        return await app.run(str(tmp_path / "eventrunner.toml"), offline=True)
+
+    assert run(main()) != 0

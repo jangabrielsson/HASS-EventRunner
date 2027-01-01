@@ -10,7 +10,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import shutil
 import sys
+from importlib import metadata as _metadata
+from pathlib import Path
+
+from . import __version__ as _module_version
 from . import app
 from .compiler import codegen, parser
 
@@ -46,6 +51,48 @@ def _configure_logging() -> None:
 
     logger.addHandler(out)
     logger.addHandler(err)
+
+
+def _dist_version() -> str | None:
+    """Installed ``eventrunner-cli`` version, or ``None`` when not installed."""
+    try:
+        return _metadata.version("eventrunner-cli")
+    except _metadata.PackageNotFoundError:
+        return None
+
+
+def _version() -> str:
+    """The version of the running code (authoritative for ``--version``).
+
+    Prefer the module's own ``__version__`` over dist metadata, which can be
+    stale when an editable checkout coexists with a pip install.
+    """
+    return _module_version
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Print version, executable, interpreter and import-path diagnostics."""
+    import eventrunner
+
+    exe = shutil.which("eventrunner-cli")
+    shell_python = shutil.which("python3") or shutil.which("python")
+    dist = _dist_version()
+
+    print(f"eventrunner-cli {_version()}")
+    if dist and dist != _module_version:
+        print(f"installed package: {dist} (WARNING: differs from running version)")
+    else:
+        print(f"installed package: {dist or '<not installed>'}")
+    print(f"executable: {exe or '<not on PATH>'}")
+    print(f"interpreter: {sys.executable}")
+    print(f"python: {sys.version.split()[0]}")
+    print(f"import path: {eventrunner.__file__}")
+    if shell_python:
+        print(f"shell python: {shell_python}")
+        if Path(shell_python).resolve() != Path(sys.executable).resolve():
+            print("WARNING: shell python differs from this interpreter")
+    print(f"vs code interpreter: {sys.executable}")
+    return 0
 
 
 def _comment_block(source: str) -> str:
@@ -112,7 +159,13 @@ def main(argv: list[str] | None = None) -> int:
         prog="eventrunner",
         description="EventRunner-style rules for Home Assistant",
     )
+    parser_obj.add_argument(
+        "--version", action="version", version=f"eventrunner-cli {_version()}"
+    )
     sub = parser_obj.add_subparsers(dest="command", required=True)
+
+    doctor_parser = sub.add_parser("doctor", help="show version, executable, interpreter and import path")
+    doctor_parser.set_defaults(func=cmd_doctor)
 
     setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
     setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")

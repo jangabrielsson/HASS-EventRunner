@@ -384,7 +384,12 @@ def _summarize(text: str, limit: int = 80) -> str:
     return one_line[: limit - 3] + "..."
 
 
-async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
+async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> bool:
+    """Register one rule (or evaluate one bare expression); return success.
+
+    A ``False`` return means the source neither registered as a rule nor
+    evaluated as an expression, so the caller can fail the run.
+    """
     verbosity = opts.get("verbosity", "normal")
     try:
         rule = er.rule(source, **opts)
@@ -396,16 +401,19 @@ async def _register(er: EventRunner, source: str, opts: dict[str, Any]) -> None:
             # Neither a rule nor an expression: report the rule-parse error,
             # which is usually more specific than "unexpected <token>".
             logger.info("[eventrunner] ERROR in rule %r:\n%s", source, rule_err)
+            return False
         except Exception as exc:  # noqa: BLE001 — report and continue
             logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
-        else:
-            if verbosity != "silent":
-                logger.info("[eventrunner] expr: %s", _summarize(source))
+            return False
+        if verbosity != "silent":
+            logger.info("[eventrunner] expr: %s", _summarize(source))
+        return True
     except Exception as exc:  # noqa: BLE001 — report and continue
         logger.info("[eventrunner] ERROR in rule %r: %s", source, exc)
-    else:
-        if verbosity != "silent":
-            logger.info("[eventrunner] rule %d: %s", rule.id, _summarize(source))
+        return False
+    if verbosity != "silent":
+        logger.info("[eventrunner] rule %d: %s", rule.id, _summarize(source))
+    return True
 
 
 async def run(
@@ -533,8 +541,10 @@ async def run(
     if lat is not None and lon is not None:
         er.set_location(float(lat), float(lon))
 
+    failed = False
     for source, opts in parsed.rules:
-        await _register(er, source, opts)
+        if not await _register(er, source, opts):
+            failed = True
 
     # Wait for live event subscriptions to settle (a real readiness signal, not
     # a fixed sleep), then evaluate ``start``-flagged rules against the current
@@ -560,4 +570,8 @@ async def run(
             ticker.cancel()
         await er.shutdown()
     logger.info("[eventrunner] stopped")
+    # A failed registration/evaluation means scripted verification cannot be
+    # trusted, even when the script also called ``exit(0)``.
+    if failed:
+        return er.exit_code or 1
     return er.exit_code

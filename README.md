@@ -98,6 +98,8 @@ docs/decisions/       architectural decision records (ADRs)
 ## CLI
 
 ```
+eventrunner-cli --version                   print the running version
+eventrunner-cli doctor                     show version, executable, interpreter, import path
 eventrunner-cli setup [DIR]                 scaffold AGENTS.md, .vscode, examples + syntax highlighting
 eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                                 [--token TOKEN | --token-file PATH]
@@ -117,6 +119,12 @@ release workflow).
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per
 rules file with a `%%clock` / `%%speed` header line.
+
+`eventrunner-cli doctor` helps diagnose setup problems: it reports the running
+version, the `eventrunner-cli` executable, the Python interpreter and import
+path, and the interpreter VS Code should select. A rule or expression that
+fails to load now makes `eventrunner-cli run` exit nonzero, so scripted checks
+can't mistake an error for success.
 
 ## License
 
