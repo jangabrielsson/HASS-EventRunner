@@ -54,25 +54,32 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
-# 2. tests
-echo "running tests..."
-.venv/bin/python -m pytest -q
-
-# 2b. render docs/*.md -> .html (committed pages; keeps forum/chat links fresh)
-echo "rendering docs..."
-.venv/bin/python scripts/render-docs-html.py
-
-# 3. bump (macOS/BSD sed needs the -i.bak form; GNU sed accepts it too)
-sed -i.bak "s/__version__ = \"$CURRENT\"/__version__ = \"$NEW\"/" "$VERSION_FILE"
-rm -f "$VERSION_FILE.bak"
-sed -i.bak "s/^version = \"$CURRENT\"/version = \"$NEW\"/" pyproject.toml
-rm -f pyproject.toml.bak
+# 2. pre-flight: every tracked version file must already be at $CURRENT before
+#    anything is written, so a failed check leaves a clean tree.
+grep -q "^version = \"$CURRENT\"" pyproject.toml || {
+    echo "pyproject.toml is not at $CURRENT — sync it first" >&2
+    exit 1
+}
 # the VS Code extension tracks the same version (published by
 # .github/workflows/publish-vscode.yml)
 grep -q "\"version\": \"$CURRENT\"" vscode/package.json || {
     echo "vscode/package.json is not at $CURRENT — sync it first" >&2
     exit 1
 }
+
+# 3. tests
+echo "running tests..."
+.venv/bin/python -m pytest -q
+
+# 3b. render docs/*.md -> .html (committed pages; keeps forum/chat links fresh)
+echo "rendering docs..."
+.venv/bin/python scripts/render-docs-html.py
+
+# 4. bump (macOS/BSD sed needs the -i.bak form; GNU sed accepts it too)
+sed -i.bak "s/__version__ = \"$CURRENT\"/__version__ = \"$NEW\"/" "$VERSION_FILE"
+rm -f "$VERSION_FILE.bak"
+sed -i.bak "s/^version = \"$CURRENT\"/version = \"$NEW\"/" pyproject.toml
+rm -f pyproject.toml.bak
 sed -i.bak "s/\"version\": \"$CURRENT\"/\"version\": \"$NEW\"/" vscode/package.json
 rm -f vscode/package.json.bak
 grep "__version__" "$VERSION_FILE"
