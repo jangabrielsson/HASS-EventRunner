@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.30] - 2027-01-01
+
+### Added
+- allow national letters in EventScript identifiers
+
+### Changed
+- add logging and control-flow chapters to tutorial
+- add linked table of contents to reference and tutorial
+
 ## [0.1.29] - 2027-01-01
 
 ### Added
