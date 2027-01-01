@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.27] - 2027-01-01
+
+### Added
+- seed fake areas/devices/entities for offline rule tests
+- add offline rule test command, quiet mode, and service-call recording
+- add read-only project check command and scaffold guidance
+- add solar diagnostics command
+- add read-only discover and one-shot eval commands
+- fail runs on rule errors; add doctor and --version
+
+### Fixed
+- compile rules with the same multiline parsing as run
+
 ## [0.1.26] - 2027-01-01
 
 ### Changed
