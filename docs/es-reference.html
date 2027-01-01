@@ -933,6 +933,10 @@ motion:breached =&gt; blink()
 </tr>
 </tbody>
 </table>
+<h3 id="the-rgb-namespace">The <code>RGB</code> namespace</h3>
+<p><code>RGB.&lt;name&gt;</code> returns an <code>[r, g, b]</code> list (0–255) for the named X11 color —
+e.g. <code>lamp:color = RGB.linen</code>. Names are camelCase (spaces removed, first
+letter lowercase). The full list lives in <code>src/eventrunner/colors.py</code>.</p>
 <p>Two kinds of time appear as constants:</p>
 <ul>
 <li><strong>Short time</strong> — seconds since midnight: <code>now</code> (full-second resolution, read

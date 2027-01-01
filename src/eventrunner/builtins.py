@@ -17,6 +17,7 @@ from datetime import datetime as _datetime
 from typing import Any
 
 from .clock import datetime_to_epoch, display_now, epoch_to_datetime, format_now
+from .colors import RGB
 from .cron import date_test as _date_test
 from .table import Table
 

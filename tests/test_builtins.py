@@ -93,3 +93,13 @@ def test_maybe_await_awaits_coroutine():
         return 42
 
     assert asyncio.run(maybe_await(coro())) == 42
+
+
+def test_rgb_namespace(er):
+    assert er.eval("return RGB.linen") == [250, 240, 230]
+    assert er.eval("return RGB.ghostWhite") == [248, 248, 255]
+
+
+def test_rgb_namespace_unknown_name(er):
+    with pytest.raises(AttributeError):
+        er.eval("return RGB.notAColor")

@@ -683,6 +683,12 @@ The HASS/EventRunner introspection functions are grouped under the built-in
 | `ER.serviceCalls([domain], [service])` | Same as `serviceCalls(...)`. |
 | `ER.lookup(room, type, name)` | Same as `lookupDevice(room, type, name)`. |
 
+### The `RGB` namespace
+
+`RGB.<name>` returns an `[r, g, b]` list (0–255) for the named X11 color —
+e.g. `lamp:color = RGB.linen`. Names are camelCase (spaces removed, first
+letter lowercase). The full list lives in `src/eventrunner/colors.py`.
+
 Two kinds of time appear as constants:
 
 - **Short time** — seconds since midnight: `now` (full-second resolution, read

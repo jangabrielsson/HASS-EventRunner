@@ -29,6 +29,24 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def test_color_assignment_with_rgb_namespace():
+    # ``lamp:color = RGB.linen`` should map to light.turn_on with rgb_color.
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+        await er.eval_async("'light.kitchen':color = RGB.linen")
+        return er.backend.calls
+
+    assert run(main()) == [
+        {
+            "domain": "light",
+            "service": "turn_on",
+            "data": {"entity_id": "light.kitchen", "rgb_color": [250, 240, 230]},
+        }
+    ]
+
+
 # --- trigger variables ------------------------------------------------------
 
 def test_trigger_var():
