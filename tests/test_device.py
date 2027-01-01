@@ -163,6 +163,23 @@ def test_refresh_updates_device_names():
     run(main())
 
 
+def test_device_prefers_user_renamed_name():
+    # HASS stores the integration name in ``name`` and a UI rename in
+    # ``name_by_user``; EventRunner must use the user-renamed name.
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("dev1", name="Default name", name_by_user="Köksö")
+        b.register_entity("light.kokso", device_id="dev1")
+        b.set_state("light.kokso", "on")
+        await er.refresh_registry()
+        er.eval(er.make_hometable())
+        assert er.eval("return noRoom.köksö:isOn") is True
+        assert er.eval("return noRoom['defaultName']") is None
+
+    run(main())
+
+
 def test_entity_type_and_facet():
     assert entity_type("sensor", "temperature") == "sensor_temperature"
     assert facet_for("sensor", "temperature") == "temp"

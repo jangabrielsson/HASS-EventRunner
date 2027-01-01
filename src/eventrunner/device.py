@@ -146,7 +146,10 @@ class DeviceTable:
         used: set[str] = set()
         for device_id_, entities in by_device.items():
             meta = device_registry.get(device_id_, {})
-            name = meta.get("name") or device_id_
+            # HASS stores the user-renamed name in ``name_by_user`` and the
+            # integration's default name in ``name``; the UI shows the former
+            # when set.
+            name = meta.get("name_by_user") or meta.get("name") or device_id_
             identifier = _unique(to_identifier(name), used)
             devices.append(
                 Device(device_id(device_id_), name, meta.get("area_id"), tuple(entities))

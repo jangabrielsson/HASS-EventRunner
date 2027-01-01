@@ -105,11 +105,15 @@ class FakeHass(HassBackend):
         """Associate an entity with a device."""
         self.register_entity(entity_id, device_id=device_id)
 
-    def register_device(self, device_id: str, name: str | None = None, area_id: str | None = None) -> None:
-        """Add device metadata (name / room)."""
+    def register_device(
+        self, device_id: str, name: str | None = None, area_id: str | None = None, name_by_user: str | None = None
+    ) -> None:
+        """Add device metadata (name / room / user-renamed name)."""
         d = self._devices.setdefault(device_id, {"id": device_id})
         if name is not None:
             d["name"] = name
+        if name_by_user is not None:
+            d["name_by_user"] = name_by_user
         if area_id is not None:
             d["area_id"] = area_id
 
