@@ -111,6 +111,7 @@ eventrunner-cli discover entity ENTITY_ID [--json]
 eventrunner-cli discover hometable        print the hometable literal
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
 eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
+eventrunner-cli check [DIR]                validate a project without printing tokens
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -145,6 +146,10 @@ prints its value, and exits nonzero on any error.
 sunrise/sunset/dawn/dusk, and — with `--offset "sunset - 1h"` — the next trigger
 time. Offline it needs `[location]` in the config; live it falls back to
 `zone.home`.
+
+`eventrunner-cli check [DIR]` validates a rules project read-only: that
+`eventrunner.toml` parses, the rules file exists, and the URL/token-file paths
+are present — without printing token values or invoking device actions.
 
 ## License
 

@@ -119,6 +119,44 @@ def test_solar_bad_offset_fails(tmp_path):
     assert cli.main(["solar", "--offset", "nonsense", "--offline", "--config", cfg]) == 1
 
 
+def _write_check_project(tmp_path, *, rules=True, token=True, location=True) -> str:
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    toml = '[hass]\nurl = "ws://localhost:8123/api/websocket"\n'
+    if token:
+        toml += 'token = "SECRET_TOKEN"\n'
+    toml += '\n[runner]\nrules_file = "rules.es"\n'
+    if location:
+        toml += "\n[location]\nlatitude = 59.33\nlongitude = 18.07\n"
+    (proj / "eventrunner.toml").write_text(toml)
+    if rules:
+        (proj / "rules.es").write_text("log('ok')\n")
+    return str(proj)
+
+
+def test_check_ok_hides_token(tmp_path, capsys):
+    proj = _write_check_project(tmp_path)
+    code = cli.main(["check", proj])
+    assert code == 0
+    out, err = capsys.readouterr()
+    assert "SECRET_TOKEN" not in out
+    assert "SECRET_TOKEN" not in err
+    assert "check: ok" in out
+
+
+def test_check_missing_rules_fails(tmp_path):
+    proj = _write_check_project(tmp_path, rules=False)
+    assert cli.main(["check", proj]) == 1
+
+
+def test_check_warns_without_token(tmp_path, capsys):
+    proj = _write_check_project(tmp_path, token=False)
+    code = cli.main(["check", proj])
+    assert code == 0
+    out, err = capsys.readouterr()
+    assert "warn: no [hass] token" in err
+
+
 def test_log_split_stdout_stderr(capsys):
     # INFO (user `log(...)`) -> stdout; WARNING+ -> stderr.
     cli._configure_logging()

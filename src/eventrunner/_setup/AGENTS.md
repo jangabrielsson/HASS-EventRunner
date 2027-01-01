@@ -50,12 +50,17 @@ fetch the current ones from
 ## Verify your work
 
 ```sh
+eventrunner-cli check .                   # validate config/rules/token paths (read-only)
+eventrunner-cli doctor                    # show version, interpreter, import path
 eventrunner-cli compile rules.es          # inspect the generated Python
 eventrunner-cli run eventrunner.toml --offline   # offline smoke test
 ```
 
 `.vscode/launch.json` has debug configurations for offline, a test container,
-and production — edit the URL/token to match your HASS.
+and production. The `--url` and `--token-file` values there are **examples**:
+`ws://homeassistant.local:8123/api/websocket` and `.prod_hass_token` must match
+your HASS address and token file before the production launch works. `check`
+confirms the config and paths without printing tokens or touching devices.
 
 ## Issues and improvements
 

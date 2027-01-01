@@ -453,6 +453,74 @@ def cmd_solar(args: argparse.Namespace) -> int:
     return asyncio.run(_solar(args))
 
 
+def cmd_check(args: argparse.Namespace) -> int:
+    """Validate a rules project without connecting or printing tokens."""
+    target = Path(args.dir).expanduser().resolve()
+    cfg_path = target / "eventrunner.toml"
+
+    if not cfg_path.is_file():
+        print(f"error: {cfg_path} not found (run `eventrunner-cli setup` to scaffold)", file=sys.stderr)
+        return 1
+    try:
+        config = app.load_config(cfg_path)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: cannot parse {cfg_path}: {exc}", file=sys.stderr)
+        return 1
+
+    hass = dict(config.get("hass", {}))
+    runner = dict(config.get("runner", {}))
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    rules_file = runner.get("rules_file", "rules.es")
+    rules_path = Path(rules_file)
+    if not rules_path.is_absolute():
+        rules_path = target / rules_path
+    if rules_path.is_file():
+        print(f"ok: rules file: {rules_path.resolve()}")
+    else:
+        errors.append(f"rules file not found: {rules_path.resolve()}")
+
+    url = hass.get("url")
+    if url:
+        if isinstance(url, str) and url.startswith(("ws://", "wss://")):
+            print(f"ok: hass url: {url}")
+        else:
+            warnings.append(f"[hass] url {url!r} should start with ws:// or wss://")
+    else:
+        print("ok: hass url not set (defaults to ws://localhost:8123/api/websocket)")
+
+    token = hass.get("token")
+    token_file = hass.get("token_file")
+    if token:
+        print("ok: hass token set (value hidden)")
+    elif token_file:
+        tf = Path(token_file)
+        if not tf.is_absolute():
+            tf = target / tf
+        if tf.is_file():
+            print(f"ok: hass token_file: {token_file}")
+        else:
+            warnings.append(f"token_file not found: {tf.resolve()}")
+    else:
+        warnings.append("no [hass] token or token_file — live runs will fail")
+
+    location = config.get("location", {})
+    if location.get("latitude") is not None and location.get("longitude") is not None:
+        print("ok: [location] set (solar available offline)")
+    else:
+        warnings.append("no [location] — offline solar triggers need coordinates")
+
+    for warning in warnings:
+        print(f"warn: {warning}", file=sys.stderr)
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
+
+    status = "failed" if errors else "ok"
+    print(f"check: {status} ({len(errors)} error(s), {len(warnings)} warning(s))")
+    return 1 if errors else 0
+
+
 def _add_backend_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--config", default="eventrunner.toml", help="path to eventrunner.toml")
     p.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
@@ -508,6 +576,10 @@ def main(argv: list[str] | None = None) -> int:
     solar_parser.add_argument("--offset", help="solar offset, e.g. 'sunset - 1h' or 'sunrise+30min'")
     _add_backend_options(solar_parser)
     solar_parser.set_defaults(func=cmd_solar)
+
+    check_parser = sub.add_parser("check", help="validate a rules project without connecting or printing tokens")
+    check_parser.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    check_parser.set_defaults(func=cmd_check)
 
     setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
     setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")
