@@ -686,6 +686,7 @@ motion:breached => blink()
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
 | `devices()` | The devices as a list of tables: `{id, name, room, type, entities, facets, props, actions}` (alias `getDevices`). |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
+| `refresh()` | Re-fetches the HASS device/entity/area registries — pick up device renames/additions without a restart. |
 | `serviceCalls([domain], [service])` | Recorded HASS service calls (offline `test` runs only) as a list of `{domain, service, data}` tables; `size(serviceCalls('light','turn_on'))` counts matching calls. |
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |

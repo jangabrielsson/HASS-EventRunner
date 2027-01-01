@@ -142,6 +142,27 @@ def test_hometable_keeps_national_device_names():
     run(main())
 
 
+def test_refresh_updates_device_names():
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("dev1", name="Old name")
+        b.register_entity("light.kitchen", device_id="dev1")
+        b.set_state("light.kitchen", "off")
+        await er.refresh_registry()
+        er.eval(er.make_hometable())
+        assert er.eval("return noRoom.oldName:isOff") is True
+
+        # Rename the device in HASS and re-fetch the registries.
+        b.register_device("dev1", name="Köksö")
+        await er.eval_async("refresh()")
+        er.eval(er.make_hometable())
+        assert er.eval("return noRoom.köksö:isOff") is True
+        assert er.eval("return noRoom['oldName']") is None
+
+    run(main())
+
+
 def test_entity_type_and_facet():
     assert entity_type("sensor", "temperature") == "sensor_temperature"
     assert facet_for("sensor", "temperature") == "temp"

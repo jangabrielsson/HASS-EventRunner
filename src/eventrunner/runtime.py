@@ -66,7 +66,7 @@ _POST_ABS_THRESHOLD = float((date(2026, 1, 1) - date(1970, 1, 1)).days * 86400)
 # Function names whose calls are side-effecting and therefore disallowed in a
 # rule head (scanHead whitelist). Pure functions (date/day/month/wday, math,
 # size, …) are fine as guards.
-_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service", "defvar", "eval", "again"})
+_SIDE_EFFECT_FUNCS = frozenset({"post", "post_event", "syslog", "log", "wait", "sleep", "enable", "disable", "listdevices", "hometable", "service", "defvar", "eval", "again", "refresh"})
 
 
 def _call_is_side_effect(node: ast.Call) -> bool:
@@ -272,6 +272,10 @@ class Env:
     def hometable(self) -> str:
         """Log a `$hometable` literal grouping devices by room; returns the text."""
         return self.runner.make_hometable()
+
+    async def refresh(self) -> None:
+        """Re-fetch the HASS device/entity/area registries (``refresh()``)."""
+        await self.runner.refresh_registry()
 
     async def sleep(self, seconds: float) -> None:
         rule = _current_rule.get()

@@ -871,6 +871,10 @@ motion:breached =&gt; blink()
 <td>Logs (and returns) a hometable grouped by room — one <code>roomName = { deviceName = "device_id=…",  -- type }</code> per room, so <code>livingRoom.kitchenLight:isOn</code> works.</td>
 </tr>
 <tr>
+<td><code>refresh()</code></td>
+<td>Re-fetches the HASS device/entity/area registries — pick up device renames/additions without a restart.</td>
+</tr>
+<tr>
 <td><code>serviceCalls([domain], [service])</code></td>
 <td>Recorded HASS service calls (offline <code>test</code> runs only) as a list of <code>{domain, service, data}</code> tables; <code>size(serviceCalls('light','turn_on'))</code> counts matching calls.</td>
 </tr>
