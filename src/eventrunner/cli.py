@@ -422,7 +422,9 @@ async def _test(args: argparse.Namespace) -> int:
     )
 
     try:
-        prepared = await app.prepare_runner(config_path, offline=True, clock=clock_value)
+        prepared = await app.prepare_runner(
+            config_path, offline=True, clock=clock_value, seed_file=args.seed
+        )
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -685,6 +687,7 @@ def main(argv: list[str] | None = None) -> int:
     test_parser.add_argument("--rules", help="rules file (overrides [runner] rules_file)")
     test_parser.add_argument("--clock", help="pin scheduler time")
     test_parser.add_argument("--advance", help="virtual time to advance, e.g. '2h' or '90m'")
+    test_parser.add_argument("--seed", help="TOML file seeding fake areas/devices/entities/states")
     test_parser.add_argument("--assert", dest="assert_expr", help="EventScript expression that must be truthy")
     test_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs")
     test_parser.set_defaults(func=cmd_test)

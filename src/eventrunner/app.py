@@ -425,6 +425,27 @@ class Prepared:
     er: EventRunner
 
 
+def _seed_backend(backend: Any, seed_file: str | Path) -> None:
+    """Register areas/devices/entities from a TOML seed into a FakeHass backend.
+
+    Format (all sections optional):
+
+      [[area]]     id, name
+      [[device]]   id, name, area
+      [[entity]]   id, device, state, device_class, attributes = { … }
+    """
+    data = load_config(seed_file)
+    for area in data.get("area", []):
+        backend.register_area(area["id"], area["name"])
+    for dev in data.get("device", []):
+        backend.register_device(dev["id"], name=dev.get("name"), area_id=dev.get("area"))
+    for ent in data.get("entity", []):
+        backend.register_entity(
+            ent["id"], device_id=ent.get("device"), device_class=ent.get("device_class")
+        )
+        backend.set_state(ent["id"], ent.get("state", "off"), dict(ent.get("attributes") or {}))
+
+
 async def prepare_runner(
     config_path: str | Path,
     *,
@@ -433,6 +454,7 @@ async def prepare_runner(
     token: str | None = None,
     token_file: str | None = None,
     clock: str | None = None,
+    seed_file: str | Path | None = None,
 ) -> Prepared:
     """Build a ready EventRunner: backend, registries, timezone, solar location.
 
@@ -461,6 +483,11 @@ async def prepare_runner(
         clock_obj = _offline_clock(clock)
         backend = FakeHass(clock=clock_obj)
         backend.seed_demo_house()
+        if seed_file is not None:
+            seed_path = Path(seed_file)
+            if not seed_path.is_absolute():
+                seed_path = base / seed_path
+            _seed_backend(backend, seed_path)
         vars_file = None
     else:
         ws_url = hass_cfg.get("url", "ws://localhost:8123/api/websocket")

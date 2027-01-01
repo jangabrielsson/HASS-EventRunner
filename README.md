@@ -158,7 +158,26 @@ are present — without printing token values or invoking device actions.
 evaluates `--assert EXPR` — a truthy result passes, otherwise the exit status
 is nonzero. Recorded service calls are readable as
 `serviceCalls(domain, service)`; `--quiet` suppresses INFO logs so only the
-pass/fail result prints.
+pass/fail result prints. `--seed FILE` adds fake areas/devices/entities to the
+in-process house before the rules run (see the format below):
+
+```toml
+# seed.toml (all sections optional)
+[[area]]
+id = "garden"
+name = "Garden"
+
+[[device]]
+id = "dev_porch"
+name = "Porch"
+area = "garden"
+
+[[entity]]
+id = "light.porch"
+device = "dev_porch"
+state = "off"
+attributes = { brightness = 120 }
+```
 
 ## License
 

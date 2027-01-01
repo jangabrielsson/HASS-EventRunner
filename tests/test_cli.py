@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -203,6 +204,24 @@ def test_test_command_failing_assert(tmp_path):
         ]
     )
     assert code == 1
+
+
+def test_test_command_seeds_fake_entities(tmp_path, capsys):
+    cfg = _write_test_project(tmp_path, "@00:01:00 => 'light.porch':on\n")
+    seed = Path(cfg).parent / "seed.toml"
+    seed.write_text(
+        '[[device]]\nid = "dev_porch"\nname = "Porch"\n\n'
+        '[[entity]]\nid = "light.porch"\ndevice = "dev_porch"\nstate = "off"\n'
+    )
+    code = cli.main(
+        [
+            "test", cfg, "--seed", str(seed), "--clock", "00:00:00",
+            "--advance", "2min", "--assert", "'light.porch':isOn", "--quiet",
+        ]
+    )
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == "ok"
 
 
 def test_log_split_stdout_stderr(capsys):
