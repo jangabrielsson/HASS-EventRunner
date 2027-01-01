@@ -662,6 +662,7 @@ motion:breached => blink()
 | `table(array, hash)` | Build a table. |
 | `math.abs/max/min/floor/ceil/sqrt` | Math helpers. |
 | `json.encode(v)` / `json.decode(s)` | JSON round-trip. |
+| `mireds(k)` / `kelvin(m)` | Color-temperature conversion (mireds ↔ Kelvin). |
 
 ### The `ER` namespace
 

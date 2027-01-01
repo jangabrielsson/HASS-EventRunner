@@ -126,6 +126,16 @@ def fmt(format_str: str, *args: Any) -> str:
     return format_str % args if args else format_str
 
 
+def mireds(kelvin: Any) -> int:
+    """Convert a Kelvin color temperature to mireds (``mireds(2700)`` → 370)."""
+    return round(1_000_000 / float(kelvin))
+
+
+def kelvin(mireds_value: Any) -> int:
+    """Convert mireds to Kelvin (``kelvin(500)`` → 2000)."""
+    return round(1_000_000 / float(mireds_value))
+
+
 def _seconds_since_midnight(value: Any) -> int:
     """Seconds since midnight for ``HHMM``/``HHMMSS``.
 

@@ -103,3 +103,8 @@ def test_rgb_namespace(er):
 def test_rgb_namespace_unknown_name(er):
     with pytest.raises(AttributeError):
         er.eval("return RGB.notAColor")
+
+
+def test_mireds_kelvin_conversion(er):
+    assert er.eval("return mireds(2700)") == 370
+    assert er.eval("return kelvin(500)") == 2000
