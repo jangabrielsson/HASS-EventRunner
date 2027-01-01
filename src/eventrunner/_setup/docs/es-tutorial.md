@@ -30,6 +30,8 @@ or against a real HASS by pointing the config at it (see the
 - [10. Stopping on a condition](#10-stopping-on-a-condition)
 - [11. `trueFor` — "has been true for a while"](#11-truefor--has-been-true-for-a-while)
 - [12. Defining functions](#12-defining-functions)
+- [13. Logging](#13-logging)
+- [14. Control flow](#14-control-flow)
 - [Where to go next](#where-to-go-next)
 
 ## 1. The shape of a rule
@@ -287,6 +289,141 @@ Functions recurse and close over surrounding variables. A body that uses
 
 The full syntax (multi-parameter arrows, recursion, higher-order use) is in
 **es-reference.md → Lambdas and functions**.
+
+---
+
+## 13. Logging
+
+`log(fmt, ...)` prints one line, using C-style `%` placeholders:
+
+```text
+light = 'light.kitchen'
+log('%s brightness %d%%', light, light:brightness)   -- %% prints a literal %
+log('time of day: %s', now)
+```
+
+A string with no placeholders prints as-is: `log("done")`.
+
+### Colored lines
+
+`log.<color>(...)` prints in colour — useful for picking an event out of a busy
+run:
+
+```text
+log.red('alarm!')
+log.yellow('heartbeat')
+log.green('done')
+```
+
+Colours: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`,
+`gray`/`grey`, and the `bright_*` variants (`bright_red`, `bright_green`, …).
+
+### Format without logging
+
+`fmt(fmt, ...)` returns the formatted string instead of printing it:
+
+```text
+msg = fmt('%s brightness %d%%', light, light:brightness)
+```
+
+### Per-rule log control
+
+`%%` header directives tune what a rule logs:
+
+```text
+%%silent                    -- no "rule fired" line for this rule
+motion:breached => light:on
+
+%%verbose                   -- extra detail (source line, waits)
+%%color red                 -- colour this rule's log(...) output
+%%syscolor yellow           -- colour the engine's "fired"/"waiting" lines
+motion:breached => log('motion!')
+```
+
+`%%normal` is the default; several `%%` lines before a rule all apply to it.
+
+---
+
+## 14. Control flow
+
+A rule action can be more than a one-liner. Blocks are opened by a keyword and
+closed by `end` (or `until`), with the body indented.
+
+### if / elseif / else
+
+```text
+light:isOn =>
+  if light:brightness > 80 then
+    log('very bright')
+  elseif light:brightness > 30 then
+    log('medium')
+  else
+    log('dim')
+  end
+```
+
+Comparison and logic: `==`, `!=` (or `~=`), `<`, `<=`, `>`, `>=`, `&` (and),
+`|` (or).
+
+### for
+
+Count with a numeric `for`:
+
+```text
+for i = 1, 5 do
+  log('count %s', i)
+end
+```
+
+Iterate a table's key/value pairs with `pairs`, or its array part with
+`ipairs`:
+
+```text
+rooms = {kitchen = 'light.kitchen', living = 'light.living'}
+for room, entity in pairs(rooms) do
+  log('%s -> %s', room, entity)
+end
+
+lights = {'light.kitchen', 'light.living'}
+for _, entity in ipairs(lights) do
+  log('checking %s', entity)
+end
+```
+
+### while and repeat
+
+```text
+local n = 3
+while n > 0 do
+  log('countdown %s', n)
+  n = n - 1
+end
+
+local m = 0
+repeat
+  m = m + 1
+until m >= 3
+```
+
+### case
+
+`case` dispatches on a value — a compact chain of `if`s:
+
+```text
+case light:brightness
+  || 0   >> log('off')
+  || 100 >> log('full')
+  || _   >> log('dimmed')
+end
+```
+
+Labels are constants; `_` is the default.
+
+### Scoping, break, return
+
+`local` keeps a name inside its block; `break` leaves a loop; `return v` ends
+the rule with a value. A bare `do … end` opens a new local scope. The full
+grammar is in **es-reference.md → Control flow**.
 
 ## Where to go next
 
