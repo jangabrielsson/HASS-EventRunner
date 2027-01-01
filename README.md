@@ -110,6 +110,7 @@ eventrunner-cli discover entities [--device ID] [--json]
 eventrunner-cli discover entity ENTITY_ID [--json]
 eventrunner-cli discover hometable        print the hometable literal
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
+eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -138,6 +139,12 @@ same `--url` / `--token` / `--token-file` / `--clock` overrides as `run`.
 `discover` prints device IDs as `device_id=…`, distinct from `domain.entity`
 IDs, and `--json` emits machine-readable output. `eval` runs one expression,
 prints its value, and exits nonzero on any error.
+
+`eventrunner-cli solar` reports the active solar timezone and location source
+(`[location]` config, the live `zone.home` fallback, or unset), today's
+sunrise/sunset/dawn/dusk, and — with `--offset "sunset - 1h"` — the next trigger
+time. Offline it needs `[location]` in the config; live it falls back to
+`zone.home`.
 
 ## License
 

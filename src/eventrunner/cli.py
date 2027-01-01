@@ -19,6 +19,7 @@ from typing import Any
 
 from . import __version__ as _module_version
 from . import app
+from .clock import format_now, parse_duration
 from .compiler import ast, codegen, parser
 from .table import Table
 
@@ -210,6 +211,38 @@ def _value_wrap(source: str) -> str:
     return f"return {source}"
 
 
+def _fmt_secs(secs: Any) -> str:
+    """Format seconds-since-midnight as ``HH:MM:SS``, or ``unavailable``."""
+    if secs is None:
+        return "unavailable"
+    total = int(secs)
+    return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+
+
+def _parse_solar_offset(text: str) -> tuple[str, float]:
+    """Parse ``sunset - 1h`` / ``sunrise+30min`` into ``(name, seconds)``."""
+    s = text.strip()
+    for name in ("sunrise", "sunset", "dawn", "dusk"):
+        if s.startswith(name):
+            rest = s[len(name):].strip()
+            if not rest:
+                return name, 0.0
+            sign = -1.0 if rest[0] == "-" else 1.0
+            if rest[0] in "+-":
+                rest = rest[1:].strip()
+            if not rest:
+                raise ValueError(f"invalid solar offset {text!r}: missing duration after sign")
+            if ":" in rest:
+                hh, mm = rest.split(":", 1)
+                if not hh.isdigit() or not mm.isdigit():
+                    raise ValueError(f"invalid solar offset {text!r}: expected HH:MM")
+                return name, sign * (int(hh) * 3600 + int(mm) * 60)
+            return name, sign * parse_duration(rest)
+    raise ValueError(
+        f"invalid solar offset {text!r}; use sunrise/sunset/dawn/dusk with optional +/- duration"
+    )
+
+
 async def _open_prepared(args: argparse.Namespace) -> app.Prepared:
     return await app.prepare_runner(
         args.config,
@@ -360,6 +393,66 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return asyncio.run(_eval(args))
 
 
+async def _solar(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        er = prepared.er
+        config = app.load_config(args.config)
+        location = config.get("location", {})
+        lat, lon = location.get("latitude"), location.get("longitude")
+        if lat is not None and lon is not None:
+            source = "config ([location])"
+        elif er._lat is not None and er._lon is not None:
+            source = "zone.home"
+        else:
+            source = "unset"
+
+        tz = str(er._solar_tz) if er._solar_tz is not None else "host local"
+        hass_tz = er._hass_config.get("time_zone")
+
+        if args.offset:
+            try:
+                name, offset = _parse_solar_offset(args.offset)
+            except ValueError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            next_ts = er._next_solar(name)
+            if next_ts is None:
+                print(
+                    f"error: no solar data for {args.offset!r} — configure [location]"
+                    " (or run live to fall back to zone.home)",
+                    file=sys.stderr,
+                )
+                return 1
+            print(f"timezone: {tz}")
+            print(f"location: {source}")
+            print(f"next trigger ({args.offset.strip()}): {format_now(next_ts + offset)}")
+            return 0
+
+        print(f"timezone: {tz}")
+        if hass_tz and hass_tz != tz:
+            print(f"hass timezone: {hass_tz}")
+        print(f"location: {source}")
+        if er._lat is not None and er._lon is not None:
+            print(f"latitude: {er._lat}")
+            print(f"longitude: {er._lon}")
+        print(f"sunrise: {_fmt_secs(er._solar.get('sunrise'))}")
+        print(f"sunset: {_fmt_secs(er._solar.get('sunset'))}")
+        print(f"dawn: {_fmt_secs(er._solar.get('dawn'))}")
+        print(f"dusk: {_fmt_secs(er._solar.get('dusk'))}")
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+def cmd_solar(args: argparse.Namespace) -> int:
+    return asyncio.run(_solar(args))
+
+
 def _add_backend_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--config", default="eventrunner.toml", help="path to eventrunner.toml")
     p.add_argument("--offline", action="store_true", help="use the in-process FakeHass instead of a live HASS")
@@ -410,6 +503,11 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("expr", help="EventScript expression to evaluate")
     _add_backend_options(eval_parser)
     eval_parser.set_defaults(func=cmd_eval)
+
+    solar_parser = sub.add_parser("solar", help="show solar timezone, location and today's sun times")
+    solar_parser.add_argument("--offset", help="solar offset, e.g. 'sunset - 1h' or 'sunrise+30min'")
+    _add_backend_options(solar_parser)
+    solar_parser.set_defaults(func=cmd_solar)
 
     setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
     setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")
