@@ -823,6 +823,10 @@ motion:breached =&gt; blink()
 <td>Logs (and returns) a hometable grouped by room — one <code>roomName = { deviceName = "device_id=…",  -- type }</code> per room, so <code>livingRoom.kitchenLight:isOn</code> works.</td>
 </tr>
 <tr>
+<td><code>serviceCalls([domain], [service])</code></td>
+<td>Recorded HASS service calls (offline <code>test</code> runs only) as a list of <code>{domain, service, data}</code> tables; <code>size(serviceCalls('light','turn_on'))</code> counts matching calls.</td>
+</tr>
+<tr>
 <td><code>hassVersion()</code></td>
 <td>The connected Home Assistant version string.</td>
 </tr>
@@ -918,6 +922,10 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>ER.actions(dev)</code></td>
 <td>Same as <code>actions(dev)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.serviceCalls([domain], [service])</code></td>
+<td>Same as <code>serviceCalls(...)</code>.</td>
 </tr>
 <tr>
 <td><code>ER.lookup(room, type, name)</code></td>

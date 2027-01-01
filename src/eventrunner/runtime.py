@@ -187,6 +187,10 @@ class _ERNamespace:
     def lookup(self, room: Any = "", type_: Any = "", name: Any = "") -> str | None:
         return self._runner.lookup_device(room, type_, name)
 
+    def serviceCalls(self, domain: Any = None, service: Any = None) -> Table:
+        """Recorded HASS service calls (``serviceCalls('light','turn_on')``)."""
+        return self._runner.service_calls(domain, service)
+
 
 class Env:
     """The runtime context exposed to compiled rule functions as ``env``.
@@ -375,6 +379,10 @@ class Env:
         """Inspect an entity id: ``{id, domain, type, device, state, attributes,
         actions}``."""
         return self.runner.entity_info(entity)
+
+    def serviceCalls(self, domain: Any = None, service: Any = None) -> Table:
+        """Recorded HASS service calls (``serviceCalls('light','turn_on')``)."""
+        return self.runner.service_calls(domain, service)
 
     def getDevices(self) -> Table:
         """Alias for :meth:`devices` (all devices as a list of tables)."""
@@ -1046,6 +1054,21 @@ class EventRunner:
                 )
             )
         return result
+
+    def service_calls(self, domain: Any = None, service: Any = None) -> Table:
+        """Recorded service calls as tables ``{domain, service, data}``.
+
+        ``serviceCalls('light', 'turn_on')`` filters by domain/service; used by
+        offline tests to assert which HASS services a rule invoked.
+        """
+        rows = []
+        for call in getattr(self.backend, "calls", ()):
+            if domain is not None and call.get("domain") != domain:
+                continue
+            if service is not None and call.get("service") != service:
+                continue
+            rows.append(Table([], dict(call)))
+        return Table(rows)
 
     def device_facets(self, device: Any) -> Table:
         """The facet names a device supports as a list (``facets(dev)``)."""

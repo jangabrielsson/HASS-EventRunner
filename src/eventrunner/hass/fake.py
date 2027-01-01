@@ -41,6 +41,7 @@ class FakeHass(HassBackend):
         self._registry: dict[str, dict[str, Any]] = {}
         self._devices: dict[str, dict[str, Any]] = {}
         self._areas: dict[str, dict[str, Any]] = {}
+        self.calls: list[dict[str, Any]] = []  # recorded call_service calls (test mode)
         self._config: dict[str, Any] = {
             "version": "2026.12.2",
             "location_name": "Home",
@@ -176,6 +177,7 @@ class FakeHass(HassBackend):
     async def call_service(
         self, domain: str, service: str, data: dict[str, Any]
     ) -> None:
+        self.calls.append({"domain": domain, "service": service, "data": dict(data)})
         handler = self._services.get((domain, service))
         if handler is not None:
             handler(data)

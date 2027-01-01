@@ -157,10 +157,63 @@ def test_check_warns_without_token(tmp_path, capsys):
     assert "warn: no [hass] token" in err
 
 
+def _write_test_project(tmp_path, rules_text: str) -> str:
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "eventrunner.toml").write_text(
+        '[hass]\nurl = "ws://localhost:8123/api/websocket"\n\n'
+        '[runner]\nrules_file = "rules.es"\n'
+    )
+    (proj / "rules.es").write_text(rules_text)
+    return str(proj / "eventrunner.toml")
+
+
+def test_test_command_asserts_state(tmp_path, capsys):
+    proj = _write_test_project(tmp_path, "@00:01:00 => 'light.kitchen':on\n")
+    code = cli.main(
+        [
+            "test", proj, "--clock", "00:00:00", "--advance", "2min",
+            "--assert", "'light.kitchen':isOn", "--quiet",
+        ]
+    )
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == "ok"
+
+
+def test_test_command_asserts_service_calls(tmp_path, capsys):
+    proj = _write_test_project(tmp_path, "@00:01:00 => 'light.kitchen':on\n")
+    code = cli.main(
+        [
+            "test", proj, "--clock", "00:00:00", "--advance", "2min",
+            "--assert", "size(serviceCalls('light','turn_on')) == 1", "--quiet",
+        ]
+    )
+    assert code == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == "ok"
+
+
+def test_test_command_failing_assert(tmp_path):
+    proj = _write_test_project(tmp_path, "@02:00:00 => 'light.kitchen':on\n")
+    code = cli.main(
+        [
+            "test", proj, "--clock", "00:00:00", "--advance", "1min",
+            "--assert", "'light.kitchen':isOn", "--quiet",
+        ]
+    )
+    assert code == 1
+
+
 def test_log_split_stdout_stderr(capsys):
     # INFO (user `log(...)`) -> stdout; WARNING+ -> stderr.
-    cli._configure_logging()
+    # Reset logging state: earlier CLI tests may have installed handlers bound
+    # to a previous capsys stream.
+    cli._logging_configured = False
     logger = logging.getLogger("eventrunner")
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+    cli._configure_logging()
     logger.info("user log")
     logger.warning("engine warning")
 

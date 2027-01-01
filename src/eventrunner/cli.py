@@ -21,27 +21,33 @@ from . import __version__ as _module_version
 from . import app
 from .clock import format_now, parse_duration
 from .compiler import ast, codegen, parser
+from .model import Event
 from .table import Table
 
 _logging_configured = False
 
 
-def _configure_logging() -> None:
+def _configure_logging(quiet: bool = False) -> None:
     """Route user logs (INFO) to stdout and internal problems to stderr.
 
     The standalone entry point owns logging: user ``log(...)`` messages are the
     service's output, so they go to stdout where piping/redirection reads
     naturally; warnings and errors go to stderr. An embedding app (HASS)
     configures its own handlers and never calls this.
+
+    ``quiet`` suppresses INFO records entirely (startup chatter and user
+    ``log(...)``), leaving warnings/errors on stderr for tests.
     """
     global _logging_configured
+
+    logger = logging.getLogger("eventrunner")
+    logger.setLevel(logging.WARNING if quiet else logging.INFO)
+    logger.propagate = False
+
     if _logging_configured:
         return
     _logging_configured = True
 
-    logger = logging.getLogger("eventrunner")
-    logger.setLevel(logging.INFO)
-    logger.propagate = False
     fmt = logging.Formatter("%(message)s")
 
     out = logging.StreamHandler(sys.stdout)
@@ -137,7 +143,7 @@ def cmd_compile(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    _configure_logging()
+    _configure_logging(quiet=args.quiet)
     return asyncio.run(
         app.run(
             args.config,
@@ -393,6 +399,79 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return asyncio.run(_eval(args))
 
 
+async def _test(args: argparse.Namespace) -> int:
+    config_path = Path(args.config)
+    config = app.load_config(config_path)
+    base = config_path.parent
+    runner_cfg = dict(config.get("runner", {}))
+
+    if args.rules is not None:
+        runner_cfg["rules_file"] = args.rules
+        rules_from_cli = True
+    else:
+        rules_from_cli = False
+
+    rules_file = runner_cfg.get("rules_file", "rules.es")
+    rules_path = Path(rules_file)
+    if not rules_path.is_absolute() and not rules_from_cli:
+        rules_path = base / rules_path
+    parsed = app.read_rules(rules_path)
+
+    clock_value = args.clock if args.clock is not None else (
+        parsed.settings.get("clock") or runner_cfg.get("clock")
+    )
+
+    try:
+        prepared = await app.prepare_runner(config_path, offline=True, clock=clock_value)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        er = prepared.er
+        backend = prepared.backend
+
+        for name, path in parsed.settings.get("python", []):
+            er.register_function(name, app._import_callable(path))
+
+        failed = False
+        for source, opts in parsed.rules:
+            if not await app._register(er, source, opts):
+                failed = True
+
+        await backend.ready()
+        er.start_rules()
+        er.post(Event("startup", {}))
+
+        if args.advance is not None:
+            await backend.advance(parse_duration(args.advance))
+        # Let event-driven rule tasks settle before asserting.
+        for _ in range(10):
+            await asyncio.sleep(0)
+
+        if args.assert_expr is not None:
+            try:
+                result = await er.eval_async(f"return {args.assert_expr}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"FAIL: assertion error: {exc}", file=sys.stderr)
+                return 1
+            if not result:
+                print(f"FAIL: assertion returned {result!r}", file=sys.stderr)
+                return 1
+
+        if failed:
+            print("FAIL: rule/expression registration error", file=sys.stderr)
+            return 1
+        print("ok")
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    _configure_logging(quiet=args.quiet)
+    return asyncio.run(_test(args))
+
+
 async def _solar(args: argparse.Namespace) -> int:
     try:
         prepared = await _open_prepared(args)
@@ -598,7 +677,17 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--token-file", help="file containing the token (overrides [hass] token_file)")
     run_parser.add_argument("--clock", help="pin scheduler time (overrides [runner] clock / rules header)")
     run_parser.add_argument("--speed", type=float, help="offline speed factor (overrides [runner] speed / rules header)")
+    run_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs (startup chatter and log(...))")
     run_parser.set_defaults(func=cmd_run)
+
+    test_parser = sub.add_parser("test", help="run rules offline at a pinned time and assert an outcome")
+    test_parser.add_argument("config", help="path to eventrunner.toml")
+    test_parser.add_argument("--rules", help="rules file (overrides [runner] rules_file)")
+    test_parser.add_argument("--clock", help="pin scheduler time")
+    test_parser.add_argument("--advance", help="virtual time to advance, e.g. '2h' or '90m'")
+    test_parser.add_argument("--assert", dest="assert_expr", help="EventScript expression that must be truthy")
+    test_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs")
+    test_parser.set_defaults(func=cmd_test)
 
     args = parser_obj.parse_args(argv)
     return args.func(args)

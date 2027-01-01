@@ -112,6 +112,8 @@ eventrunner-cli discover hometable        print the hometable literal
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
 eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
 eventrunner-cli check [DIR]                validate a project without printing tokens
+eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
+                                [--assert EXPR] [--quiet]   offline rule test
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -150,6 +152,13 @@ time. Offline it needs `[location]` in the config; live it falls back to
 `eventrunner-cli check [DIR]` validates a rules project read-only: that
 `eventrunner.toml` parses, the rules file exists, and the URL/token-file paths
 are present — without printing token values or invoking device actions.
+
+`eventrunner-cli test CONFIG.toml` runs the rules offline at a pinned
+`--clock`, advances virtual time (`--advance 2h`) to fire time triggers, and
+evaluates `--assert EXPR` — a truthy result passes, otherwise the exit status
+is nonzero. Recorded service calls are readable as
+`serviceCalls(domain, service)`; `--quiet` suppresses INFO logs so only the
+pass/fail result prints.
 
 ## License
 

@@ -650,6 +650,7 @@ motion:breached => blink()
 | `listdevices([withEntities])` | Logs the device table — `name id room`; `listdevices(true)` also logs each entity (`entity_id type [facet]`). |
 | `devices()` | The devices as a list of tables: `{id, name, room, type, entities, facets, props, actions}` (alias `getDevices`). |
 | `hometable()` | Logs (and returns) a hometable grouped by room — one `roomName = { deviceName = "device_id=…",  -- type }` per room, so `livingRoom.kitchenLight:isOn` works. |
+| `serviceCalls([domain], [service])` | Recorded HASS service calls (offline `test` runs only) as a list of `{domain, service, data}` tables; `size(serviceCalls('light','turn_on'))` counts matching calls. |
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |
 | `size(t)` | Number of elements. |
@@ -679,6 +680,7 @@ The HASS/EventRunner introspection functions are grouped under the built-in
 | `ER.facets(dev)` | Same as `facets(dev)`. |
 | `ER.props(dev)` | Same as `props(dev)`. |
 | `ER.actions(dev)` | Same as `actions(dev)`. |
+| `ER.serviceCalls([domain], [service])` | Same as `serviceCalls(...)`. |
 | `ER.lookup(room, type, name)` | Same as `lookupDevice(room, type, name)`. |
 
 Two kinds of time appear as constants:
