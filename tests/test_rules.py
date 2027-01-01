@@ -47,6 +47,42 @@ def test_color_assignment_with_rgb_namespace():
     ]
 
 
+def test_light_temperature_write_is_service_backed():
+    # ``light:temperature = 366`` commands light.turn_on with color_temp (mireds).
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+        await er.eval_async("'light.kitchen':temperature = 366")
+        return er.backend.calls
+
+    assert run(main()) == [
+        {
+            "domain": "light",
+            "service": "turn_on",
+            "data": {"entity_id": "light.kitchen", "color_temp": 366},
+        }
+    ]
+
+
+def test_light_effect_write_is_service_backed():
+    # ``light:effect = 'colorloop'`` commands light.turn_on with effect.
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+        await er.eval_async("'light.kitchen':effect = 'colorloop'")
+        return er.backend.calls
+
+    assert run(main()) == [
+        {
+            "domain": "light",
+            "service": "turn_on",
+            "data": {"entity_id": "light.kitchen", "effect": "colorloop"},
+        }
+    ]
+
+
 # --- trigger variables ------------------------------------------------------
 
 def test_trigger_var():

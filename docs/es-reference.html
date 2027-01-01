@@ -320,7 +320,11 @@ bedroom:on
 </tr>
 <tr>
 <td><code>temperature</code></td>
-<td>Light color temperature.</td>
+<td>Light color temperature (mireds).</td>
+</tr>
+<tr>
+<td><code>effect</code></td>
+<td>Light effect (read: current effect; write: service-backed).</td>
 </tr>
 <tr>
 <td><code>bat</code> / <code>lux</code> / <code>hum</code> / <code>power</code> / <code>energy</code></td>
@@ -371,11 +375,11 @@ bedroom:on
 <p><code>name:prop = value</code> writes a property (e.g. <code>light:value = 40</code>,
 <code>climate:temp = 21</code>).</p>
 <p>A write is <strong>service-backed</strong> when the property maps to a Home Assistant
-service (<code>light:value</code>/<code>brightness</code>, <code>climate:temp</code>, <code>cover:position</code>,
-<code>media_player:volume</code>, …) — that commands the integration and the physical
-device. A write to any <em>other</em> property updates Home Assistant's state
-representation via <code>set_state</code>; it does <strong>not</strong> necessarily command the
-device. For full control, call the service directly:</p>
+service (<code>light:value</code>/<code>brightness</code>/<code>color</code>/<code>temperature</code>/<code>effect</code>,
+<code>climate:temp</code>, <code>cover:position</code>, <code>media_player:volume</code>, …) — that commands the
+integration and the physical device. A write to any <em>other</em> property updates
+Home Assistant's state representation via <code>set_state</code>; it does <strong>not</strong>
+necessarily command the device. For full control, call the service directly:</p>
 <pre><code class="language-text">service('light.turn_on', {entity_id='light.kitchen', brightness=102})
 </code></pre>
 <h3 id="lists">Lists</h3>

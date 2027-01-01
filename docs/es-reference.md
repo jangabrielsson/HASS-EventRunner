@@ -249,7 +249,8 @@ bedroom:on
 | `position` | Cover position 0–100. |
 | `volume` | Media-player volume 0–100. |
 | `color` | Light RGB color. |
-| `temperature` | Light color temperature. |
+| `temperature` | Light color temperature (mireds). |
+| `effect` | Light effect (read: current effect; write: service-backed). |
 | `bat` / `lux` / `hum` / `power` / `energy` | Battery, illuminance, humidity, power, energy sensor facets. |
 | `central` | The last `centralSceneEvent` value (button events). |
 | `key` | The last button key as `"keyId:keyAttribute"`, e.g. `"1:initial_press"`. |
@@ -270,11 +271,11 @@ Properties not listed here map to a Home Assistant attribute of the same name.
 `climate:temp = 21`).
 
 A write is **service-backed** when the property maps to a Home Assistant
-service (`light:value`/`brightness`, `climate:temp`, `cover:position`,
-`media_player:volume`, …) — that commands the integration and the physical
-device. A write to any *other* property updates Home Assistant's state
-representation via `set_state`; it does **not** necessarily command the
-device. For full control, call the service directly:
+service (`light:value`/`brightness`/`color`/`temperature`/`effect`,
+`climate:temp`, `cover:position`, `media_player:volume`, …) — that commands the
+integration and the physical device. A write to any *other* property updates
+Home Assistant's state representation via `set_state`; it does **not**
+necessarily command the device. For full control, call the service directly:
 
 ```text
 service('light.turn_on', {entity_id='light.kitchen', brightness=102})

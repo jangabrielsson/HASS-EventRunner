@@ -1529,6 +1529,11 @@ class EventRunner:
                 "light", "turn_on", {"entity_id": entity_id, "color_temp": value}
             )
             return
+        if name == "effect" and domain == "light":
+            await self.backend.call_service(
+                "light", "turn_on", {"entity_id": entity_id, "effect": value}
+            )
+            return
         if name == "volume" and domain == "media_player":
             await self.backend.call_service(
                 "media_player", "volume_set",
