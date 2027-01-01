@@ -7,8 +7,8 @@ evaluator injects them into the compiled function's namespace.
 
 from __future__ import annotations
 
-import asyncio as _asyncio
 import contextvars
+import inspect
 import json as _json
 import logging
 import math as _math
@@ -24,12 +24,16 @@ logger = logging.getLogger("eventrunner")
 
 
 async def maybe_await(value: Any) -> Any:
-    """Await ``value`` if it's a coroutine, else return it unchanged.
+    """Await ``value`` if it's awaitable, else return it unchanged.
 
     Used at async call sites so a called EventScript function may be sync or
-    async without the caller knowing which.
+    async without the caller knowing which. ``inspect.isawaitable`` (not
+    ``asyncio.iscoroutine``) is the correct test: on Python 3.11
+    ``asyncio.iscoroutine`` misclassifies plain generators as coroutines, which
+    made ``for … in ipairs(…)`` fail with "object generator can't be used in
+    'await' expression".
     """
-    if _asyncio.iscoroutine(value):
+    if inspect.isawaitable(value):
         return await value
     return value
 

@@ -1,9 +1,11 @@
 """Built-in function tests, ported from EventRunner7's ``test/expr/functions.lua``."""
 
+import asyncio
 import logging
 
 import pytest
 
+from eventrunner.builtins import maybe_await
 from eventrunner.engine import Evaluator
 
 
@@ -74,3 +76,20 @@ def test_user_function():
     er = Evaluator({"foo": foo})
     assert er.eval("return foo(2,3)") == 5
     assert er.eval("local a,b = foo(2,3); return a+b") == 11
+
+
+def test_maybe_await_returns_generator_unchanged():
+    # A plain generator is iterated, not awaited — asyncio.iscoroutine()
+    # misclassified generators on Python 3.11 and broke ``for … in ipairs(…)``.
+    def gen():
+        yield 1
+
+    g = gen()
+    assert asyncio.run(maybe_await(g)) is g
+
+
+def test_maybe_await_awaits_coroutine():
+    async def coro():
+        return 42
+
+    assert asyncio.run(maybe_await(coro())) == 42
