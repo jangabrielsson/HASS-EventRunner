@@ -238,6 +238,11 @@ A string reference resolves in this order, first match wins:
 4. `'name'` — a device by camelCase auto-name or raw HASS name.
 5. otherwise — a raw **entity id**, `'light.kitchen'`.
 
+Identifiers (variable names, table keys, and the camelCase auto-names produced
+by `hometable()`) may contain national letters — `köksö`, `køkken`, `żarówka`.
+They are NFKC-normalized to match Python's identifier rules, so `light.köksö`
+works and the compiled code stays valid.
+
 #### Device → entity
 
 A device usually carries several entities (a Sonos has a media player, a few

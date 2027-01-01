@@ -291,6 +291,10 @@ two kinds of reference:</p>
 <li><code>'name'</code> — a device by camelCase auto-name or raw HASS name.</li>
 <li>otherwise — a raw <strong>entity id</strong>, <code>'light.kitchen'</code>.</li>
 </ol>
+<p>Identifiers (variable names, table keys, and the camelCase auto-names produced
+by <code>hometable()</code>) may contain national letters — <code>köksö</code>, <code>køkken</code>, <code>żarówka</code>.
+They are NFKC-normalized to match Python's identifier rules, so <code>light.köksö</code>
+works and the compiled code stays valid.</p>
 <h4 id="device--entity">Device → entity</h4>
 <p>A device usually carries several entities (a Sonos has a media player, a few
 switches, and some number sensors). A <code>:prop</code> read/write targets the entity

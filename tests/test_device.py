@@ -123,6 +123,23 @@ def test_to_identifier():
     assert to_identifier("Outdoor sensor") == "outdoorSensor"
     assert to_identifier("Virtual Device 2") == "virtualDevice2"
     assert to_identifier("") == "_"
+    assert to_identifier("Köksö") == "köksö"
+    assert to_identifier("Køkken") == "køkken"
+    assert to_identifier("Żarówka") == "żarówka"
+
+
+def test_hometable_keeps_national_device_names():
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("dev1", name="Köksö")
+        b.register_entity("light.kokso", device_id="dev1")
+        b.set_state("light.kokso", "on")
+        await er.refresh_registry()
+        er.eval(er.make_hometable())
+        assert er.eval("return noRoom.köksö:isOn") is True
+
+    run(main())
 
 
 def test_entity_type_and_facet():

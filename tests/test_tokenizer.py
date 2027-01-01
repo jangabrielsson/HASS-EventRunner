@@ -54,6 +54,20 @@ def test_when_rule_snippet():
     ]
 
 
+def test_unicode_identifiers():
+    assert pairs("köksö") == [("identifier", "köksö")]
+    assert pairs("køkken:isOn") == [
+        ("identifier", "køkken"),
+        ("colon", "colon"),
+        ("identifier", "isOn"),
+    ]
+
+
+def test_identifier_is_nfkc_normalized():
+    # U+FB01 LATIN SMALL LIGATURE FI normalizes to two ASCII letters.
+    assert pairs("ﬁx") == [("identifier", "fix")]
+
+
 # --- time triggers ------------------------------------------------------------
 
 

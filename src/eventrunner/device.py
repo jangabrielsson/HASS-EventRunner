@@ -9,6 +9,7 @@ entity's type ``<domain>_<device_class>``.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,11 +30,19 @@ def device_id(uuid: str) -> str:
 
 
 def to_identifier(name: str) -> str:
-    """Turn a HASS device name into a EventRunner identifier (sanitized, camelCase)."""
-    words = re.findall(r"[A-Za-z0-9]+", name)
+    """Turn a HASS device name into an EventRunner identifier (sanitized, camelCase).
+
+    National letters are kept (``Köksö → köksö``); the result is NFKC-normalized
+    so it matches what the tokenizer accepts and Python can compile.
+    """
+    normalized = unicodedata.normalize("NFKC", name)
+    words = re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
     if not words:
         return "_"
-    return words[0].lower() + "".join(w.capitalize() for w in words[1:])
+    result = words[0].lower() + "".join(w.capitalize() for w in words[1:])
+    if not result.isidentifier():
+        result = "_" + result if result else "_"
+    return result
 
 
 def _unique(identifier: str, used: set[str]) -> str:

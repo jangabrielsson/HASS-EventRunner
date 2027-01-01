@@ -12,6 +12,7 @@ out of scope; they lex as ordinary numbers/operators.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -233,10 +234,13 @@ def _string(match: re.Match[str]) -> Token:
 
 def _identifier(match: re.Match[str]) -> Token:
     text = match.group(0)
-    entry = _KEYWORDS.get(text)
+    normalized = unicodedata.normalize("NFKC", text)
+    if not normalized.isidentifier():
+        raise TokenizeError(f"invalid identifier {text!r}", match.start(), None)
+    entry = _KEYWORDS.get(normalized)
     if entry is not None:
         return Token(entry[0], entry[1], match.start(), text)
-    return Token("identifier", text, match.start(), text)
+    return Token("identifier", normalized, match.start(), text)
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +282,9 @@ _RULES.extend(
         (re.compile(r'"[^"]*"'), _string),
         (re.compile(r"'[^']*'"), _string),
         # Identifiers / keywords (last, so t/ and n/ win over the names t, n).
-        (re.compile(r"[A-Za-z_][A-Za-z0-9_]*"), _identifier),
+        # Unicode letters are allowed (NFKC-normalized), matching Python's
+        # identifier rules so the generated code stays valid.
+        (re.compile(r"[^\W\d]\w*"), _identifier),
     ]
 )
 
