@@ -1,10 +1,10 @@
 """``eventrunner-cli setup`` — scaffold a rules project.
 
 Writes starter files into a target directory: ``AGENTS.md`` (rule-authoring
-guidance for agents), ``eventrunner.toml`` + ``rules.es``, and ``.vscode/``
-task/association files. The ``.vscode/extensions.json`` recommends the
-EventRunner syntax-highlighting extension (published to the Marketplace by
-the repository's release workflow).
+guidance for agents), ``eventrunner.toml`` + ``rules.es``, ``.vscode/`` debug
+launch/task files, agent skills under ``.github/skills/``, and the reference
+docs under ``docs/``. Everything points at the installed ``eventrunner-cli``
+console script, so it works on macOS and Windows.
 """
 
 from __future__ import annotations
@@ -13,6 +13,10 @@ import shutil
 from pathlib import Path
 
 _TEMPLATES = Path(__file__).resolve().parent / "_setup"
+
+_SKILLS = ("develop-eventscript-rules", "run-test-eventscript")
+_DOCS = ("es-reference.md", "es-tutorial.md")
+_VSCODE = ("settings.json", "tasks.json", "extensions.json", "launch.json")
 
 
 def _copy_if_absent(src: Path, dst: Path) -> bool:
@@ -32,23 +36,29 @@ def run(target: str | Path = ".") -> int:
     written: list[str] = []
     skipped: list[str] = []
 
-    if _copy_if_absent(_TEMPLATES / "AGENTS.md", target / "AGENTS.md"):
-        written.append("AGENTS.md")
-    else:
-        skipped.append("AGENTS.md")
+    def copy(src: Path, dst: Path, label: str) -> None:
+        if _copy_if_absent(src, dst):
+            written.append(label)
+        else:
+            skipped.append(label)
+
+    copy(_TEMPLATES / "AGENTS.md", target / "AGENTS.md", "AGENTS.md")
 
     for name in ("eventrunner.toml", "rules.es"):
-        if _copy_if_absent(_TEMPLATES / f"{name}.example", target / name):
-            written.append(name)
-        else:
-            skipped.append(name)
+        copy(_TEMPLATES / f"{name}.example", target / name, name)
 
-    vscode = target / ".vscode"
-    for name in ("settings.json", "tasks.json", "extensions.json"):
-        if _copy_if_absent(_TEMPLATES / "vscode" / name, vscode / name):
-            written.append(f".vscode/{name}")
-        else:
-            skipped.append(f".vscode/{name}")
+    for name in _VSCODE:
+        copy(_TEMPLATES / "vscode" / name, target / ".vscode" / name, f".vscode/{name}")
+
+    for skill in _SKILLS:
+        copy(
+            _TEMPLATES / "skills" / skill / "SKILL.md",
+            target / ".github" / "skills" / skill / "SKILL.md",
+            f".github/skills/{skill}/SKILL.md",
+        )
+
+    for name in _DOCS:
+        copy(_TEMPLATES / "docs" / name, target / "docs" / name, f"docs/{name}")
 
     print(f"eventrunner: setup -> {target}")
     for name in written:
@@ -57,4 +67,5 @@ def run(target: str | Path = ".") -> int:
         print(f"  kept {name} (already exists)")
     print("  .vscode/extensions.json recommends GsonSoft-development.eventrunner")
     print("  (install it from the VS Code Marketplace for .es syntax highlighting)")
+    print("  .vscode/launch.json: offline / test container / production debug configs")
     return 0

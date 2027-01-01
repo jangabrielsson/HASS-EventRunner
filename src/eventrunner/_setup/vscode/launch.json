@@ -1,0 +1,59 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "EventRunner: run rules (offline FakeHass)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "eventrunner",
+      "args": [
+        "run",
+        "eventrunner.toml",
+        "--offline",
+        "--rules",
+        "${file}"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "justMyCode": false
+    },
+    {
+      "name": "EventRunner: run rules (HASS test container)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "eventrunner",
+      "args": [
+        "run",
+        "eventrunner.toml",
+        "--url",
+        "ws://localhost:8123/api/websocket",
+        "--token-file",
+        ".local_hass_token",
+        "--rules",
+        "${file}"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "justMyCode": false
+    },
+    {
+      "name": "EventRunner: run rules (HASS production)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "eventrunner",
+      "args": [
+        "run",
+        "eventrunner.toml",
+        "--url",
+        "ws://homeassistant.local:8123/api/websocket",
+        "--token-file",
+        ".prod_hass_token",
+        "--rules",
+        "${file}"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "justMyCode": false
+    }
+  ]
+}

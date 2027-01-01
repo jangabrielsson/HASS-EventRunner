@@ -39,5 +39,3 @@ trueFor(5s, pump) => log.white('Pump has been on for %d seconds', 5*again(4))
 @sunset =>
  log('Sunset triggered');
  log('Sunset handling complete')
-
-@07:00:05 => log('Custom time triggered')

@@ -2,38 +2,50 @@
 
 Guidance for coding agents helping a user write **EventRunner rules** for
 Home Assistant. Rules are written in **EventScript** (a small, Lua-like
-language) in `.es` files, and run by the `eventrunner-cli` service.
+language) in `.es` files, and run by the installed `eventrunner-cli` service.
+
+## What you're doing (and not doing)
+
+- You **write and debug rules** (`.es` files + `eventrunner.toml`).
+- You do **not** modify the `eventrunner-cli` engine/package source. If a rule
+  can't be expressed, a property/verb is missing, or the CLI misbehaves, that's
+  an upstream issue — see below.
+
+## Skills
+
+Focused, skill-shaped instructions live in **`.github/skills/`**:
+
+- **`develop-eventscript-rules`** — authoring `.es` rules and `%%` directives.
+- **`run-test-eventscript`** — running/testing rules offline, against a test
+  container, or against production.
+
+Load the relevant one before starting.
 
 ## Read these first
 
-- **`docs/es-tutorial.md`** (repo) — step-by-step tutorial, start here.
-- **`docs/es-reference.md`** (repo) — the complete EventScript language and
-  `:property` / verb reference.
-- **`examples/`** (repo) — working rule files (`rules.es`, `schedule.es`,
-  `test-hue.es`) and `examples/app/eventrunner.toml`.
+- **`docs/es-tutorial.md`** — step-by-step tutorial, start here.
+- **`docs/es-reference.md`** — the complete EventScript language and
+  `:property`/verb reference. Treat it as the source of truth.
 
-If you are working from the installed `eventrunner-cli` package (no repo),
-`eventrunner-cli setup` has already placed starter files in this folder;
-fetch the reference docs from the repo when you need the full language spec:
+These are local copies shipped by `eventrunner-cli setup`; if they look stale,
+fetch the current ones from
 <https://github.com/jangabrielsson/HASS-EventRunner>.
 
 ## Rules for writing rules
 
-- Only use features that actually exist. The reference is the source of
-  truth; do **not** invent syntax or properties.
-- These keywords are reserved but **not implemented** yet — do not use them:
-  `since`, `debounce`, `cooldown`, `every`, `first_in`, `case`.
-  (`single` **is** implemented: prefix a rule with `single` to run one instance
-  at a time.)
-- A bare function call like `wday('fri-sat')` is a **guard**, not a trigger —
-  it must be joined to a real trigger (`motion:breached & wday('fri-sat')`).
-- `%%` header directives (`%%clock`, `%%speed`, `%%exit`, `%%include`,
-  `%%group`, `%%start`, `%%disabled`, `%%catchup`) take either `%%name value` or `%%name:value`;
-  `%%%name` sets a file-scoped default for a rule directive.
-- A rule is `condition => action`. Multi-line actions indent the continuation
-  lines.
-- Raw entity ids must be quoted: `'light.kitchen':isOn`; an unquoted
-  `light.kitchen` is read as dotted key/value notation.
+- Only use features that actually exist. Do **not** invent syntax or properties.
+- Reserved, **not implemented** — never use: `since`, `debounce`, `cooldown`,
+  `every`, `first_in`. (`single` **is** implemented.)
+- A bare function call like `wday('fri-sat')` is a **guard, not a trigger** —
+  join it to a real trigger: `motion:breached & wday('fri-sat') => …`.
+- `%%` directives (`%%clock`, `%%speed`, `%%exit`, `%%include`, `%%group`,
+  `%%start`, `%%disabled`, `%%catchup`, `%%verbose`/`%%silent`/`%%normal`,
+  `%%name`, `%%syscolor`, `%%color`, `%%python`) take `%%name value` or
+  `%%name:value`; several may share a line, comma-separated. `%%%name` sets a
+  file-scoped default.
+- A rule is `condition => action`. Multi-line actions indent continuation lines.
+- Device/entity references are **strings**: `'light.kitchen':isOn`, not a bare
+  `light.kitchen`.
 
 ## Verify your work
 
@@ -42,8 +54,15 @@ eventrunner-cli compile rules.es          # inspect the generated Python
 eventrunner-cli run eventrunner.toml --offline   # offline smoke test
 ```
 
+`.vscode/launch.json` has debug configurations for offline, a test container,
+and production — edit the URL/token to match your HASS.
+
 ## Issues and improvements
 
-If you find a bug or want to propose an improvement, open an **issue** or a
-**pull request** at <https://github.com/jangabrielsson/HASS-EventRunner>.
-Include a minimal `.es` snippet (and config) that reproduces it.
+If information is lacking, or you find a bug in `eventrunner-cli`, **open an
+issue upstream** — do not patch the installed package:
+
+<https://github.com/jangabrielsson/HASS-EventRunner/issues>
+
+Include a minimal `.es` snippet (and config) that reproduces the problem, the
+command you ran, and the expected vs actual output.

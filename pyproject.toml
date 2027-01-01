@@ -43,6 +43,7 @@ where = ["src"]
 eventrunner = [
     "_setup/*",
     "_setup/*/*",
+    "_setup/*/*/*",
 ]
 
 [tool.pytest.ini_options]
