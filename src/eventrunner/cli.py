@@ -11,8 +11,6 @@ import argparse
 import asyncio
 import logging
 import sys
-from typing import Iterator
-
 from . import app
 from .compiler import codegen, parser
 
@@ -50,14 +48,9 @@ def _configure_logging() -> None:
     logger.addHandler(err)
 
 
-def _rules(path: str) -> Iterator[str]:
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            # ``--`` is the EventScript comment; ``#`` is the event prefix.
-            if not line or line.startswith("--"):
-                continue
-            yield line
+def _comment_block(source: str) -> str:
+    """Prefix each line of *source* with ``# `` (compile output header)."""
+    return "\n".join(f"# {line}" for line in source.splitlines())
 
 
 def _compile_src(source: str) -> str:
@@ -70,9 +63,20 @@ def _compile_src(source: str) -> str:
 
 
 def cmd_compile(args: argparse.Namespace) -> int:
+    """Compile each rule/expression in a rules file to Python.
+
+    Uses the same statement splitting as ``run`` (:func:`app.read_rules`), so
+    multi-line tables/blocks and ``%%`` directives behave identically to a live
+    run instead of being compiled one line at a time.
+    """
+    try:
+        parsed = app.read_rules(args.file)
+    except Exception as exc:  # noqa: BLE001 — a malformed file fails the run
+        print(f"# ERROR: {exc}")
+        return 1
     failed = False
-    for source in _rules(args.file):
-        print(f"# {source}")
+    for source, _opts in parsed.rules:
+        print(_comment_block(source))
         try:
             print(_compile_src(source))
         except Exception as exc:  # noqa: BLE001 — report and continue, but fail the run

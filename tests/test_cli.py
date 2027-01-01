@@ -18,6 +18,17 @@ def test_compile_returns_nonzero_on_error(tmp_path):
     assert cli.cmd_compile(argparse.Namespace(file=str(f))) == 1
 
 
+def test_compile_handles_multiline_table(tmp_path):
+    f = tmp_path / "rules.es"
+    f.write_text(
+        "home = {\n"
+        "  windowLights = 'light.kitchen',\n"
+        "}\n"
+        "log('%s', home.windowLights)\n"
+    )
+    assert cli.cmd_compile(argparse.Namespace(file=str(f))) == 0
+
+
 def test_log_split_stdout_stderr(capsys):
     # INFO (user `log(...)`) -> stdout; WARNING+ -> stderr.
     cli._configure_logging()
