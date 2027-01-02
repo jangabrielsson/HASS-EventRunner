@@ -19,6 +19,7 @@ from typing import Any
 
 from . import __version__ as _module_version
 from . import app
+from . import web
 from .clock import format_now, parse_duration
 from .compiler import ast, codegen, parser
 from .model import Event
@@ -162,6 +163,31 @@ def cmd_setup(args: argparse.Namespace) -> int:
     from . import setup as setup_mod
 
     return setup_mod.run(args.dir)
+
+
+async def _serve_snapshot(args: argparse.Namespace) -> dict[str, Any]:
+    prepared = await app.prepare_runner(
+        args.config,
+        offline=args.offline,
+        url=args.url,
+        token=args.token,
+        token_file=args.token_file,
+        clock=args.clock,
+    )
+    try:
+        return web.build_snapshot(prepared.er)
+    finally:
+        await prepared.er.shutdown()
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    """Serve a local hometable editor page (read-only)."""
+    try:
+        snapshot = asyncio.run(_serve_snapshot(args))
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return web.serve(args.host, args.port, snapshot)
 
 
 def _plain(value: Any) -> Any:
@@ -661,6 +687,12 @@ def main(argv: list[str] | None = None) -> int:
     check_parser = sub.add_parser("check", help="validate a rules project without connecting or printing tokens")
     check_parser.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
     check_parser.set_defaults(func=cmd_check)
+
+    serve_parser = sub.add_parser("serve", help="serve a local hometable editor page (read-only)")
+    _add_backend_options(serve_parser)
+    serve_parser.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
+    serve_parser.add_argument("--port", type=int, default=8765, help="port (default: 8765)")
+    serve_parser.set_defaults(func=cmd_serve)
 
     setup_parser = sub.add_parser("setup", help="scaffold a rules project (AGENTS.md, .vscode, examples)")
     setup_parser.add_argument("dir", nargs="?", default=".", help="target directory (default: current)")

@@ -112,6 +112,7 @@ eventrunner-cli discover hometable        print the hometable literal
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
 eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
 eventrunner-cli check [DIR]                validate a project without printing tokens
+eventrunner-cli serve [--offline] [--port 8765]   serve a local hometable editor page
 eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
 ```
@@ -152,6 +153,11 @@ time. Offline it needs `[location]` in the config; live it falls back to
 `eventrunner-cli check [DIR]` validates a rules project read-only: that
 `eventrunner.toml` parses, the rules file exists, and the URL/token-file paths
 are present — without printing token values or invoking device actions.
+
+`eventrunner-cli serve` starts a local web page that lists the devices on the
+target HASS, lets you select which ones to include in a hometable, rename their
+identifiers, and generate/copy/download the `.es` code. It is read-only and
+binds to localhost.
 
 `eventrunner-cli test CONFIG.toml` runs the rules offline at a pinned
 `--clock`, advances virtual time (`--advance 2h`) to fire time triggers, and
