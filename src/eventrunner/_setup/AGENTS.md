@@ -26,6 +26,9 @@ Load the relevant one before starting.
 - **`docs/es-tutorial.md`** — step-by-step tutorial, start here.
 - **`docs/es-reference.md`** — the complete EventScript language and
   `:property`/verb reference. Treat it as the source of truth.
+- **`docs/recipes.md`** — standard automations to copy and adapt.
+- **`docs/seed.md`** — how to build a fake offline house with the user's device
+  names (`--seed`).
 
 These are local copies shipped by `eventrunner-cli setup`; if they look stale,
 fetch the current ones from

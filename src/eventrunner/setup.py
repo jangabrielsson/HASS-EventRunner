@@ -15,7 +15,7 @@ from pathlib import Path
 _TEMPLATES = Path(__file__).resolve().parent / "_setup"
 
 _SKILLS = ("develop-eventscript-rules", "run-test-eventscript")
-_DOCS = ("es-reference.md", "es-tutorial.md")
+_DOCS = ("es-reference.md", "es-tutorial.md", "seed.md", "recipes.md")
 _VSCODE = ("settings.json", "tasks.json", "extensions.json", "launch.json")
 
 

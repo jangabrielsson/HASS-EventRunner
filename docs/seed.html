@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Seed files</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="seed-files">Seed files</h1>
+<p>A <strong>seed file</strong> is a small TOML describing a fake Home Assistant house for
+offline work — areas, devices, entities, and their initial states. It lets you
+run rules against your <em>real device names</em> without a real HASS.</p>
+<p>Use it with <code>--seed FILE</code> (together with <code>--offline</code>):</p>
+<pre><code class="language-sh">eventrunner-cli run eventrunner.toml --offline --seed seed.toml
+eventrunner-cli test eventrunner.toml --seed seed.toml --clock &quot;2027-01-02T18:00:00&quot; --assert &quot;light:isOn&quot;
+eventrunner-cli discover devices --offline --seed seed.toml
+eventrunner-cli serve --offline --seed seed.toml
+</code></pre>
+<h2 id="format">Format</h2>
+<p>All sections are optional.</p>
+<pre><code class="language-toml">[[area]]
+id = &quot;garden&quot;
+name = &quot;Garden&quot;
+
+[[device]]
+id = &quot;dev_porch&quot;
+name = &quot;Porch light&quot;
+area = &quot;garden&quot;                      # an area id
+
+[[entity]]
+id = &quot;light.porch&quot;                   # domain.entity
+device = &quot;dev_porch&quot;                 # optional device id
+state = &quot;off&quot;
+device_class = &quot;motion&quot;              # optional; &quot;motion&quot; -&gt; binary_sensor_motion
+attributes = { brightness = 120 }    # optional inline table
+</code></pre>
+<ul>
+<li><code>area</code> — <code>id</code> + <code>name</code>.</li>
+<li><code>device</code> — <code>id</code>, optional <code>name</code>, optional <code>area</code> (an area id).</li>
+<li><code>entity</code> — <code>id</code> (<code>domain.entity</code>), optional <code>device</code> (a device id), <code>state</code>,
+  optional <code>device_class</code>, optional <code>attributes</code>.</li>
+</ul>
+<p>The seeded house is added <strong>on top of</strong> the built-in demo house. National
+letters in names are kept (<code>Köksö</code> → <code>köksö</code> in the generated hometable).</p>
+<p>You still need <code>[location]</code> in <code>eventrunner.toml</code> for solar triggers, and
+<code>%%clock</code> / <code>--clock</code> to pin schedules.</p>
+</body>
+</html>
