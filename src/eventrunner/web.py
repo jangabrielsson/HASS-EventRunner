@@ -44,23 +44,78 @@ def _unique_id(base: str, used: set[str]) -> str:
     return candidate
 
 
+_WRITABLE_BY_DOMAIN: dict[str, list[str]] = {
+    "climate": ["temp"],
+    "cover": ["position"],
+    "media_player": ["volume"],
+}
+
+_COLOR_MODES = frozenset({"hs", "xy", "rgb", "rgbw", "rgbww"})
+
+
+def _entity_summary(info: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": info.get("id"),
+        "domain": info.get("domain"),
+        "type": info.get("type"),
+        "state": info.get("state"),
+        "attributes": info.get("attributes") or {},
+    }
+
+
+def _light_writable(color_modes: list[str], attributes: dict[str, Any]) -> list[str]:
+    """Service-backed write props for a light, from its supported color modes."""
+    modes = set(color_modes or [])
+    writable: list[str] = []
+    if modes & _COLOR_MODES:
+        writable.append("color")
+    if "color_temp" in modes:
+        writable.append("temperature")
+    if attributes.get("effect_list") is not None:
+        writable.append("effect")
+    if "brightness" in modes or modes & _COLOR_MODES or "color_temp" in modes:
+        writable += ["brightness", "value"]
+    return writable
+
+
 def build_snapshot(er: Any) -> dict[str, Any]:
     """Return ``{rooms: [{name, identifier, devices: [...]}]}`` as plain JSON.
 
-    Each device carries ``id``, ``name``, ``type``, ``actions``, ``props`` and
-    ``entities``; ``identifier`` is the auto camelCase hometable name.
+    Each device carries ``id``, ``name``, ``type``, ``actions``, ``props``,
+    ``entities`` (with per-entity info), ``writable`` and ``color_modes``.
     """
     by_room: dict[str, list[dict[str, Any]]] = {}
     for dev in er.get_devices().array:
+        dev_id = dev.hash.get("id")
         room = str(dev.hash.get("room") or "No room")
+        device_obj = er.device(dev_id)
+        primary = device_obj.primary_entity() if device_obj else None
+        domain = primary.split(".", 1)[0] if primary else ""
+
+        entities: list[dict[str, Any]] = []
+        color_modes: list[str] = []
+        attributes: dict[str, Any] = {}
+        for entity_id in dev.hash.get("entities").array:
+            info = _plain(er.entity_info(entity_id)) or {}
+            entities.append(_entity_summary(info))
+            if entity_id == primary:
+                attributes = info.get("attributes") or {}
+                color_modes = list(attributes.get("supported_color_modes") or [])
+
+        writable = list(_WRITABLE_BY_DOMAIN.get(domain, []))
+        if domain == "light":
+            writable = _light_writable(color_modes, attributes)
+
         by_room.setdefault(room, []).append(
             {
-                "id": dev.hash.get("id"),
+                "id": dev_id,
                 "name": dev.hash.get("name"),
                 "type": dev.hash.get("type"),
                 "actions": _plain(dev.hash.get("actions")) or [],
                 "props": _plain(dev.hash.get("props")) or [],
-                "entities": _plain(dev.hash.get("entities")) or [],
+                "entities": entities,
+                "writable": writable,
+                "color_modes": color_modes,
             }
         )
 
@@ -122,6 +177,9 @@ section h2 { margin: .2rem 0 .6rem; font-size: 1.05rem; font-weight: 600; }
 .device .title { font-weight: 500; }
 .device .meta { color: #5b6b7a; font-size: .85rem; }
 .device .cmds { font-size: .75rem; color: #0a6cff; }
+.device .writes { font-size: .8rem; color: #1a7f37; }
+.device .modes { font-size: .8rem; color: #7d3c98; }
+.device .ent { cursor: help; border-bottom: 1px dotted #b7c4cf; }
 .device .detail { flex-basis: 100%; font-size: .75rem; color: #7a8894; }
 input[type=text] { font-family: ui-monospace, Menlo, monospace; padding: .2rem .4rem;
                    border: 1px solid #b7c4cf; border-radius: 4px; }
@@ -159,6 +217,17 @@ function esc(s) {
   }[c]));
 }
 
+function entityTitle(e) {
+  const lines = [e.id];
+  if (e.type) lines.push('type: ' + e.type);
+  if (e.state !== undefined && e.state !== null) lines.push('state: ' + e.state);
+  const attrs = Object.entries(e.attributes || {});
+  if (attrs.length) {
+    lines.push('attributes: ' + attrs.map(([k, v]) => k + ': ' + JSON.stringify(v)).join(', '));
+  }
+  return lines.join('\n');
+}
+
 async function load() {
   const res = await fetch('/api/devices');
   const data = await res.json();
@@ -172,7 +241,9 @@ async function load() {
       </h2>
       ${room.devices.map(dev => {
         const search = [dev.id, dev.name, dev.type,
-          ...(dev.entities || []), ...(dev.actions || []), ...(dev.props || [])
+          ...(dev.entities || []).map(e => e.id),
+          ...(dev.actions || []), ...(dev.props || []),
+          ...(dev.writable || []), ...(dev.color_modes || [])
         ].join(' ').toLowerCase();
         return `
         <div class="device" data-id="${esc(dev.id)}" data-type="${esc(dev.type || '')}"
@@ -183,8 +254,10 @@ async function load() {
             <span class="title">${esc(dev.name)}</span>
             <span class="meta">${esc(dev.type || '')}</span>
             <span class="cmds">${(dev.actions || []).map(esc).join(' ')}</span>
+            ${(dev.writable || []).length ? `<span class="writes">writes: ${dev.writable.map(w => ':' + w).map(esc).join(' ')}</span>` : ''}
+            ${(dev.color_modes || []).length ? `<span class="modes">color modes: ${dev.color_modes.map(esc).join(' ')}</span>` : ''}
             <span class="detail">props: ${(dev.props || []).map(esc).join(' ')}
-              · entities: ${(dev.entities || []).map(esc).join(' ')}</span>
+              · entities: ${(dev.entities || []).map(e => `<span class="ent" title="${esc(entityTitle(e))}">${esc(e.id)}</span>`).join(' ')}</span>
           </div>
         </div>`;
       }).join('')}`;

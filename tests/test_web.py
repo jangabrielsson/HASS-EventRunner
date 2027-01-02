@@ -52,7 +52,31 @@ def test_build_snapshot_groups_devices_with_commands():
     assert light["identifier"] == "light"
     assert light["type"] == "light"
     assert "on" in light["actions"] and "toggle" in light["actions"]
-    assert "light.kitchen" in light["entities"]
+    assert [e["id"] for e in light["entities"]] == ["light.kitchen"]
+
+
+def test_build_snapshot_color_light_capabilities():
+    async def main():
+        er = EventRunner()
+        b = er.backend
+        b.register_device("dev1", name="Star")
+        b.register_entity("light.bedroom_windows", device_id="dev1")
+        b.set_state(
+            "light.bedroom_windows",
+            "on",
+            {"supported_color_modes": ["hs", "color_temp"], "effect_list": ["colorloop", "none"]},
+        )
+        await er.refresh_registry()
+        return web.build_snapshot(er)
+
+    snap = asyncio.run(main())
+    dev = snap["rooms"][0]["devices"][0]
+    assert dev["writable"] == ["color", "temperature", "effect", "brightness", "value"]
+    assert dev["color_modes"] == ["hs", "color_temp"]
+    ent = dev["entities"][0]
+    assert ent["id"] == "light.bedroom_windows"
+    assert ent["state"] == "on"
+    assert ent["attributes"]["supported_color_modes"] == ["hs", "color_temp"]
 
 
 def test_generate_hometable():
