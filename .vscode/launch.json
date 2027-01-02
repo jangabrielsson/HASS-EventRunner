@@ -8,11 +8,9 @@
       "module": "eventrunner",
       "args": [
         "run",
-        "examples/app/eventrunner.toml",
-        "--url",
-        "ws://192.168.50.246:8123/api/websocket",
-        "--token-file",
-        "../../.prod_hass_token",
+        "eventrunner.toml",
+        "--target",
+        "prod",
         "--rules",
         "${file}"
       ],
@@ -30,11 +28,9 @@
       "module": "eventrunner",
       "args": [
         "run",
-        "examples/app/eventrunner.toml",
-        "--url",
-        "ws://localhost:8123/api/websocket",
-        "--token-file",
-        "../../.local_hass_token",
+        "eventrunner.toml",
+        "--target",
+        "test",
         "--rules",
         "${file}"
       ],
@@ -52,10 +48,11 @@
       "module": "eventrunner",
       "args": [
         "run",
-        "examples/app/eventrunner.toml",
+        "eventrunner.toml",
+        "--target",
+        "fake",
         "--rules",
-        "${file}",
-        "--offline"
+        "${file}"
       ],
       "cwd": "${workspaceFolder}",
       "env": {
