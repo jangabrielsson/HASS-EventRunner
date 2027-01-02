@@ -75,6 +75,10 @@ echo "running tests..."
 echo "rendering docs..."
 .venv/bin/python scripts/render-docs-html.py
 
+# 3c. sync scaffold templates (docs + skill) from their canonical sources
+echo "syncing scaffold templates..."
+python3 scripts/sync-setup.py
+
 # 4. bump (macOS/BSD sed needs the -i.bak form; GNU sed accepts it too)
 sed -i.bak "s/__version__ = \"$CURRENT\"/__version__ = \"$NEW\"/" "$VERSION_FILE"
 rm -f "$VERSION_FILE.bak"
@@ -139,7 +143,7 @@ print(f"wrote {path} section for {new}")
 PYEOF
 
 # 5. commit + tag
-git add pyproject.toml "$VERSION_FILE" CHANGELOG.md docs vscode/package.json
+git add pyproject.toml "$VERSION_FILE" CHANGELOG.md docs src/eventrunner/_setup vscode/package.json
 git commit -m "chore: release $NEW"
 git tag "v$NEW"
 

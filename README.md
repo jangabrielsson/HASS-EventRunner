@@ -215,7 +215,7 @@ scenario (initial clock, optional seed, ordered advance/eval/post steps, and
 with expected-vs-actual. `[meta]` also accepts `timezone` plus
 `latitude`/`longitude` so solar triggers (`@sunset`) and DST-aware weekday/solar
 boundaries run deterministically. See
-`docs/decisions/0007-declarative-test-scenarios.md`.
+[`docs/scenario.md`](docs/scenario.md) for the full format and examples.
 
 ## License
 

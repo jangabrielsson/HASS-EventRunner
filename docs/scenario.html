@@ -1,0 +1,197 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Declarative offline test scenarios</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="declarative-offline-test-scenarios">Declarative offline test scenarios</h1>
+<p><code>eventrunner-cli scenario FILE.toml</code> runs a whole timeline offline — a pinned
+start time, an optional fake-house seed, and a list of steps that advance the
+clock, change modes, post events, and assert outcomes. It never connects to
+Home Assistant and exits nonzero on the first failed expectation (see
+<a href="decisions/0007-declarative-test-scenarios.html">ADR 0007</a>).</p>
+<h2 id="why-scenarios">Why scenarios</h2>
+<p>The one-shot <code>test</code> command answers "does this single assertion hold after one
+advance?" A scenario answers "does this whole day/week behave correctly?":</p>
+<ul>
+<li>one file captures initial time, seed, events, several advances, and positive +
+  negative assertions;</li>
+<li>failures print <strong>expected vs actual</strong> per expression;</li>
+<li>weekday/weekend boundaries, after-midnight cutoffs, and DST transitions run
+  deterministically.</li>
+</ul>
+<h2 id="format">Format</h2>
+<pre><code class="language-toml"># scenario.toml
+[meta]
+clock = &quot;2027-01-08T16:59:00&quot;      # required: initial virtual time
+timezone = &quot;Europe/Stockholm&quot;      # optional: solar/DST (defaults to host local)
+rules = &quot;rules.es&quot;                 # required: rules under test
+seed = &quot;seed.toml&quot;                 # optional: fake house (see docs/seed.md)
+latitude = 59.33                   # optional: enables solar (@sunset)
+longitude = 18.06
+
+[[step]]
+advance = &quot;2min&quot;                   # optional: virtual time to advance
+eval = &quot;$vacation = true&quot;          # optional: EventScript to run (mode change)
+post = &quot;#mode{value='vacation'}&quot;   # optional: event to post
+expect = [
+  &quot;'light.kitchen':isOn&quot;,
+  &quot;size(serviceCalls('light','turn_on')) == 1&quot;,
+]
+expect_not = [&quot;'light.living':isOn&quot;]
+</code></pre>
+<p>Paths in <code>[meta]</code> (<code>rules</code>, <code>seed</code>) are resolved relative to the scenario file's
+directory. <code>advance</code> accepts the same durations as <code>%%exit</code> (<code>90m</code>, <code>2h</code>, <code>1d</code>).</p>
+<h3 id="meta"><code>[meta]</code></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clock</code></td>
+<td>yes</td>
+<td>initial virtual clock (<code>YYYY-MM-DDTHH:MM[:SS]</code> or <code>HH:MM[:SS]</code>)</td>
+</tr>
+<tr>
+<td><code>rules</code></td>
+<td>yes</td>
+<td>rules file under test</td>
+</tr>
+<tr>
+<td><code>timezone</code></td>
+<td>no</td>
+<td>IANA zone for solar and DST-aware time</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>no</td>
+<td>fake areas/devices/entities/states (TOML)</td>
+</tr>
+<tr>
+<td><code>latitude</code> / <code>longitude</code></td>
+<td>no</td>
+<td>coordinates for <code>@sunset</code>/<code>@sunrise</code>/<code>n/sunset</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="step"><code>[[step]]</code></h3>
+<p>Steps run in order. Each key is optional:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>advance</code></td>
+<td>advance the virtual clock before evaluating</td>
+</tr>
+<tr>
+<td><code>eval</code></td>
+<td>run an EventScript statement (set <code>$var</code>, call a function, …)</td>
+</tr>
+<tr>
+<td><code>post</code></td>
+<td>post an event literal (<code>#type{field=…}</code>)</td>
+</tr>
+<tr>
+<td><code>expect</code></td>
+<td>expressions that must be <strong>truthy</strong></td>
+</tr>
+<tr>
+<td><code>expect_not</code></td>
+<td>expressions that must be <strong>falsy</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="examples">Examples</h2>
+<p>Weekday cutoff across midnight (Friday rule, off by Saturday morning):</p>
+<pre><code class="language-toml">[meta]
+clock = &quot;2027-01-08T16:59:00&quot;
+rules = &quot;rules.es&quot;
+
+[[step]]
+advance = &quot;2min&quot;
+expect = [&quot;'light.kitchen':isOn&quot;]
+
+[[step]]
+advance = &quot;16h&quot;
+expect = [&quot;'light.kitchen':isOff&quot;]
+expect_not = [&quot;'light.kitchen':isOn&quot;]
+</code></pre>
+<p>Event chain (the #2 regression — one advance crosses several deadlines):</p>
+<pre><code class="language-toml">[meta]
+clock = &quot;2027-01-04T13:00:00&quot;
+rules = &quot;rules.es&quot;
+
+[[step]]
+post = &quot;#mode{value='vacation'}&quot;
+expect = [&quot;$mode == 'vacation'&quot;]
+
+[[step]]
+advance = &quot;2h&quot;
+expect = [&quot;$observed == true&quot;]
+</code></pre>
+<p>DST boundary (Stockholm springs forward 2027-03-28; local sunset jumps ~1h):</p>
+<pre><code class="language-toml">[meta]
+clock = &quot;2027-03-27T12:00:00&quot;
+timezone = &quot;Europe/Stockholm&quot;
+rules = &quot;rules.es&quot;
+latitude = 59.33
+longitude = 18.06
+
+[[step]]
+eval = &quot;$before = n/sunset % 86400&quot;
+
+[[step]]
+advance = &quot;2d&quot;
+eval = &quot;$after = n/sunset % 86400&quot;
+expect = [&quot;$after &gt; $before + 3000&quot;]
+</code></pre>
+<h2 id="running-and-exit-codes">Running and exit codes</h2>
+<pre><code class="language-sh">eventrunner-cli scenario scenario.toml
+</code></pre>
+<ul>
+<li><code>0</code> — every step passed; prints <code>ok</code>.</li>
+<li><code>1</code> — an expectation failed, an expression raised, or the file is invalid;
+  prints <code>FAIL: step N: expected true/false but got &lt;actual&gt; for: &lt;expr&gt;</code>.</li>
+</ul>
+<p><code>serviceCalls()</code> and <code>serviceCalls(domain, service)</code> let expectations read the
+service calls the rules invoked during the run (offline, recorded by the fake
+backend).</p>
+</body>
+</html>
