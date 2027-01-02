@@ -17,6 +17,13 @@ _TEMPLATES = Path(__file__).resolve().parent / "_setup"
 _SKILLS = ("develop-eventscript-rules", "run-test-eventscript")
 _DOCS = ("es-reference.md", "es-tutorial.md", "seed.md", "recipes.md")
 _VSCODE = ("settings.json", "tasks.json", "extensions.json", "launch.json")
+_HASS_SERVER = (
+    "hass.sh",
+    "docker-compose.yml",
+    "config/configuration.yaml",
+    "config/secrets.yaml",
+    "README.md",
+)
 
 
 def _copy_if_absent(src: Path, dst: Path) -> bool:
@@ -24,7 +31,7 @@ def _copy_if_absent(src: Path, dst: Path) -> bool:
     if dst.exists():
         return False
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(src, dst)
+    shutil.copy2(src, dst)
     return True
 
 
@@ -59,6 +66,13 @@ def run(target: str | Path = ".") -> int:
 
     for name in _DOCS:
         copy(_TEMPLATES / "docs" / name, target / "docs" / name, f"docs/{name}")
+
+    for rel in _HASS_SERVER:
+        copy(
+            _TEMPLATES / "hass_server" / rel,
+            target / "hass_server" / rel,
+            f"hass_server/{rel}",
+        )
 
     print(f"eventrunner: setup -> {target}")
     for name in written:

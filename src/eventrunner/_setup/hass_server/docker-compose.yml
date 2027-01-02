@@ -1,0 +1,31 @@
+# Home Assistant for EventRunner development/testing (Docker Compose).
+#
+#   docker compose up -d        # start
+#   docker compose logs -f      # follow logs
+#   docker compose down         # stop (config is kept in ./config)
+#
+# Overrides (environment or a `.env` file next to this file):
+#   HASS_IMAGE        default ghcr.io/home-assistant/home-assistant:stable
+#   HASS_NAME         default hass
+#   HASS_PORT         default 8123 (host port)
+#   HASS_TZ           default Europe/Stockholm
+#   HASS_CONFIG_DIR   default ./config
+#
+# LAN device discovery (Sonos, Matter, …):
+#   On Linux, switch to host networking so SSDP/mDNS reaches your LAN —
+#   uncomment `network_mode: host` AND comment out the `ports:` block.
+#   On macOS (Docker Desktop) host networking is unavailable, so LAN
+#   discovery won't work here regardless.
+
+services:
+  homeassistant:
+    image: ${HASS_IMAGE:-ghcr.io/home-assistant/home-assistant:stable}
+    container_name: ${HASS_NAME:-hass}
+    restart: unless-stopped
+    environment:
+      - TZ=${HASS_TZ:-Europe/Stockholm}
+    volumes:
+      - ${HASS_CONFIG_DIR:-./config}:/config
+    ports:
+      - "${HASS_PORT:-8123}:8123"
+    # network_mode: host   # Linux only — uncomment for LAN device discovery

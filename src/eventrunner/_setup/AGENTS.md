@@ -86,6 +86,18 @@ Run and Debug dropdown. The URLs/token files shipped in the scaffold are
 **examples** and must match your installation; `check` validates config and
 paths without printing tokens or touching devices.
 
+## Test environments
+
+- **Offline (recommended for logic)** — `eventrunner-cli run --offline` seeds a
+  fake house; use `--seed seed.toml` (see `docs/seed.md`) to build one with the
+  user's device names and fake entities/states. No HASS, no network.
+- **Local container** — the scaffolded `hass_server/` directory runs a real
+  Home Assistant via `./hass.sh` (macOS `container` CLI) or
+  `docker compose up`. Integrations that need LAN discovery (Sonos, Matter,
+  mDNS) or cloud accounts generally **cannot** run inside the container.
+- **Production** — the real HASS; use read-only discovery commands and never
+  print tokens.
+
 ## Issues and improvements
 
 If information is lacking, or you find a bug in `eventrunner-cli`, **open an
