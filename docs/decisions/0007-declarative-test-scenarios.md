@@ -1,6 +1,6 @@
 # 7. Declarative offline test scenarios
 
-Status: Proposed
+Status: Accepted
 Date: 2027-01-02
 
 ## Context
