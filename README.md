@@ -116,6 +116,7 @@ eventrunner-cli check [DIR] [--target NAME] [--json]  validate config, targets, 
 eventrunner-cli serve [--offline] [--port 8765]   serve a local hometable editor page
 eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
+eventrunner-cli scenario FILE.toml         run a declarative offline test scenario
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -193,6 +194,11 @@ device = "dev_porch"
 state = "off"
 attributes = { brightness = 120 }
 ```
+
+`eventrunner-cli scenario FILE.toml` runs a declarative, multi-step offline
+scenario (initial clock, optional seed, ordered advance/eval/post steps, and
+`expect`/`expect_not` assertions) and exits nonzero on any failed expectation
+with expected-vs-actual. See `docs/decisions/0007-declarative-test-scenarios.md`.
 
 ## License
 

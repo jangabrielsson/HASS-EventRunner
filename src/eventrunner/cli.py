@@ -19,6 +19,7 @@ from typing import Any
 
 from . import __version__ as _module_version
 from . import app
+from . import scenario
 from . import web
 from .clock import format_now, parse_duration
 from .compiler import ast, codegen, parser
@@ -546,6 +547,15 @@ def cmd_test(args: argparse.Namespace) -> int:
     return asyncio.run(_test(args))
 
 
+def cmd_scenario(args: argparse.Namespace) -> int:
+    _configure_logging(quiet=True)
+    try:
+        return asyncio.run(scenario.run_scenario(args.file))
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
 async def _solar(args: argparse.Namespace) -> int:
     try:
         prepared = await _open_prepared(args)
@@ -855,6 +865,10 @@ def main(argv: list[str] | None = None) -> int:
     test_parser.add_argument("--assert", dest="assert_expr", help="EventScript expression that must be truthy")
     test_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs")
     test_parser.set_defaults(func=cmd_test)
+
+    scenario_parser = sub.add_parser("scenario", help="run a declarative offline test scenario (TOML)")
+    scenario_parser.add_argument("file", help="path to scenario.toml")
+    scenario_parser.set_defaults(func=cmd_scenario)
 
     args = parser_obj.parse_args(argv)
     return args.func(args)
