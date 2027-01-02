@@ -27,6 +27,7 @@ DOCS: tuple[str, ...] = (
     "seed.md",
     "recipes.md",
     "scenario.md",
+    "guidance.md",
 )
 
 # skill directory -> its scaffold skill directory

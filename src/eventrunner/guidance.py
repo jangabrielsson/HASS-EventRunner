@@ -34,6 +34,7 @@ GUIDANCE_FILES: dict[str, str] = {
     "docs/seed.md": "docs/seed.md",
     "docs/recipes.md": "docs/recipes.md",
     "docs/scenario.md": "docs/scenario.md",
+    "docs/guidance.md": "docs/guidance.md",
     ".github/skills/develop-eventscript-rules/SKILL.md": "skills/develop-eventscript-rules/SKILL.md",
     ".github/skills/run-test-eventscript/SKILL.md": "skills/run-test-eventscript/SKILL.md",
     "hass_server/README.md": "hass_server/README.md",

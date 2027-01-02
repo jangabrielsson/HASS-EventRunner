@@ -141,6 +141,7 @@ overwriting your edits: `guidance status` classifies each file, `diff` shows the
 changes, `update` applies only files that are missing or still pristine, and
 `check` is the CI form (nonzero when guidance is stale/missing/unmanaged).
 Projects scaffolded before this feature run `guidance init` once to opt in.
+See [`docs/guidance.md`](docs/guidance.md).
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per

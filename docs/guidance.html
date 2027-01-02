@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Keeping project guidance current</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="keeping-project-guidance-current">Keeping project guidance current</h1>
+<p><code>eventrunner-cli setup</code> scaffolds agent guidance into a project: <code>AGENTS.md</code>,
+the reference/tutorial docs under <code>docs/</code>, skills under <code>.github/skills/</code>, and
+a <code>hass_server/</code> bootstrap. Agents read these as the source of truth, so they
+must stay current with the installed CLI.</p>
+<p>The <code>guidance</code> command refreshes that guidance <strong>after a CLI upgrade</strong> without
+overwriting your edits (see
+<a href="decisions/0008-versioned-guidance-refresh.html">ADR 0008</a>).</p>
+<h2 id="how-it-works">How it works</h2>
+<p><code>setup</code> writes a hidden <strong><code>.eventrunner-guidance.json</code></strong> record listing each
+guidance file and its content hash. Later runs compare three things:</p>
+<ol>
+<li>the file <strong>on disk</strong>,</li>
+<li>the hash in the <strong>record</strong> (what was scaffolded),</li>
+<li>the hash of the <strong>shipped template</strong> (computed at runtime from the installed
+   package, so it can never drift).</li>
+</ol>
+<p>From that, each file is one of:</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up-to-date</code></td>
+<td>on disk matches the shipped template</td>
+</tr>
+<tr>
+<td><code>stale</code></td>
+<td>on disk equals what was scaffolded, but the template is newer</td>
+</tr>
+<tr>
+<td><code>modified</code></td>
+<td>you edited the file since it was scaffolded</td>
+</tr>
+<tr>
+<td><code>missing</code></td>
+<td>the file was never written</td>
+</tr>
+<tr>
+<td><code>unmanaged</code></td>
+<td>no record entry (pre-<code>guidance</code> project, or a fresh checkout)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="commands">Commands</h2>
+<pre><code class="language-sh">eventrunner-cli guidance status [DIR] [--json]   # classify each file
+eventrunner-cli guidance diff [DIR]              # unified diff for stale/modified
+eventrunner-cli guidance update [DIR]            # refresh missing + stale only
+eventrunner-cli guidance init [DIR]              # adopt a pre-guidance project
+eventrunner-cli guidance check [DIR]             # exit nonzero if stale/missing/unmanaged
+</code></pre>
+<p><code>DIR</code> defaults to the current directory.</p>
+<h3 id="status">status</h3>
+<pre><code class="language-sh">$ eventrunner-cli guidance status .
+  up-to-date  AGENTS.md
+  stale       docs/es-reference.md
+  modified    docs/seed.md
+  missing     docs/recipes.md
+</code></pre>
+<p><code>--json</code> emits the same data as <code>eventrunner.guidance.v1</code>:</p>
+<pre><code class="language-json">{
+  &quot;schema&quot;: &quot;eventrunner.guidance.v1&quot;,
+  &quot;version&quot;: &quot;0.1.43&quot;,
+  &quot;managed&quot;: true,
+  &quot;files&quot;: [
+    {&quot;path&quot;: &quot;AGENTS.md&quot;, &quot;state&quot;: &quot;up-to-date&quot;},
+    {&quot;path&quot;: &quot;docs/es-reference.md&quot;, &quot;state&quot;: &quot;stale&quot;}
+  ]
+}
+</code></pre>
+<h3 id="diff">diff</h3>
+<p>Shows a unified diff of each <code>stale</code>/<code>modified</code> file against the shipped
+template — review <strong>before</strong> you update.</p>
+<h3 id="update">update</h3>
+<p>Copies the current template into <code>missing</code> and <code>stale</code> files only. <code>modified</code>
+files are reported and left untouched, so your local edits survive.</p>
+<h3 id="init-pre-existing-projects">init (pre-existing projects)</h3>
+<p>A project scaffolded before this feature has no record, so every existing file
+is <code>unmanaged</code>. Run <code>guidance init</code> once to adopt the current files as the
+baseline. From then on, <code>status</code>/<code>update</code> work normally: files still equal to
+their baseline and behind the template are <code>stale</code> (refreshed by <code>update</code>);
+files you edit later become <code>modified</code> (protected).</p>
+<pre><code class="language-sh">$ eventrunner-cli guidance init .
+  adopted 4 file(s) as the guidance baseline
+  run `guidance diff` to review, then `guidance update` to refresh
+</code></pre>
+<h3 id="check">check</h3>
+<p>CI form: exits <code>0</code> only when no file is <code>stale</code>, <code>missing</code>, or <code>unmanaged</code>.
+<code>modified</code> and <code>up-to-date</code> files are fine.</p>
+<h2 id="what-is-never-touched">What is never touched</h2>
+<p><code>eventrunner.toml</code>, <code>rules.es</code>, <code>.vscode/*</code>, and <code>hass_server/config/secrets.yaml</code>
+are <strong>user-owned</strong>: <code>setup</code> writes them once and <code>guidance</code> never updates them
+(even though <code>status</code> is silent about them — they are simply out of scope).</p>
+<h2 id="safety">Safety</h2>
+<ul>
+<li>Nothing runs automatically on <code>pip install --upgrade</code>; every change is an
+  explicit <code>update</code> (or <code>init</code>).</li>
+<li>A file is only overwritten when it still matches its scaffolded baseline
+  (<code>stale</code>/<code>missing</code>); a <code>modified</code> file is always skipped.</li>
+<li><code>diff</code> shows exactly what <code>update</code> would change.</li>
+</ul>
+</body>
+</html>
