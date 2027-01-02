@@ -245,25 +245,20 @@ class VirtualClock(Clock):
     async def advance(self, seconds: float) -> None:
         """Move virtual time forward, running due work to quiescence."""
         target = self._now + seconds
-        while True:
-            due = []
-            while self._timers and self._timers[0][0] <= target:
-                due.append(heapq.heappop(self._timers))
-            if not due:
-                break
-            for deadline, _seq, entry in due:
-                self._now = deadline
-                kind, payload = entry
-                if kind == "future":
-                    if not payload.done():
-                        payload.set_result(None)
-                else:
-                    callback, alive = payload
-                    if alive[0]:
-                        alive[0] = False
-                        callback()
-            # Let woken coroutines and call_soon callbacks run; they may
-            # schedule new timers, which the next loop iteration picks up.
+        while self._timers and self._timers[0][0] <= target:
+            deadline, _seq, entry = heapq.heappop(self._timers)
+            self._now = deadline
+            kind, payload = entry
+            if kind == "future":
+                if not payload.done():
+                    payload.set_result(None)
+            else:
+                callback, alive = payload
+                if alive[0]:
+                    alive[0] = False
+                    callback()
+            # Yield so tasks spawned by the callback run at *this* deadline,
+            # before the next timer advances the clock again.
             await asyncio.sleep(0)
         self._now = target
         await asyncio.sleep(0)

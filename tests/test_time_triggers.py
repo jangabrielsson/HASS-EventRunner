@@ -11,6 +11,25 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def test_advance_crosses_multiple_daily_timers():
+    # Regression: one advance() that crosses several deadlines must fire each
+    # rule at its own time, not the last timer's time.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        backend = FakeHass(clock=VirtualClock(start=parse_clock("2027-01-04T13:00:00")))
+        er = EventRunner(backend)
+        await er.refresh_registry()
+        er.rule("@14:00 => $first = true")
+        er.rule("@15:00 => $second = true")
+        await backend.advance(3 * 3600)  # 13:00 -> 16:00, crosses both
+        assert er.eval("return $first") is True
+        assert er.eval("return $second") is True
+
+    run(main())
+
+
 def test_daily_trigger():
     async def main():
         er = EventRunner()
