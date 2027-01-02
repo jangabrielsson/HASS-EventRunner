@@ -316,6 +316,23 @@ necessarily command the device. For full control, call the service directly:
 service('light.turn_on', {entity_id='light.kitchen', brightness=102})
 ```
 
+#### Custom prop actions
+
+A write can be delegated to a function you register under `ER.propAction`.
+`obj:name = value` then calls `ER.propAction.name(obj, value)` — with precedence
+over the built-in handling, so you can even override `:color` etc.:
+
+```text
+ER.propAction = {}
+ER.propAction.msg = deviceNotification
+
+phone:msg = "Test5:Hello"          -- deviceNotification(phone, "Test5:Hello")
+```
+
+The function receives the resolved device/entity reference and the value, and
+may be async. To pass several values, use a table:
+`phone:msg = {'Test5', 'Hello'}`.
+
 ### Lists
 
 `{a,b}:prop` applies the property to each member:
@@ -722,6 +739,7 @@ The HASS/EventRunner introspection functions are grouped under the built-in
 | `ER.actions(dev)` | Same as `actions(dev)`. |
 | `ER.serviceCalls([domain], [service])` | Same as `serviceCalls(...)`. |
 | `ER.lookup(room, type, name)` | Same as `lookupDevice(room, type, name)`. |
+| `ER.propAction` | Writable table of custom prop-action handlers (name → function); see *Custom prop actions*. |
 
 ### The `RGB` namespace
 

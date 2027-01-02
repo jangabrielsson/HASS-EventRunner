@@ -317,8 +317,8 @@ class Env:
     def get_prop(self, obj: str, name: str) -> Any:
         return self.runner._get_prop(obj, name)
 
-    async def set_prop(self, obj: str, name: str, value: Any) -> None:
-        await self.runner._set_prop(obj, name, value)
+    async def set_prop(self, obj: str, name: str, value: Any) -> Any:
+        return await self.runner._set_prop(obj, name, value)
 
     async def act(self, obj: str, name: str) -> None:
         await self.runner._act(obj, name)
@@ -1498,9 +1498,27 @@ class EventRunner:
         raw = _raw_field_value(state, field)
         return _coerce(raw) if field == "state" else raw
 
-    async def _set_prop(self, obj: str, name: str, value: Any) -> None:
+    def _prop_action(self, name: str) -> Any:
+        """A user-registered custom ``:name = value`` handler, or ``None``.
+
+        Registered in EventScript as ``ER.propAction = {}`` then
+        ``ER.propAction.name = fn``; it overrides the built-in write.
+        """
+        table = getattr(self.env.ER, "propAction", None)
+        if isinstance(table, Table):
+            return table.hash.get(name)
+        return None
+
+    async def _set_prop(self, obj: str, name: str, value: Any) -> Any:
+        handler = self._prop_action(name)
+        if handler is not None:
+            result = handler(obj, value)
+            if inspect.isawaitable(result):
+                result = await result
+            return result
         for entity_id in self._target_entities(obj, name):
             await self._write_prop(entity_id, name, value)
+        return None
 
     async def _write_prop(self, entity_id: str, name: str, value: Any) -> None:
         """Write one entity property, mapping domain-specific props to services."""

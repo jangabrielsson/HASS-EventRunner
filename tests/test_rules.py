@@ -83,6 +83,42 @@ def test_light_effect_write_is_service_backed():
     ]
 
 
+def test_custom_prop_action():
+    # ``ER.propAction.name = fn`` overrides the ``:name = value`` write.
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+
+        calls = []
+
+        def handler(obj, value):
+            calls.append((obj, value))
+            return "got:" + str(value)
+
+        async def async_handler(obj, value):
+            return "async:" + str(value)
+
+        er.eval("ER.propAction = {}")
+        er.env.ER.propAction.msg = handler
+
+        result = await er.env.set_prop("light.kitchen", "msg", "hello")
+        assert result == "got:hello"
+        assert calls == [("light.kitchen", "hello")]
+
+        # override a built-in write
+        er.env.ER.propAction.color = handler
+        await er.env.set_prop("light.kitchen", "color", "red")
+        assert calls[-1] == ("light.kitchen", "red")
+        assert er.backend.calls == []  # no light.turn_on for the overridden color
+
+        # async handlers are awaited
+        er.env.ER.propAction.asyncMsg = async_handler
+        assert await er.env.set_prop("light.kitchen", "asyncMsg", 5) == "async:5"
+
+    run(main())
+
+
 # --- trigger variables ------------------------------------------------------
 
 def test_trigger_var():

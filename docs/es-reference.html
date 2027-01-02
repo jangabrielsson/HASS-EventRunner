@@ -426,6 +426,18 @@ Home Assistant's state representation via <code>set_state</code>; it does <stron
 necessarily command the device. For full control, call the service directly:</p>
 <pre><code class="language-text">service('light.turn_on', {entity_id='light.kitchen', brightness=102})
 </code></pre>
+<h4 id="custom-prop-actions">Custom prop actions</h4>
+<p>A write can be delegated to a function you register under <code>ER.propAction</code>.
+<code>obj:name = value</code> then calls <code>ER.propAction.name(obj, value)</code> — with precedence
+over the built-in handling, so you can even override <code>:color</code> etc.:</p>
+<pre><code class="language-text">ER.propAction = {}
+ER.propAction.msg = deviceNotification
+
+phone:msg = &quot;Test5:Hello&quot;          -- deviceNotification(phone, &quot;Test5:Hello&quot;)
+</code></pre>
+<p>The function receives the resolved device/entity reference and the value, and
+may be async. To pass several values, use a table:
+<code>phone:msg = {'Test5', 'Hello'}</code>.</p>
 <h3 id="lists">Lists</h3>
 <p><code>{a,b}:prop</code> applies the property to each member:</p>
 <ul>
@@ -994,6 +1006,10 @@ motion:breached =&gt; blink()
 <tr>
 <td><code>ER.lookup(room, type, name)</code></td>
 <td>Same as <code>lookupDevice(room, type, name)</code>.</td>
+</tr>
+<tr>
+<td><code>ER.propAction</code></td>
+<td>Writable table of custom prop-action handlers (name → function); see <em>Custom prop actions</em>.</td>
 </tr>
 </tbody>
 </table>
