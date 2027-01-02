@@ -1,6 +1,7 @@
 """CLI command tests: exit status for ``eventrunner compile``, logging split."""
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -187,6 +188,43 @@ def test_check_target_aware(tmp_path, capsys):
     assert "target fake" in out
 
     assert cli.main(["check", str(proj), "--target", "nope"]) == 1
+
+
+def test_doctor_json(capsys):
+    assert cli.main(["doctor", "--json"]) == 0
+    out, _ = capsys.readouterr()
+    data = json.loads(out)
+    assert data["schema"] == "eventrunner.doctor.v1"
+    assert data["version"]
+
+
+def test_check_json(tmp_path, capsys):
+    proj = _write_check_project(tmp_path)
+    assert cli.main(["check", proj, "--json"]) == 0
+    out, _ = capsys.readouterr()
+    data = json.loads(out)
+    assert data["schema"] == "eventrunner.check.v1"
+    assert data["ok"] is True
+
+
+def test_check_json_invalid_rules(tmp_path, capsys):
+    proj = _write_check_project(tmp_path)
+    (Path(proj) / "rules.es").write_text("@23:00 => light:on; wait(\n")
+    assert cli.main(["check", proj, "--json"]) == 1
+    out, _ = capsys.readouterr()
+    data = json.loads(out)
+    assert data["ok"] is False
+    assert data["errors"][0]["rule"] == 1
+
+
+def test_discover_seed_offline(tmp_path, capsys):
+    cfg = _write_config(tmp_path)
+    assert cli.main(["discover", "seed", "--offline", "--config", cfg]) == 0
+    out, _ = capsys.readouterr()
+    assert "[[area]]" in out
+    assert "[[device]]" in out
+    assert "[[entity]]" in out
+    assert 'state = "off"' in out
 
 
 def _write_test_project(tmp_path, rules_text: str) -> str:

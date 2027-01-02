@@ -157,6 +157,63 @@ def generate(payload: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def build_seed(er: Any) -> str:
+    """Return a sanitized fake-house ``seed.toml`` derived from the devices.
+
+    Device names are kept (so the generated hometable matches the real one) but
+    ids are synthetic and there are no credentials. Each device gets one
+    primary entity with a placeholder ``off`` state.
+    """
+    lines = ["# seed.toml — sanitized fake house (no credentials)", ""]
+    devices = er.get_devices()
+
+    rooms: dict[str, str] = {}
+    for dev in devices.array:
+        room = str(dev.hash.get("room") or "No room")
+        if room not in rooms:
+            rooms[room] = f"area_{len(rooms) + 1}"
+            lines.append("[[area]]")
+            lines.append(f'id = "{rooms[room]}"')
+            lines.append(f'name = "{room}"')
+            lines.append("")
+
+    used_entity_ids: set[str] = set()
+    for i, dev in enumerate(devices.array, 1):
+        dev_id = f"dev_{i}"
+        name = str(dev.hash.get("name") or "device")
+        room = str(dev.hash.get("room") or "No room")
+        lines.append("[[device]]")
+        lines.append(f'id = "{dev_id}"')
+        lines.append(f'name = "{name}"')
+        if room in rooms:
+            lines.append(f'area = "{rooms[room]}"')
+        lines.append("")
+
+        device_obj = er.device(dev.hash.get("id"))
+        primary = device_obj.primary_entity() if device_obj else None
+        info = _plain(er.entity_info(primary)) if primary else {}
+        domain = info.get("domain") or (primary.split(".", 1)[0] if primary else "sensor")
+        etype = info.get("type") or domain
+        device_class = etype[len(domain) + 1:] if etype.startswith(domain + "_") else ""
+
+        base = to_identifier(name)
+        eid = base
+        k = 2
+        while eid in used_entity_ids:
+            eid = f"{base}_{k}"
+            k += 1
+        used_entity_ids.add(eid)
+
+        lines.append("[[entity]]")
+        lines.append(f'id = "{domain}.{eid}"')
+        lines.append(f'device = "{dev_id}"')
+        if device_class:
+            lines.append(f'device_class = "{device_class}"')
+        lines.append('state = "off"')
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 _PAGE = """<!doctype html>
 <html lang="en">
 <head>

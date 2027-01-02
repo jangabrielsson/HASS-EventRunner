@@ -99,7 +99,7 @@ docs/decisions/       architectural decision records (ADRs)
 
 ```
 eventrunner-cli --version                   print the running version
-eventrunner-cli doctor                     show version, executable, interpreter, import path
+eventrunner-cli doctor [--json]             show version, executable, interpreter, import path
 eventrunner-cli setup [DIR]                 scaffold AGENTS.md, .vscode, examples + syntax highlighting
 eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                                 [--token TOKEN | --token-file PATH]
@@ -109,9 +109,10 @@ eventrunner-cli discover devices [--json]  list devices grouped by area (read-on
 eventrunner-cli discover entities [--device ID] [--json]
 eventrunner-cli discover entity ENTITY_ID [--json]
 eventrunner-cli discover hometable        print the hometable literal
+eventrunner-cli discover seed [--out FILE]  generate a sanitized fake-house seed.toml
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
 eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
-eventrunner-cli check [DIR] [--target NAME]  validate config, targets, and rules
+eventrunner-cli check [DIR] [--target NAME] [--json]  validate config, targets, and rules
 eventrunner-cli serve [--offline] [--port 8765]   serve a local hometable editor page
 eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
@@ -132,9 +133,10 @@ rules file with a `%%clock` / `%%speed` header line.
 
 `eventrunner-cli doctor` helps diagnose setup problems: it reports the running
 version, the `eventrunner-cli` executable, the Python interpreter and import
-path, and the interpreter VS Code should select. A rule or expression that
-fails to load now makes `eventrunner-cli run` exit nonzero, so scripted checks
-can't mistake an error for success.
+path, and the interpreter VS Code should select. Add `--json` for a
+machine-readable version. A rule or expression that fails to load now makes
+`eventrunner-cli run` exit nonzero, so scripted checks can't mistake an error
+for success.
 
 `eventrunner-cli discover` and `eventrunner-cli eval` are read-only/one-shot
 inspection commands. They default to a live connection (`[hass]` in
@@ -143,8 +145,10 @@ same `--url` / `--token` / `--token-file` / `--clock` / `--target` / `--seed`
 overrides as `run`. `--seed FILE` supplies a custom fake house (your device
 names with fake entities) for offline work. `discover` prints device IDs as
 `device_id=…`, distinct from `domain.entity` IDs, and `--json` emits
-machine-readable output. `eval` runs one expression, prints its value, and
-exits nonzero on any error.
+machine-readable output. `discover seed` writes a sanitized, credential-free
+`seed.toml` matching the discovered device names (synthetic ids, placeholder
+states). `eval` runs one expression, prints its value, and exits nonzero on any
+error.
 
 `eventrunner-cli solar` reports the active solar timezone and location source
 (`[location]` config, the live `zone.home` fallback, or unset), today's
@@ -156,7 +160,8 @@ time. Offline it needs `[location]` in the config; live it falls back to
 `eventrunner.toml` parses, the rules file parses/compiles (without running
 anything), and every `[hass]`/`[targets.*]` connection's URL/token-file paths
 are present — without printing token values or invoking device actions. Pass
-`--target NAME` to check one target only.
+`--target NAME` to check one target only, or `--json` for machine-readable
+results.
 
 `eventrunner-cli serve` starts a local web page that lists the devices on the
 target HASS, lets you select which ones to include in a hometable, rename their

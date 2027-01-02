@@ -88,15 +88,29 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     exe = shutil.which("eventrunner-cli")
     shell_python = shutil.which("python3") or shutil.which("python")
     dist = _dist_version()
+    data = {
+        "schema": "eventrunner.doctor.v1",
+        "version": _version(),
+        "installed_package": dist,
+        "executable": exe,
+        "interpreter": sys.executable,
+        "python": sys.version.split()[0],
+        "import_path": eventrunner.__file__,
+        "shell_python": shell_python,
+        "vs_code_interpreter": sys.executable,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(data, indent=2))
+        return 0
 
-    print(f"eventrunner-cli {_version()}")
+    print(f"eventrunner-cli {data['version']}")
     if dist and dist != _module_version:
         print(f"installed package: {dist} (WARNING: differs from running version)")
     else:
         print(f"installed package: {dist or '<not installed>'}")
     print(f"executable: {exe or '<not on PATH>'}")
     print(f"interpreter: {sys.executable}")
-    print(f"python: {sys.version.split()[0]}")
+    print(f"python: {data['python']}")
     print(f"import path: {eventrunner.__file__}")
     if shell_python:
         print(f"shell python: {shell_python}")
@@ -431,6 +445,28 @@ def cmd_discover_hometable(args: argparse.Namespace) -> int:
     return asyncio.run(_discover_hometable(args))
 
 
+async def _discover_seed(args: argparse.Namespace) -> int:
+    try:
+        prepared = await _open_prepared(args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        text = web.build_seed(prepared.er)
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"wrote {args.out}")
+        else:
+            print(text, end="")
+        return 0
+    finally:
+        await prepared.er.shutdown()
+
+
+def cmd_discover_seed(args: argparse.Namespace) -> int:
+    return asyncio.run(_discover_seed(args))
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     return asyncio.run(_eval(args))
 
@@ -574,35 +610,40 @@ def _check_hass_target(
     label: str,
     eff: dict[str, Any],
     base: Path,
-    warnings: list[str],
-    errors: list[str],
+    findings: list[dict[str, Any]],
 ) -> None:
-    """Report url/token/token_file for one effective HASS connection."""
+    """Record url/token/token_file findings for one effective HASS connection."""
     if eff.get("offline"):
-        print(f"ok: {label}: offline (no token needed)")
+        findings.append({"severity": "ok", "message": "offline (no token needed)", "target": label})
         return
     url = eff.get("url")
     if url:
         if isinstance(url, str) and url.startswith(("ws://", "wss://")):
-            print(f"ok: {label}: url {url}")
+            findings.append({"severity": "ok", "message": f"url {url}", "target": label})
         else:
-            warnings.append(f"{label}: url {url!r} should start with ws:// or wss://")
+            findings.append(
+                {"severity": "warn", "message": f"url {url!r} should start with ws:// or wss://", "target": label}
+            )
     else:
-        warnings.append(f"{label}: no url (defaults to ws://localhost:8123/api/websocket)")
+        findings.append(
+            {"severity": "warn", "message": "no url (defaults to ws://localhost:8123/api/websocket)", "target": label}
+        )
     token = eff.get("token")
     token_file = eff.get("token_file")
     if token:
-        print(f"ok: {label}: token set (value hidden)")
+        findings.append({"severity": "ok", "message": "token set (value hidden)", "target": label})
     elif token_file:
         tf = Path(token_file)
         if not tf.is_absolute():
             tf = base / tf
         if tf.is_file():
-            print(f"ok: {label}: token_file {token_file}")
+            findings.append({"severity": "ok", "message": f"token_file {token_file}", "target": label})
         else:
-            warnings.append(f"{label}: token_file not found: {tf.resolve()}")
+            findings.append({"severity": "warn", "message": f"token_file not found: {tf.resolve()}", "target": label})
     else:
-        warnings.append(f"{label}: no token or token_file — live runs will fail")
+        findings.append(
+            {"severity": "warn", "message": "no token or token_file — live runs will fail", "target": label}
+        )
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -622,55 +663,85 @@ def cmd_check(args: argparse.Namespace) -> int:
     hass = dict(config.get("hass", {}))
     runner = dict(config.get("runner", {}))
     targets = dict(config.get("targets", {}))
-    errors: list[str] = []
-    warnings: list[str] = []
+    findings: list[dict[str, Any]] = []
 
     rules_file = runner.get("rules_file", "rules.es")
     rules_path = Path(rules_file)
     if not rules_path.is_absolute():
         rules_path = target / rules_path
     if rules_path.is_file():
-        print(f"ok: rules file: {rules_path.resolve()}")
+        findings.append({"severity": "ok", "message": f"rules file: {rules_path.resolve()}"})
         try:
             parsed = app.read_rules(rules_path)
         except Exception as exc:  # noqa: BLE001
-            errors.append(f"rules file: {exc}")
+            findings.append({"severity": "error", "message": str(exc), "file": str(rules_path)})
         else:
             for i, (source, _opts) in enumerate(parsed.rules, 1):
                 try:
                     _compile_src(source)
                 except Exception as exc:  # noqa: BLE001
-                    errors.append(f"rules[{i}]: {exc}")
+                    findings.append({"severity": "error", "message": str(exc), "file": str(rules_path), "rule": i})
     else:
-        errors.append(f"rules file not found: {rules_path.resolve()}")
+        findings.append(
+            {"severity": "error", "message": f"rules file not found: {rules_path.resolve()}", "file": str(rules_path)}
+        )
 
-    if args.target:
+    if getattr(args, "target", None):
         if args.target not in targets:
-            errors.append(
-                f"unknown target {args.target!r}; available targets: "
-                + (", ".join(sorted(targets)) or "(none)")
+            findings.append(
+                {
+                    "severity": "error",
+                    "message": f"unknown target {args.target!r}; available targets: "
+                    + (", ".join(sorted(targets)) or "(none)"),
+                }
             )
         else:
             eff = dict(hass)
             eff.update(targets[args.target])
-            _check_hass_target(f"target {args.target}", eff, target, warnings, errors)
+            _check_hass_target(f"target {args.target}", eff, target, findings)
     else:
-        _check_hass_target("[hass]", hass, target, warnings, errors)
+        _check_hass_target("[hass]", hass, target, findings)
         for name in sorted(targets):
             eff = dict(hass)
             eff.update(targets[name])
-            _check_hass_target(f"target {name}", eff, target, warnings, errors)
+            _check_hass_target(f"target {name}", eff, target, findings)
 
     location = config.get("location", {})
     if location.get("latitude") is not None and location.get("longitude") is not None:
-        print("ok: [location] set (solar available offline)")
+        findings.append({"severity": "ok", "message": "[location] set (solar available offline)"})
     else:
-        warnings.append("no [location] — offline solar triggers need coordinates")
+        findings.append({"severity": "warn", "message": "no [location] — offline solar triggers need coordinates"})
 
-    for warning in warnings:
-        print(f"warn: {warning}", file=sys.stderr)
-    for error in errors:
-        print(f"error: {error}", file=sys.stderr)
+    errors = [f for f in findings if f["severity"] == "error"]
+    warnings = [f for f in findings if f["severity"] == "warn"]
+
+    if getattr(args, "json", False):
+        out = {
+            "schema": "eventrunner.check.v1",
+            "ok": not errors,
+            "errors": [
+                {k: v for k, v in (("message", f["message"]), ("file", f.get("file")), ("rule", f.get("rule")), ("target", f.get("target"))) if v is not None}
+                for f in errors
+            ],
+            "warnings": [
+                {k: v for k, v in (("message", f["message"]), ("target", f.get("target"))) if v is not None}
+                for f in warnings
+            ],
+        }
+        print(json.dumps(out, indent=2))
+        return 1 if errors else 0
+
+    for f in findings:
+        if f["severity"] == "ok":
+            label = f"{f['target']}: " if f.get("target") else ""
+            print(f"ok: {label}{f['message']}")
+    for f in warnings:
+        label = f"{f['target']}: " if f.get("target") else ""
+        print(f"warn: {label}{f['message']}", file=sys.stderr)
+    for f in errors:
+        label = f"{f['target']}: " if f.get("target") else ""
+        rule = f"rules[{f['rule']}]: " if f.get("rule") else ""
+        print(f"error: {label}{rule}{f['message']}", file=sys.stderr)
 
     status = "failed" if errors else "ok"
     print(f"check: {status} ({len(errors)} error(s), {len(warnings)} warning(s))")
@@ -699,6 +770,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser_obj.add_subparsers(dest="command", required=True)
 
     doctor_parser = sub.add_parser("doctor", help="show version, executable, interpreter and import path")
+    doctor_parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
     doctor_parser.set_defaults(func=cmd_doctor)
 
     discover_parser = sub.add_parser("discover", help="read-only device/entity discovery")
@@ -725,6 +797,11 @@ def main(argv: list[str] | None = None) -> int:
     _add_backend_options(hometable_p)
     hometable_p.set_defaults(func=cmd_discover_hometable)
 
+    seed_p = discover_sub.add_parser("seed", help="generate a sanitized fake-house seed.toml")
+    _add_backend_options(seed_p)
+    seed_p.add_argument("--out", help="write to this file instead of stdout")
+    seed_p.set_defaults(func=cmd_discover_seed)
+
     eval_parser = sub.add_parser("eval", help="evaluate a single EventScript expression and exit")
     eval_parser.add_argument("expr", help="EventScript expression to evaluate")
     _add_backend_options(eval_parser)
@@ -738,6 +815,7 @@ def main(argv: list[str] | None = None) -> int:
     check_parser = sub.add_parser("check", help="validate a rules project without connecting or printing tokens")
     check_parser.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
     check_parser.add_argument("--target", help="only check one named HASS target ([targets.NAME])")
+    check_parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
     check_parser.set_defaults(func=cmd_check)
 
     serve_parser = sub.add_parser("serve", help="serve a local hometable editor page (read-only)")
