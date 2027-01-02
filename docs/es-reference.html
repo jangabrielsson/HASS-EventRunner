@@ -1139,10 +1139,24 @@ vars_file = &quot;.eventrunner-vars.json&quot;
 [location]
 latitude = 59.3293
 longitude = 18.0686                # for sunrise/sunset/dawn/dusk
+
+[targets.local]
+url = &quot;ws://localhost:8123/api/websocket&quot;
+token_file = &quot;.hass_token&quot;
+
+[targets.prod]
+url = &quot;ws://192.168.50.246:8123/api/websocket&quot;
+token_file = &quot;.prod_hass_token&quot;
 </code></pre>
 <p>Run with <code>eventrunner run config.toml</code> (add <code>--offline</code> to use the in-process
 fake HASS and the virtual clock) or <code>eventrunner compile rules.es</code> to inspect
 the generated Python.</p>
+<p>Named <code>[targets.NAME]</code> tables are connection presets: <code>--target NAME</code> applies
+that target's <code>url</code> / <code>token</code> / <code>token_file</code> (and <code>offline = true</code> when present)
+over the <code>[hass]</code> section — handy for running the same rules file against
+test and production without editing the config:</p>
+<pre><code class="language-sh">eventrunner run config.toml --target prod --rules rules.es
+</code></pre>
 <hr />
 <h2 id="14-not-yet-implemented">14. Not yet implemented</h2>
 <p>These keywords are reserved for future rule modifiers and are not yet usable:

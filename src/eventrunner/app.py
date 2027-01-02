@@ -446,6 +446,21 @@ def _seed_backend(backend: Any, seed_file: str | Path) -> None:
         backend.set_state(ent["id"], ent.get("state", "off"), dict(ent.get("attributes") or {}))
 
 
+def resolve_target(config: dict[str, Any], name: str | None) -> dict[str, Any]:
+    """Return the ``[targets.NAME]`` table, or ``{}`` when no target is named.
+
+    A target may carry ``url``, ``token``, ``token_file`` and ``offline``; it
+    overrides the ``[hass]`` section (explicit CLI flags still win).
+    """
+    if name is None:
+        return {}
+    targets = config.get("targets", {})
+    if not isinstance(targets, dict) or name not in targets:
+        known = ", ".join(sorted(targets)) if isinstance(targets, dict) and targets else "(none)"
+        raise ValueError(f"unknown target {name!r}; available targets: {known}")
+    return dict(targets[name])
+
+
 async def prepare_runner(
     config_path: str | Path,
     *,
@@ -455,11 +470,14 @@ async def prepare_runner(
     token_file: str | None = None,
     clock: str | None = None,
     seed_file: str | Path | None = None,
+    target: str | None = None,
 ) -> Prepared:
     """Build a ready EventRunner: backend, registries, timezone, solar location.
 
     This is the read-only startup half of :func:`run` (no rules, no service
-    loop), shared by the ``discover`` and ``eval`` CLI commands.
+    loop), shared by the ``discover``/``eval``/``serve``/``test`` CLI commands.
+    A named ``[targets.NAME]`` config table overrides ``[hass]`` (see
+    :func:`resolve_target`).
     """
     config_path = Path(config_path)
     config = load_config(config_path)
@@ -467,6 +485,13 @@ async def prepare_runner(
     hass_cfg = dict(config.get("hass", {}))
     runner_cfg = dict(config.get("runner", {}))
     location = dict(config.get("location", {}))
+
+    target_cfg = resolve_target(config, target)
+    if target_cfg.get("offline"):
+        offline = True
+    for key in ("url", "token", "token_file"):
+        if key in target_cfg and target_cfg[key] is not None:
+            hass_cfg[key] = target_cfg[key]
 
     if url is not None:
         hass_cfg["url"] = url
@@ -536,6 +561,7 @@ async def run(
     token_file: str | None = None,
     clock: str | None = None,
     speed: float | None = None,
+    target: str | None = None,
 ) -> int:
     config_path = Path(config_path)
     config = load_config(config_path)
@@ -579,6 +605,7 @@ async def run(
         token=token,
         token_file=token_file,
         clock=clock_value,
+        target=target,
     )
     er = prepared.er
     backend = prepared.backend

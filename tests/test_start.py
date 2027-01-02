@@ -10,6 +10,7 @@ pytest.importorskip("websockets")
 import eventrunner.app as app
 from eventrunner.app import _import_callable, _offline_clock, _register, _speed_scale, read_rules
 from eventrunner.clock import real_local_epoch
+from eventrunner.hass.fake import FakeHass
 from eventrunner.runtime import EventRunner
 
 
@@ -20,6 +21,37 @@ async def drain(n: int = 5):
 
 def run(coro):
     return asyncio.run(coro)
+
+
+def test_resolve_target():
+    config = {
+        "targets": {
+            "prod": {"url": "ws://prod:8123", "token_file": ".prod_token"},
+            "fake": {"offline": True},
+        }
+    }
+    assert app.resolve_target(config, "prod") == {"url": "ws://prod:8123", "token_file": ".prod_token"}
+    assert app.resolve_target(config, "fake") == {"offline": True}
+    assert app.resolve_target(config, None) == {}
+    with pytest.raises(ValueError, match="available targets: fake, prod"):
+        app.resolve_target(config, "nope")
+
+
+def test_prepare_runner_target_selects_offline(tmp_path):
+    cfg = tmp_path / "eventrunner.toml"
+    cfg.write_text(
+        '[hass]\nurl = "ws://localhost:8123/api/websocket"\n\n'
+        "[targets.fake]\noffline = true\n"
+    )
+
+    async def main():
+        prepared = await app.prepare_runner(str(cfg), target="fake")
+        try:
+            return isinstance(prepared.backend, FakeHass)
+        finally:
+            await prepared.er.shutdown()
+
+    assert run(main()) is True
 
 
 def test_speed_scale():
