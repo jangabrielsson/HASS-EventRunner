@@ -1,15 +1,18 @@
 """Local web UI for authoring a hometable against a HASS device registry.
 
 Zero runtime dependencies: a small stdlib HTTP server serves one self-contained
-page plus two JSON endpoints. Read-only — it never commands devices and never
-prints access tokens.
+page plus a few JSON endpoints. Read-only on HASS — it never commands devices
+and never prints access tokens. The only local write is the explicit
+``/api/save`` endpoint, restricted to a relative path inside the current
+directory.
 """
 
 from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 from .device import to_identifier
 from .table import Table
@@ -106,15 +109,20 @@ _PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EventRunner hometable</title>
 <style>
-body { font-family: -apple-system, system-ui, sans-serif; max-width: 60rem;
+body { font-family: -apple-system, system-ui, sans-serif; max-width: 64rem;
        margin: 2rem auto; padding: 0 1rem; color: #1c2b3a; line-height: 1.5; }
 h1 { margin-bottom: .2rem; }
 .muted { color: #5b6b7a; }
+.toolbar { display: flex; gap: .5rem; margin: 1rem 0; }
+.toolbar input { flex: 1; padding: .35rem .5rem; border: 1px solid #b7c4cf; border-radius: 4px; }
 section { margin: 1.5rem 0; padding: .75rem 1rem; border: 1px solid #dce6ee; border-radius: 8px; }
 section h2 { margin: .2rem 0 .6rem; font-size: 1.05rem; font-weight: 600; }
-.device { display: flex; gap: .5rem; align-items: center; padding: .25rem 0; }
+.device { display: flex; gap: .5rem; align-items: flex-start; padding: .35rem 0; }
+.device-info { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.device .title { font-weight: 500; }
 .device .meta { color: #5b6b7a; font-size: .85rem; }
 .device .cmds { font-size: .75rem; color: #0a6cff; }
+.device .detail { flex-basis: 100%; font-size: .75rem; color: #7a8894; }
 input[type=text] { font-family: ui-monospace, Menlo, monospace; padding: .2rem .4rem;
                    border: 1px solid #b7c4cf; border-radius: 4px; }
 .room-name, .dev-name { width: 12rem; }
@@ -127,12 +135,17 @@ textarea { width: 100%; min-height: 18rem; font-family: ui-monospace, Menlo, mon
 </head>
 <body>
 <h1>EventRunner hometable</h1>
-<p class="muted">Select devices, edit the hometable names, then generate and copy the .es code.</p>
+<p class="muted">Select devices, edit the hometable names, then generate and save the .es code.</p>
+<div class="toolbar">
+  <input id="filter" type="text" placeholder="filter by name / type / entity / command…">
+  <button id="refresh">Refresh from HASS</button>
+</div>
 <div id="rooms">Loading…</div>
 <div class="actions">
   <button id="generate">Generate</button>
   <button id="copy">Copy</button>
   <button id="download">Download .es</button>
+  <button id="save">Save .es</button>
 </div>
 <textarea id="code" placeholder="generated hometable…" spellcheck="false"></textarea>
 
@@ -157,15 +170,39 @@ async function load() {
         <input class="room-name" type="text" value="${esc(room.identifier)}">
         <span class="muted">${esc(room.name)}</span>
       </h2>
-      ${room.devices.map(dev => `
-        <div class="device">
-          <input class="sel" type="checkbox" checked data-id="${esc(dev.id)}">
-          <input class="dev-name" type="text" value="${esc(dev.identifier)}" data-id="${esc(dev.id)}">
-          <span>${esc(dev.name)}</span>
-          <span class="meta">${esc(dev.type || '')}</span>
-          <span class="cmds">${(dev.actions || []).map(esc).join(' ')}</span>
-        </div>`).join('')}`;
+      ${room.devices.map(dev => {
+        const search = [dev.id, dev.name, dev.type,
+          ...(dev.entities || []), ...(dev.actions || []), ...(dev.props || [])
+        ].join(' ').toLowerCase();
+        return `
+        <div class="device" data-id="${esc(dev.id)}" data-type="${esc(dev.type || '')}"
+             data-search="${esc(search)}">
+          <input class="sel" type="checkbox" checked>
+          <input class="dev-name" type="text" value="${esc(dev.identifier)}">
+          <div class="device-info">
+            <span class="title">${esc(dev.name)}</span>
+            <span class="meta">${esc(dev.type || '')}</span>
+            <span class="cmds">${(dev.actions || []).map(esc).join(' ')}</span>
+            <span class="detail">props: ${(dev.props || []).map(esc).join(' ')}
+              · entities: ${(dev.entities || []).map(esc).join(' ')}</span>
+          </div>
+        </div>`;
+      }).join('')}`;
     roomsEl.appendChild(sec);
+  });
+  applyFilter();
+}
+
+function applyFilter() {
+  const q = document.getElementById('filter').value.toLowerCase();
+  roomsEl.querySelectorAll('section').forEach(sec => {
+    let any = false;
+    sec.querySelectorAll('.device').forEach(row => {
+      const show = !q || row.dataset.search.includes(q);
+      row.style.display = show ? '' : 'none';
+      if (show) any = true;
+    });
+    sec.style.display = any ? '' : 'none';
   });
 }
 
@@ -174,12 +211,11 @@ function collect() {
   roomsEl.querySelectorAll('section').forEach(sec => {
     const room = { identifier: sec.querySelector('.room-name').value.trim(), devices: [] };
     sec.querySelectorAll('.device').forEach(row => {
-      const cb = row.querySelector('.sel');
-      if (!cb.checked) return;
+      if (!row.querySelector('.sel').checked) return;
       room.devices.push({
-        id: cb.dataset.id,
+        id: row.dataset.id,
         identifier: row.querySelector('.dev-name').value.trim(),
-        type: row.querySelector('.meta').textContent.trim()
+        type: row.dataset.type
       });
     });
     if (room.devices.length) rooms.push(room);
@@ -197,6 +233,15 @@ async function generate() {
   codeEl.value = data.code || data.error || '';
 }
 
+document.getElementById('filter').oninput = applyFilter;
+document.getElementById('refresh').onclick = async () => {
+  const res = await fetch('/api/refresh');
+  if (res.ok) {
+    await load();
+  } else {
+    roomsEl.textContent = 'refresh failed';
+  }
+};
 document.getElementById('generate').onclick = generate;
 document.getElementById('copy').onclick = async () => {
   await navigator.clipboard.writeText(codeEl.value);
@@ -209,6 +254,17 @@ document.getElementById('download').onclick = () => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+document.getElementById('save').onclick = async () => {
+  const path = prompt('Save as (relative path):', 'hometable.es');
+  if (!path) return;
+  const res = await fetch('/api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: codeEl.value, path })
+  });
+  const data = await res.json();
+  alert(data.saved ? 'saved: ' + data.saved : 'error: ' + (data.error || res.status));
+};
 
 load();
 </script>
@@ -218,9 +274,10 @@ load();
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Serve the page plus /api/devices and /api/generate."""
+    """Serve the page plus /api/devices, /api/generate, /api/refresh, /api/save."""
 
     snapshot: dict[str, Any] = {}
+    refresher: Callable[[], dict[str, Any]] | None = None
 
     def _send(self, status: int, content_type: str, body: str) -> None:
         data = body.encode("utf-8")
@@ -235,28 +292,55 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, "text/html; charset=utf-8", _PAGE)
         elif self.path == "/api/devices":
             self._send(200, "application/json; charset=utf-8", json.dumps(self.snapshot))
+        elif self.path == "/api/refresh":
+            if type(self).refresher is None:
+                self._send(501, "application/json; charset=utf-8", json.dumps({"error": "refresh unavailable"}))
+                return
+            try:
+                self.__class__.snapshot = type(self).refresher()
+                self._send(200, "application/json; charset=utf-8", json.dumps(self.snapshot))
+            except Exception as exc:  # noqa: BLE001
+                self._send(500, "application/json; charset=utf-8", json.dumps({"error": str(exc)}))
         else:
             self._send(404, "text/plain; charset=utf-8", "not found")
 
     def do_POST(self) -> None:  # noqa: N802
         if self.path == "/api/generate":
-            length = int(self.headers.get("Content-Length", 0))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except json.JSONDecodeError:
-                self._send(400, "application/json; charset=utf-8", json.dumps({"error": "invalid json"}))
+            payload = self._read_json()
+            if isinstance(payload, str):
+                self._send(400, "application/json; charset=utf-8", json.dumps({"error": payload}))
                 return
             self._send(200, "application/json; charset=utf-8", json.dumps({"code": generate(payload)}))
+        elif self.path == "/api/save":
+            payload = self._read_json()
+            if isinstance(payload, str):
+                self._send(400, "application/json; charset=utf-8", json.dumps({"error": payload}))
+                return
+            path = Path(payload.get("path") or "hometable.es")
+            if path.is_absolute() or ".." in path.parts:
+                self._send(400, "application/json; charset=utf-8",
+                           json.dumps({"error": "path must be relative to the current directory"}))
+                return
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload.get("code", ""), encoding="utf-8")
+            self._send(200, "application/json; charset=utf-8", json.dumps({"saved": str(path)}))
         else:
             self._send(404, "text/plain; charset=utf-8", "not found")
+
+    def _read_json(self) -> dict[str, Any] | str:
+        length = int(self.headers.get("Content-Length", 0))
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            return "invalid json"
 
     def log_message(self, *args: Any) -> None:  # noqa: D102
         pass
 
 
-def serve(host: str, port: int, snapshot: dict[str, Any]) -> int:
+def serve(host: str, port: int, snapshot: dict[str, Any], refresher: Callable[[], dict[str, Any]] | None = None) -> int:
     """Run the blocking stdlib server until Ctrl-C."""
-    handler = type("_SnapshotHandler", (_Handler,), {"snapshot": snapshot})
+    handler = type("_SnapshotHandler", (_Handler,), {"snapshot": snapshot, "refresher": refresher})
     httpd = ThreadingHTTPServer((host, port), handler)
     print(f"eventrunner: hometable editor -> http://{host}:{port}")
     try:

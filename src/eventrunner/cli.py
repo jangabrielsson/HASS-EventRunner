@@ -181,13 +181,17 @@ async def _serve_snapshot(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
-    """Serve a local hometable editor page (read-only)."""
+    """Serve a local hometable editor page (read-only on HASS)."""
+
+    def refresh() -> dict[str, Any]:
+        return asyncio.run(_serve_snapshot(args))
+
     try:
-        snapshot = asyncio.run(_serve_snapshot(args))
+        snapshot = refresh()
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    return web.serve(args.host, args.port, snapshot)
+    return web.serve(args.host, args.port, snapshot, refresher=refresh)
 
 
 def _plain(value: Any) -> Any:
