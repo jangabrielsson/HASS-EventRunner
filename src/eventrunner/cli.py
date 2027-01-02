@@ -24,6 +24,7 @@ from . import scenario
 from . import web
 from .clock import format_now, parse_duration
 from .compiler import ast, codegen, parser
+from .compiler.tokenizer import tokenize
 from .model import Event
 from .table import Table
 
@@ -127,11 +128,32 @@ def _comment_block(source: str) -> str:
     return "\n".join(f"# {line}" for line in source.splitlines())
 
 
+def _looks_like_rule(source: str) -> bool:
+    """True when *source* is a rule (``cond => action`` or ``when … then``).
+
+    Used to prefer the rule-parse error (which points at the offending token)
+    over a fallback expression-parse error (which would point at the leading
+    ``@`` for a malformed rule head).
+    """
+    try:
+        tokens = tokenize(source)
+    except Exception:  # noqa: BLE001 — tokenize error already carries position
+        return True
+    for tok in tokens:
+        if tok.type == "rule":  # ``=>``
+            return True
+        if tok.type == "identifier" and tok.value == "when":
+            return True
+    return False
+
+
 def _compile_src(source: str) -> str:
     """Compile one EventScript source string (rule or expression) to Python."""
     try:
         rule = parser.parse_rule(source)
     except parser.ParseError:
+        if _looks_like_rule(source):
+            raise
         return codegen.generate(parser.parse(source))
     return codegen.generate_rule(rule, frozenset())
 

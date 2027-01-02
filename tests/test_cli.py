@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import re
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,17 @@ def test_compile_returns_nonzero_on_error(tmp_path):
     f = tmp_path / "rules.es"
     f.write_text("x =\n")
     assert cli.cmd_compile(argparse.Namespace(file=str(f))) == 1
+
+
+def test_compile_error_points_at_offending_token(tmp_path, capsys):
+    f = tmp_path / "rules.es"
+    f.write_text("@17:00 => wait(\n")
+    assert cli.cmd_compile(argparse.Namespace(file=str(f))) == 1
+    out, _ = capsys.readouterr()
+    match = re.search(r"ERROR: (\d+):(\d+):", out)
+    assert match is not None, out
+    assert int(match.group(1)) == 1  # line 1
+    assert int(match.group(2)) > 0  # not the leading ``@`` at column 0
 
 
 def test_compile_handles_multiline_table(tmp_path):
