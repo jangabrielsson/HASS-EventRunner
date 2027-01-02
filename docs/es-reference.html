@@ -891,6 +891,14 @@ motion:breached =&gt; blink()
 <td>Number of elements.</td>
 </tr>
 <tr>
+<td><code>type(v)</code></td>
+<td>EventScript/Lua type name: <code>nil</code>, <code>boolean</code>, <code>number</code>, <code>string</code>, <code>table</code>, <code>function</code> (<code>userdata</code> for anything else).</td>
+</tr>
+<tr>
+<td><code>assert(v, msg)</code></td>
+<td>Returns <code>v</code> if truthy, else raises an error with <code>msg</code> (argument checking).</td>
+</tr>
+<tr>
 <td><code>rnd(a, b)</code></td>
 <td>Random integer in <code>[a, b]</code>.</td>
 </tr>

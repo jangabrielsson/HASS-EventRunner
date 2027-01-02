@@ -691,6 +691,8 @@ motion:breached => blink()
 | `hassVersion()` | The connected Home Assistant version string. |
 | `hassInfo()` | Table of HASS instance config: `version`, `name`, `timezone`, `latitude`/`longitude`/`elevation`, `currency`. |
 | `size(t)` | Number of elements. |
+| `type(v)` | EventScript/Lua type name: `nil`, `boolean`, `number`, `string`, `table`, `function` (`userdata` for anything else). |
+| `assert(v, msg)` | Returns `v` if truthy, else raises an error with `msg` (argument checking). |
 | `rnd(a, b)` | Random integer in `[a, b]`. |
 | `pairs(t)` / `ipairs(t)` | Iterate a table (§9). |
 | `concat(a, b)` | String concatenation (the `++` operator). |

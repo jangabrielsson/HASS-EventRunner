@@ -108,3 +108,42 @@ def test_rgb_namespace_unknown_name(er):
 def test_mireds_kelvin_conversion(er):
     assert er.eval("return mireds(2700)") == 370
     assert er.eval("return kelvin(500)") == 2000
+
+
+def test_type_builtin(er):
+    assert er.eval("return type(nil)") == "nil"
+    assert er.eval("return type(true)") == "boolean"
+    assert er.eval("return type(42)") == "number"
+    assert er.eval("return type('x')") == "string"
+    assert er.eval("return type({a=1})") == "table"
+    assert er.eval("return type(math.abs)") == "function"
+
+
+def test_assert_returns_condition(er):
+    assert er.eval("return assert(true, 'ok')") is True
+    assert er.eval("return assert(1 == 1)") is True
+
+
+def test_assert_raises(er):
+    with pytest.raises(AssertionError, match="boom"):
+        er.eval("return assert(false, 'boom')")
+
+
+def test_type_and_assert_argument_check(er):
+    ok = (
+        "function check(s)\n"
+        "  assert(type(s) == 'string', 'want string')\n"
+        "  return s\n"
+        "end\n"
+        "return check('ok')"
+    )
+    assert er.eval(ok) == "ok"
+
+    bad = (
+        "function check(s)\n"
+        "  assert(type(s) == 'string', 'want string')\n"
+        "end\n"
+        "return check(42)"
+    )
+    with pytest.raises(AssertionError, match="want string"):
+        er.eval(bad)

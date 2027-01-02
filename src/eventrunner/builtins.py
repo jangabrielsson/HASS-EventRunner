@@ -136,6 +136,33 @@ def kelvin(mireds_value: Any) -> int:
     return round(1_000_000 / float(mireds_value))
 
 
+def type(value: Any) -> str:
+    """EventScript/Lua type name: ``nil``/``boolean``/``number``/``string``/
+    ``table``/``function`` (anything else is ``userdata``)."""
+    if value is None:
+        return "nil"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, (Table, list, tuple, dict)):
+        return "table"
+    if callable(value):
+        return "function"
+    return "userdata"
+
+
+def assert_(condition: Any, message: Any = "assertion failed") -> Any:
+    """Lua-style ``assert``: return *condition* if truthy, else raise with
+    *message*. Exposed as ``assert(...)`` in EventScript (the codegen maps the
+    keyword-safe name)."""
+    if not condition:
+        raise AssertionError(str(message))
+    return condition
+
+
 def _seconds_since_midnight(value: Any) -> int:
     """Seconds since midnight for ``HHMM``/``HHMMSS``.
 
