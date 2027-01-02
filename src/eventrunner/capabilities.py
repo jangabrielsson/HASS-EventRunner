@@ -138,6 +138,7 @@ CLI_COMMANDS = [
     "test",
     "scenario",
     "capabilities",
+    "guidance",  # status | diff | update | init | check
 ]
 
 OUTPUT_SCHEMAS = [
@@ -145,6 +146,7 @@ OUTPUT_SCHEMAS = [
     "eventrunner.doctor.v1",
     "eventrunner.test.v1",
     SCHEMA,
+    "eventrunner.guidance.v1",
 ]
 
 

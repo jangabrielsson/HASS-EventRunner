@@ -20,6 +20,7 @@ from typing import Any
 from . import __version__ as _module_version
 from . import app
 from . import capabilities
+from . import guidance
 from . import scenario
 from . import web
 from .clock import format_now, parse_duration
@@ -615,6 +616,60 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_guidance_status(args: argparse.Namespace) -> int:
+    states = guidance.classify(args.dir)
+    if getattr(args, "json", False):
+        payload = {
+            "schema": "eventrunner.guidance.v1",
+            "version": guidance.manifest()["version"],
+            "managed": guidance.load_record(args.dir) is not None,
+            "files": [{"path": rel, "state": state} for rel, state in states.items()],
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+    for rel, state in states.items():
+        print(f"  {state:<11} {rel}")
+    return 0
+
+
+def cmd_guidance_diff(args: argparse.Namespace) -> int:
+    for rel, text in guidance.diff(args.dir):
+        print(f"--- {rel}")
+        print(text, end="")
+    return 0
+
+
+def cmd_guidance_update(args: argparse.Namespace) -> int:
+    for rel, action in guidance.update(args.dir):
+        print(f"  {action:<24} {rel}")
+    return 0
+
+
+def cmd_guidance_init(args: argparse.Namespace) -> int:
+    pristine, owned = guidance.init(args.dir)
+    if not pristine and not owned:
+        print("  no guidance files present; run `setup` first")
+        return 0
+    if pristine:
+        print(f"  adopted {len(pristine)} pristine file(s) (auto-updatable)")
+    if owned:
+        print(f"  marked {len(owned)} customized file(s) as owned (never updated)")
+        for rel in owned:
+            print(f"    owned {rel}")
+    return 0
+
+
+def cmd_guidance_check(args: argparse.Namespace) -> int:
+    states = guidance.classify(args.dir)
+    bad = {rel: state for rel, state in states.items() if state in ("stale", "missing", "unmanaged")}
+    if bad:
+        for rel, state in bad.items():
+            print(f"  {state:<11} {rel}")
+        return 1
+    print("  guidance up to date")
+    return 0
+
+
 async def _solar(args: argparse.Namespace) -> int:
     try:
         prepared = await _open_prepared(args)
@@ -935,6 +990,32 @@ def build_parser() -> argparse.ArgumentParser:
         "capabilities", help="print the machine-readable capability description (JSON)"
     )
     capabilities_parser.set_defaults(func=cmd_capabilities)
+
+    guidance_parser = sub.add_parser(
+        "guidance", help="refresh scaffolded agent guidance without overwriting user edits"
+    )
+    guidance_sub = guidance_parser.add_subparsers(dest="guidance_cmd", required=True)
+
+    g_status = guidance_sub.add_parser("status", help="classify each guidance file")
+    g_status.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    g_status.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    g_status.set_defaults(func=cmd_guidance_status)
+
+    g_diff = guidance_sub.add_parser("diff", help="show diffs for stale/modified guidance files")
+    g_diff.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    g_diff.set_defaults(func=cmd_guidance_diff)
+
+    g_update = guidance_sub.add_parser("update", help="update missing/stale guidance files only")
+    g_update.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    g_update.set_defaults(func=cmd_guidance_update)
+
+    g_init = guidance_sub.add_parser("init", help="adopt current files as the guidance baseline")
+    g_init.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    g_init.set_defaults(func=cmd_guidance_init)
+
+    g_check = guidance_sub.add_parser("check", help="exit nonzero if guidance is stale/missing/unmanaged")
+    g_check.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    g_check.set_defaults(func=cmd_guidance_check)
 
     return parser_obj
 

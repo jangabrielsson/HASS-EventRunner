@@ -122,6 +122,8 @@ eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
 eventrunner-cli scenario FILE.toml         run a declarative offline test scenario
 eventrunner-cli capabilities              machine-readable capability description (JSON)
+eventrunner-cli guidance status [DIR]      classify scaffolded guidance files
+eventrunner-cli guidance diff|update|init|check [DIR]
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m
@@ -132,6 +134,13 @@ eventrunner …` does the same thing from a checkout.
 `.vscode/extensions.json` recommends `GsonSoft-development.eventrunner`, the VS
 Code extension that colors `.es` files (published to the Marketplace by the
 release workflow).
+
+`eventrunner-cli guidance` refreshes the scaffolded agent guidance (`AGENTS.md`,
+`docs/`, `.github/skills/`, `hass_server/`) after a CLI upgrade, **without**
+overwriting your edits: `guidance status` classifies each file, `diff` shows the
+changes, `update` applies only files that are missing or still pristine, and
+`check` is the CI form (nonzero when guidance is stale/missing/unmanaged).
+Projects scaffolded before this feature run `guidance init` once to opt in.
 
 `--rules`, `--url`, `--token`, `--token-file`, `--clock`, and `--speed` override
 the corresponding `eventrunner.toml` values. `clock`/`speed` can also be set per

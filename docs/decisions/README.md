@@ -21,7 +21,7 @@ examples. ADRs hold the *why* behind individual decisions; the spec holds the
 | [0005](0005-runtime-owned-scheduler.md) | Runtime-owned scheduler + virtual clock | Accepted |
 | [0006](0006-rule-modifiers-deferred.md) | Rule modifiers deferred out of the MVP | Accepted |
 | [0007](0007-declarative-test-scenarios.md) | Declarative offline test scenarios | Accepted |
-| [0008](0008-versioned-guidance-refresh.md) | Versioned, non-destructive project-guidance refresh | Proposed |
+| [0008](0008-versioned-guidance-refresh.md) | Versioned, non-destructive project-guidance refresh | Accepted |
 
 Two trivial §9 items don't warrant dedicated ADRs: the **package name**
 (`eventrunner`) and the **one-codegen-two-entry-points** compile target (already part

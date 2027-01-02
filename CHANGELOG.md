@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `eventrunner-cli test --json` — machine-readable `eventrunner.test.v1` output
 - `eventrunner-cli capabilities` — machine-readable `eventrunner.capabilities.v1` description
 - `eventrunner-cli run --plan` — dry-run: report intended service calls and state writes without sending
+- `eventrunner-cli guidance` — versioned, non-destructive refresh of scaffolded agent guidance (ADR 0008)
 
 ### Fixed
 - compile/check error location for malformed rules (report the offending token, not the leading `@`)

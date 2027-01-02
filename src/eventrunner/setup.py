@@ -12,6 +12,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from . import guidance
+
 _TEMPLATES = Path(__file__).resolve().parent / "_setup"
 
 _SKILLS = ("develop-eventscript-rules", "run-test-eventscript")
@@ -33,6 +35,19 @@ def _copy_if_absent(src: Path, dst: Path) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
     return True
+
+
+def _write_guidance_record(target: Path, written: list[str]) -> None:
+    """Record the hashes of the guidance files this setup just wrote (ADR 0008)."""
+    written_guidance = [label for label in written if label in guidance.GUIDANCE_FILES]
+    if not written_guidance:
+        return
+    record = guidance.load_record(target) or {}
+    files = dict(record.get("files", {})) if isinstance(record.get("files"), dict) else {}
+    current = guidance.manifest()["files"]
+    for label in written_guidance:
+        files[label] = current[label]
+    guidance.write_record(target, files)
 
 
 def run(target: str | Path = ".") -> int:
@@ -82,4 +97,5 @@ def run(target: str | Path = ".") -> int:
     print("  .vscode/extensions.json recommends GsonSoft-development.eventrunner")
     print("  (install it from the VS Code Marketplace for .es syntax highlighting)")
     print("  .vscode/launch.json: offline / test container / production debug configs")
+    _write_guidance_record(target, written)
     return 0
