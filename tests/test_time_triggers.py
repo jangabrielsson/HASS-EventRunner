@@ -30,6 +30,26 @@ def test_advance_crosses_multiple_daily_timers():
     run(main())
 
 
+def test_advance_settles_post_chain_between_timers():
+    # A timer that posts an event must settle before the next timer's rule
+    # evaluates its guard.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        backend = FakeHass(clock=VirtualClock(start=parse_clock("2027-01-04T13:00:00")))
+        er = EventRunner(backend)
+        await er.refresh_registry()
+        er.rule("#mode{value='vacation'} => $mode = 'vacation'")
+        er.rule("@13:01 => post(#mode{value='vacation'})")
+        er.rule("@14:00 & $mode == 'vacation' => $observed = true")
+        await backend.advance(2 * 3600)  # 13:00 -> 15:00
+        assert er.eval("return $mode") == "vacation"
+        assert er.eval("return $observed") is True
+
+    run(main())
+
+
 def test_daily_trigger():
     async def main():
         er = EventRunner()

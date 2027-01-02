@@ -257,9 +257,11 @@ class VirtualClock(Clock):
                 if alive[0]:
                     alive[0] = False
                     callback()
-            # Yield so tasks spawned by the callback run at *this* deadline,
-            # before the next timer advances the clock again.
-            await asyncio.sleep(0)
+            # Drain the loop so chains spawned by the callback (post -> event
+            # dispatch -> triggered rules -> …) settle at *this* deadline before
+            # the clock advances again.
+            for _ in range(10):
+                await asyncio.sleep(0)
         self._now = target
         await asyncio.sleep(0)
 
