@@ -155,7 +155,38 @@ def test_check_warns_without_token(tmp_path, capsys):
     code = cli.main(["check", proj])
     assert code == 0
     out, err = capsys.readouterr()
-    assert "warn: no [hass] token" in err
+    assert "no token or token_file" in err
+
+
+def test_check_flags_invalid_rules(tmp_path, capsys):
+    proj = _write_check_project(tmp_path)
+    (Path(proj) / "rules.es").write_text("@23:00 => light:on; wait(\n")
+    code = cli.main(["check", proj])
+    assert code == 1
+    out, err = capsys.readouterr()
+    assert "rules[1]:" in err
+
+
+def test_check_target_aware(tmp_path, capsys):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "eventrunner.toml").write_text(
+        '[hass]\nurl = "ws://localhost:8123/api/websocket"\n\n'
+        "[runner]\nrules_file = \"rules.es\"\n\n"
+        "[targets.fake]\noffline = true\n"
+    )
+    (proj / "rules.es").write_text("log('ok')\n")
+
+    assert cli.main(["check", str(proj), "--target", "fake"]) == 0
+    out, _ = capsys.readouterr()
+    assert "target fake: offline" in out
+
+    assert cli.main(["check", str(proj)]) == 0
+    out, _ = capsys.readouterr()
+    assert "[hass]:" in out
+    assert "target fake" in out
+
+    assert cli.main(["check", str(proj), "--target", "nope"]) == 1
 
 
 def _write_test_project(tmp_path, rules_text: str) -> str:

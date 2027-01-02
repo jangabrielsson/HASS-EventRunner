@@ -111,7 +111,7 @@ eventrunner-cli discover entity ENTITY_ID [--json]
 eventrunner-cli discover hometable        print the hometable literal
 eventrunner-cli eval EXPR                  evaluate one expression and print its value
 eventrunner-cli solar [--offset "sunset - 1h"]  show solar timezone, location and sun times
-eventrunner-cli check [DIR]                validate a project without printing tokens
+eventrunner-cli check [DIR] [--target NAME]  validate config, targets, and rules
 eventrunner-cli serve [--offline] [--port 8765]   serve a local hometable editor page
 eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
@@ -153,8 +153,10 @@ time. Offline it needs `[location]` in the config; live it falls back to
 `zone.home`.
 
 `eventrunner-cli check [DIR]` validates a rules project read-only: that
-`eventrunner.toml` parses, the rules file exists, and the URL/token-file paths
-are present — without printing token values or invoking device actions.
+`eventrunner.toml` parses, the rules file parses/compiles (without running
+anything), and every `[hass]`/`[targets.*]` connection's URL/token-file paths
+are present — without printing token values or invoking device actions. Pass
+`--target NAME` to check one target only.
 
 `eventrunner-cli serve` starts a local web page that lists the devices on the
 target HASS, lets you select which ones to include in a hometable, rename their

@@ -130,6 +130,19 @@ def test_function_dotted_table_sugar():
     run(main())
 
 
+def test_service_calls_data_is_table():
+    # Nested service-call payloads convert to EventScript tables, so
+    # ``.data.entity_id`` works like the rest of the language.
+    async def main():
+        er = EventRunner()
+        er.backend.seed_demo_house()
+        await er.refresh_registry()
+        await er.eval_async("'light.kitchen':on")
+        return er.eval("return serviceCalls('light','turn_on')[1].data.entity_id")
+
+    assert run(main()) == "light.kitchen"
+
+
 # --- trigger variables ------------------------------------------------------
 
 def test_trigger_var():

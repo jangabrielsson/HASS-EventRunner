@@ -1063,15 +1063,25 @@ class EventRunner:
         """Recorded service calls as tables ``{domain, service, data}``.
 
         ``serviceCalls('light', 'turn_on')`` filters by domain/service; used by
-        offline tests to assert which HASS services a rule invoked.
+        offline tests to assert which HASS services a rule invoked. Nested
+        dicts/lists (e.g. ``data``) are converted to EventScript tables, so
+        ``.data.entity_id`` works.
         """
+
+        def deep(value: Any) -> Any:
+            if isinstance(value, dict):
+                return Table([], {k: deep(v) for k, v in value.items()})
+            if isinstance(value, (list, tuple)):
+                return Table([deep(v) for v in value])
+            return value
+
         rows = []
         for call in getattr(self.backend, "calls", ()):
             if domain is not None and call.get("domain") != domain:
                 continue
             if service is not None and call.get("service") != service:
                 continue
-            rows.append(Table([], dict(call)))
+            rows.append(deep(call))
         return Table(rows)
 
     def device_facets(self, device: Any) -> Table:

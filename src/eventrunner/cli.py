@@ -570,6 +570,41 @@ def cmd_solar(args: argparse.Namespace) -> int:
     return asyncio.run(_solar(args))
 
 
+def _check_hass_target(
+    label: str,
+    eff: dict[str, Any],
+    base: Path,
+    warnings: list[str],
+    errors: list[str],
+) -> None:
+    """Report url/token/token_file for one effective HASS connection."""
+    if eff.get("offline"):
+        print(f"ok: {label}: offline (no token needed)")
+        return
+    url = eff.get("url")
+    if url:
+        if isinstance(url, str) and url.startswith(("ws://", "wss://")):
+            print(f"ok: {label}: url {url}")
+        else:
+            warnings.append(f"{label}: url {url!r} should start with ws:// or wss://")
+    else:
+        warnings.append(f"{label}: no url (defaults to ws://localhost:8123/api/websocket)")
+    token = eff.get("token")
+    token_file = eff.get("token_file")
+    if token:
+        print(f"ok: {label}: token set (value hidden)")
+    elif token_file:
+        tf = Path(token_file)
+        if not tf.is_absolute():
+            tf = base / tf
+        if tf.is_file():
+            print(f"ok: {label}: token_file {token_file}")
+        else:
+            warnings.append(f"{label}: token_file not found: {tf.resolve()}")
+    else:
+        warnings.append(f"{label}: no token or token_file — live runs will fail")
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Validate a rules project without connecting or printing tokens."""
     target = Path(args.dir).expanduser().resolve()
@@ -586,6 +621,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     hass = dict(config.get("hass", {}))
     runner = dict(config.get("runner", {}))
+    targets = dict(config.get("targets", {}))
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -595,32 +631,35 @@ def cmd_check(args: argparse.Namespace) -> int:
         rules_path = target / rules_path
     if rules_path.is_file():
         print(f"ok: rules file: {rules_path.resolve()}")
+        try:
+            parsed = app.read_rules(rules_path)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"rules file: {exc}")
+        else:
+            for i, (source, _opts) in enumerate(parsed.rules, 1):
+                try:
+                    _compile_src(source)
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"rules[{i}]: {exc}")
     else:
         errors.append(f"rules file not found: {rules_path.resolve()}")
 
-    url = hass.get("url")
-    if url:
-        if isinstance(url, str) and url.startswith(("ws://", "wss://")):
-            print(f"ok: hass url: {url}")
+    if args.target:
+        if args.target not in targets:
+            errors.append(
+                f"unknown target {args.target!r}; available targets: "
+                + (", ".join(sorted(targets)) or "(none)")
+            )
         else:
-            warnings.append(f"[hass] url {url!r} should start with ws:// or wss://")
+            eff = dict(hass)
+            eff.update(targets[args.target])
+            _check_hass_target(f"target {args.target}", eff, target, warnings, errors)
     else:
-        print("ok: hass url not set (defaults to ws://localhost:8123/api/websocket)")
-
-    token = hass.get("token")
-    token_file = hass.get("token_file")
-    if token:
-        print("ok: hass token set (value hidden)")
-    elif token_file:
-        tf = Path(token_file)
-        if not tf.is_absolute():
-            tf = target / tf
-        if tf.is_file():
-            print(f"ok: hass token_file: {token_file}")
-        else:
-            warnings.append(f"token_file not found: {tf.resolve()}")
-    else:
-        warnings.append("no [hass] token or token_file — live runs will fail")
+        _check_hass_target("[hass]", hass, target, warnings, errors)
+        for name in sorted(targets):
+            eff = dict(hass)
+            eff.update(targets[name])
+            _check_hass_target(f"target {name}", eff, target, warnings, errors)
 
     location = config.get("location", {})
     if location.get("latitude") is not None and location.get("longitude") is not None:
@@ -698,6 +737,7 @@ def main(argv: list[str] | None = None) -> int:
 
     check_parser = sub.add_parser("check", help="validate a rules project without connecting or printing tokens")
     check_parser.add_argument("dir", nargs="?", default=".", help="project directory (default: current)")
+    check_parser.add_argument("--target", help="only check one named HASS target ([targets.NAME])")
     check_parser.set_defaults(func=cmd_check)
 
     serve_parser = sub.add_parser("serve", help="serve a local hometable editor page (read-only)")

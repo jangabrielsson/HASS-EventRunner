@@ -50,13 +50,25 @@ fetch the current ones from
 - Device/entity references are **strings**: `'light.kitchen':isOn`, not a bare
   `light.kitchen`.
 
-## Verify your work
+## Verify your work (offline / read-only)
 
 ```sh
 eventrunner-cli check .                   # validate config/rules/token paths (read-only)
 eventrunner-cli doctor                    # show version, interpreter, import path
 eventrunner-cli compile rules.es          # inspect the generated Python
 eventrunner-cli run eventrunner.toml --offline   # offline smoke test
+eventrunner-cli test eventrunner.toml --clock ... --advance ... --assert ...
+```
+
+Default to offline or the isolated test target for experiments. Discovery and
+diagnostics are read-only and never print tokens.
+
+## Live runs (require explicit user approval)
+
+A live run can operate **real devices**. Do not run rules against a live target
+until the user has explicitly approved it:
+
+```sh
 eventrunner-cli run eventrunner.toml --target prod --rules rules.es
 ```
 
