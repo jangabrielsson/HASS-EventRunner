@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.40] - 2027-01-02
+
+### Added
+- guidance command for versioned, non-destructive project-guidance refresh (ADR 0008)
+- run --plan dry-run mode (report intended writes, send nothing)
+- machine-readable capability description (capabilities command)
+- test --json output and scenario timezone/DST coverage
+- declarative offline test scenarios (ADR 0007)
+- JSON diagnostics for doctor/check and discover seed generation
+- validate rules in check, target-aware check, serviceCalls tables, safer agent guidance
+
+### Changed
+- accept ADR 0008
+- ADR 0008 versioned, non-destructive project-guidance refresh (proposed)
+- accept ADR 0007
+- ADR 0007 declarative offline test scenarios (proposed)
+- scheduling/override recipes and weekend-after-midnight semantics
+
+### Fixed
+- report parser error at the offending token, not the rule head
+
 ## [Unreleased]
 
 ### Added
