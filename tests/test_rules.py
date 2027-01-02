@@ -119,6 +119,17 @@ def test_custom_prop_action():
     run(main())
 
 
+def test_function_dotted_table_sugar():
+    # ``function t.k(...) … end`` is sugar for ``t.k = function(...) … end``.
+    async def main():
+        er = EventRunner()
+        er.eval("ER.propAction = {}")
+        er.eval("function ER.propAction.msg(obj, value)\n  return obj ++ ':' ++ value\nend")
+        assert er.env.ER.propAction.msg("phone", "hello") == "phone:hello"
+
+    run(main())
+
+
 # --- trigger variables ------------------------------------------------------
 
 def test_trigger_var():

@@ -587,10 +587,10 @@ class _Parser:
         if t == "case":
             return self.parse_case()
         if t == "function":
-            name, lam = self.parse_function()
-            if name is None:
+            target, lam = self.parse_function()
+            if target is None:
                 self._err("expected a name: `function name(...) … end`", tok)
-            return ast.Assign(ast.Name(name), lam)
+            return ast.Assign(target, lam)
         if t == "identifier":
             return self.parse_assignment_or_call()
         if t == "string":
@@ -657,22 +657,26 @@ class _Parser:
         self._expect_type("end")
         return ast.Case(subject, clauses)
 
-    def parse_function(self) -> tuple[str | None, ast.Lambda]:
+    def parse_function(self) -> tuple[ast.Expr | None, ast.Lambda]:
         """Parse ``function(name)? (params) block end``.
 
-        Returns ``(name, Lambda)`` — ``name`` is ``None`` for the anonymous
-        ``function(x, y) … end`` form.
+        ``name`` may be a plain identifier or a dotted path
+        (``function ER.propAction.msg(...) … end``). Returns ``(target, Lambda)``
+        — ``target`` is ``None`` for the anonymous ``function(x, y) … end`` form.
         """
         self.stream.next()  # 'function'
-        name: str | None = None
+        target: ast.Expr | None = None
         tok = self.stream.peek()
         if (
             tok is not None
             and tok.type == "identifier"
             and self.stream.peek(2) is not None
-            and self.stream.peek(2).type == "lpar"
+            and self.stream.peek(2).type in ("lpar", "dot")
         ):
-            name = self.stream.next().value  # type: ignore[union-attr]
+            target = ast.Name(self.stream.next().value)  # type: ignore[union-attr]
+            while self.stream.peek() is not None and self.stream.peek().type == "dot":
+                self.stream.next()
+                target = ast.Attr(target, self._expect_name())
         self._expect_type("lpar")
         params: list[str] = []
         if self.stream.peek() is not None and self.stream.peek().type != "rpar":
@@ -683,7 +687,7 @@ class _Parser:
         self._expect_type("rpar")
         body = self.parse_block({"end"})
         self._expect_type("end")
-        return name, ast.Lambda(params, body)
+        return target, ast.Lambda(params, body)
 
     def parse_if(self) -> ast.If:
         self.stream.next()  # 'if'

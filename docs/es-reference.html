@@ -733,6 +733,12 @@ double(21)              -- 42
   return a + b            ≡     return a + b
 end                       end
 </code></pre>
+<p>A dotted name works the same way — <code>function t.k(...) … end</code> is sugar for
+<code>t.k = function(...) … end</code> (the table must already exist):</p>
+<pre><code class="language-text">function ER.propAction.msg(obj, value)   ER.propAction.msg = function(obj, value)
+  ...                                    ≡     ...
+end                                       end
+</code></pre>
 <p>Functions close over surrounding variables and globals, can return other
 functions, and recurse (the body references the name at call time).</p>
 <p>A function whose body contains async operations (<code>wait</code>, <code>service</code>, or a

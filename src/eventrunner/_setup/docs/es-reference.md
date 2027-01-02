@@ -650,6 +650,15 @@ function add(a, b)        add = function(a, b)
 end                       end
 ```
 
+A dotted name works the same way — `function t.k(...) … end` is sugar for
+`t.k = function(...) … end` (the table must already exist):
+
+```text
+function ER.propAction.msg(obj, value)   ER.propAction.msg = function(obj, value)
+  ...                                    ≡     ...
+end                                       end
+```
+
 Functions close over surrounding variables and globals, can return other
 functions, and recurse (the body references the name at call time).
 
