@@ -77,18 +77,19 @@ def test_stale_file_is_updated(tmp_path):
     assert (tmp_path / rel).read_text(encoding="utf-8") != old
 
 
-def test_init_adopts_current_files(tmp_path):
+def test_init_adopts_baseline_then_update_refreshes(tmp_path):
     # No record (pre-ADR project): classify reports unmanaged.
     (tmp_path / "AGENTS.md").write_text("user-owned baseline\n", encoding="utf-8")
     assert guidance.classify(tmp_path)["AGENTS.md"] == "unmanaged"
 
-    pristine, owned = guidance.init(tmp_path)
-    assert pristine == []
-    assert owned == ["AGENTS.md"]
-    # A customized file is adopted as owned, never auto-updated.
-    assert guidance.classify(tmp_path)["AGENTS.md"] == "owned"
-    assert dict(guidance.update(tmp_path))["AGENTS.md"] == "skipped (owned)"
-    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") == "user-owned baseline\n"
+    assert guidance.init(tmp_path) == ["AGENTS.md"]
+    # The adopted file is now stale (baseline != current template)…
+    assert guidance.classify(tmp_path)["AGENTS.md"] == "stale"
+    # …so `update` refreshes it to the current template.
+    actions = dict(guidance.update(tmp_path))
+    assert actions["AGENTS.md"] == "updated"
+    assert guidance.classify(tmp_path)["AGENTS.md"] == "up-to-date"
+    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") != "user-owned baseline\n"
 
 
 def test_check_exit_codes(tmp_path, capsys):

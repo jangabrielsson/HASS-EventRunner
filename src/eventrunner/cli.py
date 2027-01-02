@@ -646,16 +646,12 @@ def cmd_guidance_update(args: argparse.Namespace) -> int:
 
 
 def cmd_guidance_init(args: argparse.Namespace) -> int:
-    pristine, owned = guidance.init(args.dir)
-    if not pristine and not owned:
+    files = guidance.init(args.dir)
+    if not files:
         print("  no guidance files present; run `setup` first")
         return 0
-    if pristine:
-        print(f"  adopted {len(pristine)} pristine file(s) (auto-updatable)")
-    if owned:
-        print(f"  marked {len(owned)} customized file(s) as owned (never updated)")
-        for rel in owned:
-            print(f"    owned {rel}")
+    print(f"  adopted {len(files)} file(s) as the guidance baseline")
+    print("  run `guidance diff` to review, then `guidance update` to refresh")
     return 0
 
 

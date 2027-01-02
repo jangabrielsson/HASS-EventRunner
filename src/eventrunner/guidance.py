@@ -87,21 +87,17 @@ def _disk_hash(target: Path, rel: str) -> str | None:
 def classify(target: str | Path) -> dict[str, str]:
     """Map each guidance file to its state.
 
-    ``missing`` / ``unmanaged`` / ``owned`` / ``up-to-date`` / ``stale`` /
-    ``modified``. ``owned`` files (adopted via ``init``) are never auto-updated.
+    ``missing`` / ``unmanaged`` / ``up-to-date`` / ``stale`` / ``modified``.
     """
     target = Path(target)
     current = manifest()["files"]
     record = load_record(target) or {}
     scaffolded = record.get("files", {}) if isinstance(record.get("files"), dict) else {}
-    owned = set(record.get("owned", []) or [])
     states: dict[str, str] = {}
     for rel in GUIDANCE_FILES:
         disk_hash = _disk_hash(target, rel)
         if disk_hash is None:
             states[rel] = "missing"
-        elif rel in owned:
-            states[rel] = "owned"
         elif rel not in scaffolded:
             states[rel] = "unmanaged"
         elif disk_hash == current.get(rel):
@@ -113,34 +109,25 @@ def classify(target: str | Path) -> dict[str, str]:
     return states
 
 
-def write_record(target: str | Path, files: dict[str, str], owned: list[str] | None = None) -> None:
+def write_record(target: str | Path, files: dict[str, str]) -> None:
     record: dict[str, Any] = {"version": __version__, "files": files}
-    if owned:
-        record["owned"] = owned
     record_path(target).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
-def init(target: str | Path) -> tuple[list[str], list[str]]:
-    """Adopt current on-disk files as the baseline (``owned`` when customized).
+def init(target: str | Path) -> list[str]:
+    """Adopt the current on-disk files as the managed baseline.
 
-    Files identical to the shipped template become pristine (auto-updatable);
-    files that differ become ``owned`` (never auto-updated). Returns
-    ``(pristine, owned)``.
+    A file still equal to its baseline afterwards is ``stale`` (refreshable by
+    ``update``); one the user later edits becomes ``modified`` (protected).
     """
     target = Path(target)
-    current = manifest()["files"]
-    pristine: dict[str, str] = {}
-    owned: list[str] = []
+    files: dict[str, str] = {}
     for rel in GUIDANCE_FILES:
         disk_hash = _disk_hash(target, rel)
-        if disk_hash is None:
-            continue
-        if disk_hash == current.get(rel):
-            pristine[rel] = disk_hash
-        else:
-            owned.append(rel)
-    write_record(target, pristine, owned)
-    return sorted(pristine), sorted(owned)
+        if disk_hash is not None:
+            files[rel] = disk_hash
+    write_record(target, files)
+    return sorted(files)
 
 
 def update(target: str | Path) -> list[tuple[str, str]]:
@@ -161,7 +148,7 @@ def update(target: str | Path) -> list[tuple[str, str]]:
             actions.append((rel, "copied" if state == "missing" else "updated"))
         else:
             actions.append((rel, "skipped (" + state + ")"))
-    write_record(target, scaffolded, list(record.get("owned", []) or []))
+    write_record(target, scaffolded)
     return actions
 
 
