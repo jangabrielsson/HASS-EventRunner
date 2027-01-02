@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.35] - 2027-01-02
+
+### Added
+- named HASS targets via [targets] and --target
+
+### Changed
+- use named HASS targets in dev launch config
+- advise setup agents about named HASS targets and VS Code launch configs
+
 ## [0.1.34] - 2027-01-02
 
 ### Added
