@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>8. Versioned, non-destructive project-guidance refresh</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="8-versioned-non-destructive-project-guidance-refresh">8. Versioned, non-destructive project-guidance refresh</h1>
+<p>Status: Proposed
+Date: 2027-01-02</p>
+<h2 id="context">Context</h2>
+<p><code>eventrunner-cli setup</code> scaffolds rule-authoring guidance into a project:
+<code>AGENTS.md</code>, <code>docs/</code> (reference + tutorial + seed + recipes), <code>.github/skills/</code>
+(agent skills), <code>.vscode/</code> launch/task files, and a <code>hass_server/</code> bootstrap.
+Agents lean on these files as the source of truth, so they must stay current
+with the installed CLI — but today they can't: <code>setup</code> only copies a file when
+it is <strong>absent</strong>, so a project scaffolded with <code>0.1.x</code> keeps stale guidance
+after the user upgrades the CLI.</p>
+<p>Issue #3 (item 3) asks for a way to refresh this guidance <strong>without clobbering
+the user's edits</strong>, and to make the state machine-readable for agents.</p>
+<h2 id="decision">Decision</h2>
+<p>Ship a <strong>guidance manifest</strong> with the package and add a new, non-destructive
+<code>eventrunner-cli guidance</code> command family.</p>
+<ol>
+<li>
+<p><strong>Manifest.</strong> <code>_setup/guidance.json</code> lists every <em>guidance</em> file with its
+   SHA-256 and a <code>version</code> field (the CLI <code>__version__</code> — templates ship with
+   the package, so any template change ships as a new release).</p>
+</li>
+<li>
+<p><strong>Local record.</strong> <code>setup</code> writes <code>.eventrunner-guidance.json</code> next to
+   <code>eventrunner.toml</code>, recording <code>{version, files: {relpath: sha256}}</code> for what
+   it actually scaffolded. This record is the baseline that lets later runs
+   distinguish "pristine" from "user-edited".</p>
+</li>
+<li>
+<p><strong>Commands.</strong>
+   - <code>guidance status [DIR]</code> — classify every tracked file as <code>up-to-date</code>,
+     <code>stale</code> (template changed since scaffold), <code>modified</code> (user-edited),
+     <code>missing</code>, or <code>unmanaged</code> (no local record). <code>--json</code> emits the same data
+     as <code>eventrunner.guidance.v1</code>.
+   - <code>guidance diff [DIR]</code> — unified diff of each stale/modified file against
+     the current template (stdlib <code>difflib</code>, no new dependency).
+   - <code>guidance update [DIR]</code> — copy the current template into <code>missing</code> and
+     <code>stale</code> files <strong>only</strong>; <code>modified</code> files are reported and left untouched.
+   - <code>guidance init [DIR]</code> — for pre-existing projects: write a local record
+     adopting the current on-disk files as the user-owned baseline, after which
+     <code>status</code>/<code>update</code> work normally.
+   - <code>guidance check [DIR]</code> — CI form: exit nonzero if any guidance file is
+     <code>stale</code>, <code>missing</code>, or <code>unmanaged</code>.</p>
+</li>
+<li>
+<p><strong>Two file classes.</strong>
+   - <em>Guidance</em> — <code>AGENTS.md</code>, <code>docs/*</code>, <code>.github/skills/*</code>, <code>hass_server/*</code>
+     (excluding <code>secrets.yaml</code>): auto-updatable when pristine.
+   - <em>User-owned</em> — <code>eventrunner.toml</code>, <code>rules.es</code>, <code>.vscode/*</code>,
+     <code>hass_server/config/secrets.yaml</code>: <strong>never</strong> auto-updated; <code>status</code> reports
+     them but <code>update</code> skips them. A fresh <code>setup</code> still writes them; thereafter
+     they belong to the user.</p>
+</li>
+<li>
+<p><strong>Safety.</strong> No file is ever overwritten when its hash differs from the
+   recorded baseline. <code>update</code> and <code>init</code> are explicit and per-project; nothing
+   runs automatically on <code>pip install</code>/<code>--upgrade</code>.</p>
+</li>
+</ol>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) Agents and users get current guidance on upgrade without losing local
+  edits; the distinction is verified by content hash, not guesswork.</li>
+<li>(+) <code>status --json</code> gives agents a machine-readable "is my guidance current?"
+  check, consistent with <code>doctor</code>/<code>check</code>/<code>test</code>/<code>capabilities</code>.</li>
+<li>(+) Zero new runtime dependencies (stdlib hashing + <code>difflib</code>).</li>
+<li>(−) A hidden <code>.eventrunner-guidance.json</code> appears in scaffolded projects.</li>
+<li>(−) Projects created before this feature are <code>unmanaged</code> until <code>guidance init</code>
+  opts them in; <code>check</code> flags them so it is discoverable rather than silent.</li>
+<li>(−) Two version notions (CLI vs guidance) exist; we collapse them to one by
+  tying the manifest <code>version</code> to <code>__version__</code>.</li>
+</ul>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Overwrite everything on <code>setup</code></strong> — simplest, but destroys user edits;
+  rejected.</li>
+<li><strong>Track only file existence</strong> — cannot tell pristine from edited; rejected.</li>
+<li><strong>Shell out to <code>git diff</code>/<code>diff</code></strong> — not portable and not guaranteed present;
+  <code>difflib.unified_diff</code> covers the use case.</li>
+<li><strong>Auto-refresh on upgrade</strong> — surprising and potentially destructive in an
+  unattended environment; rejected in favour of explicit <code>guidance update</code>.</li>
+</ul>
+</body>
+</html>
