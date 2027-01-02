@@ -38,7 +38,9 @@ Read these first:
 Rules to follow:
 
 - Only use features that actually exist. The reference is the source of truth;
-  do **not** invent syntax or properties.
+  do **not** invent syntax or properties. For a machine-readable, version-matched
+  list run `eventrunner-cli capabilities` (JSON: implemented functions, operators,
+  directives, properties/verbs, and CLI commands).
 - These keywords are reserved but **not implemented** yet — do not use them:
   `since`, `debounce`, `cooldown`, `every`, `first_in`.
   (`single` **is** implemented: prefix a rule with `single` to run one instance

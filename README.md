@@ -117,6 +117,7 @@ eventrunner-cli serve [--offline] [--port 8765]   serve a local hometable editor
 eventrunner-cli test CONFIG.toml [--clock TIME] [--advance D]
                                 [--assert EXPR] [--quiet]   offline rule test
 eventrunner-cli scenario FILE.toml         run a declarative offline test scenario
+eventrunner-cli capabilities              machine-readable capability description (JSON)
 ```
 
 Installed by `pip install eventrunner-cli`; before packaging, `python -m

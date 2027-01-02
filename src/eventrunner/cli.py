@@ -19,6 +19,7 @@ from typing import Any
 
 from . import __version__ as _module_version
 from . import app
+from . import capabilities
 from . import scenario
 from . import web
 from .clock import format_now, parse_duration
@@ -586,6 +587,11 @@ def cmd_scenario(args: argparse.Namespace) -> int:
         return 1
 
 
+def cmd_capabilities(args: argparse.Namespace) -> int:
+    print(json.dumps(capabilities.capabilities(), indent=2))
+    return 0
+
+
 async def _solar(args: argparse.Namespace) -> int:
     try:
         prepared = await _open_prepared(args)
@@ -799,7 +805,7 @@ def _add_backend_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--clock", help="pin scheduler time (overrides [runner] clock)")
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser_obj = argparse.ArgumentParser(
         prog="eventrunner",
         description="EventRunner-style rules for Home Assistant",
@@ -901,7 +907,16 @@ def main(argv: list[str] | None = None) -> int:
     scenario_parser.add_argument("file", help="path to scenario.toml")
     scenario_parser.set_defaults(func=cmd_scenario)
 
-    args = parser_obj.parse_args(argv)
+    capabilities_parser = sub.add_parser(
+        "capabilities", help="print the machine-readable capability description (JSON)"
+    )
+    capabilities_parser.set_defaults(func=cmd_capabilities)
+
+    return parser_obj
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return args.func(args)
 
 
