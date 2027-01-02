@@ -50,6 +50,26 @@ def test_advance_settles_post_chain_between_timers():
     run(main())
 
 
+def test_weekend_schedule_cutoff_after_midnight():
+    # wday(...) is evaluated at the current time: the Saturday-morning cutoff
+    # sees ``sat``, not ``fri``.
+    from eventrunner.clock import VirtualClock, parse_clock
+    from eventrunner.hass.fake import FakeHass
+
+    async def main():
+        backend = FakeHass(clock=VirtualClock(start=parse_clock("2027-01-08T16:59:00")))
+        er = EventRunner(backend)
+        await er.refresh_registry()
+        er.rule("@17:00 & wday('fri') => 'light.kitchen':on")
+        er.rule("@09:00 & wday('sat') => 'light.kitchen':off")
+        await backend.advance(2 * 60)  # 17:01 Friday
+        assert er.backend.get_state_sync("light.kitchen").state == "on"
+        await backend.advance(16 * 3600)  # 09:01 Saturday
+        assert er.backend.get_state_sync("light.kitchen").state == "off"
+
+    run(main())
+
+
 def test_daily_trigger():
     async def main():
         er = EventRunner()

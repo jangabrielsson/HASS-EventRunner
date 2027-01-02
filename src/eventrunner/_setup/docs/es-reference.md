@@ -542,6 +542,19 @@ absolute long time; anything else is seconds from now; a negative value means
 `post(#device{id='device_id=…', property='centralSceneEvent', value={keyId=1,
 keyAttribute='pressed'}})` is the bridge for button/remote events (§12).
 
+### Scheduling semantics and overrides
+
+- `wday(...)`, `day(...)`, `month(...)` and `date(...)` evaluate against the
+  rule's *current* time — at a cutoff that crosses midnight the day has already
+  changed, so each guard must name the day it actually runs on (see
+  `docs/recipes.md`).
+- `%%catchup` on a `@time` rule fires it once at startup if that time already
+  passed today.
+- `$var` values persist across restarts **only** when `[runner] vars_file` is
+  configured; otherwise they live in memory for the current run.
+- A schedule override is just a `$var` guard, e.g. `… & !$vacation => …` (see
+  `docs/recipes.md`).
+
 ---
 
 ## 6. Variables

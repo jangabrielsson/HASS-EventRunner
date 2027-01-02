@@ -627,6 +627,19 @@ absolute long time; anything else is seconds from now; a negative value means
 "never post".</p>
 <p><code>post(#device{id='device_id=…', property='centralSceneEvent', value={keyId=1,
 keyAttribute='pressed'}})</code> is the bridge for button/remote events (§12).</p>
+<h3 id="scheduling-semantics-and-overrides">Scheduling semantics and overrides</h3>
+<ul>
+<li><code>wday(...)</code>, <code>day(...)</code>, <code>month(...)</code> and <code>date(...)</code> evaluate against the
+  rule's <em>current</em> time — at a cutoff that crosses midnight the day has already
+  changed, so each guard must name the day it actually runs on (see
+  <code>docs/recipes.md</code>).</li>
+<li><code>%%catchup</code> on a <code>@time</code> rule fires it once at startup if that time already
+  passed today.</li>
+<li><code>$var</code> values persist across restarts <strong>only</strong> when <code>[runner] vars_file</code> is
+  configured; otherwise they live in memory for the current run.</li>
+<li>A schedule override is just a <code>$var</code> guard, e.g. <code>… &amp; !$vacation =&gt; …</code> (see
+  <code>docs/recipes.md</code>).</li>
+</ul>
 <hr />
 <h2 id="6-variables">6. Variables</h2>
 <table>

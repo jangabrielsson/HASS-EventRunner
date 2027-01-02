@@ -43,6 +43,34 @@ motion:breached & 22:00..06:00 => light:on
 motion:breached & wday('mon-fri') => light:on
 ```
 
+## Weekday/weekend schedule (cutoff after midnight)
+
+```text
+@08:00 & wday('mon-fri') => light:on    -- weekday morning
+@17:00 & wday('mon-fri') => light:off    -- weekday evening
+
+@17:00 & wday('fri') => light:on        -- weekend starts Friday 17:00
+@09:00 & wday('sat') => light:off       -- weekend ends Saturday 09:00 (after midnight)
+```
+
+`wday(...)` is evaluated at the rule's *current* time. The Friday rule fires at
+17:00 while the day is still `fri`; the Saturday-morning cutoff fires at 09:00
+when the day has already become `sat` — so each guard names the day it actually
+runs on.
+
+## A manual override / vacation pause
+
+```text
+#override_on => $vacation = true
+#override_off => $vacation = false
+
+@08:00 & wday('mon-fri') & !$vacation => light:on
+```
+
+`$vacation` is a global variable; it persists across restarts **only** when
+`[runner] vars_file` is configured. Toggle it from another rule, or one-shot:
+`eventrunner-cli eval "$vacation = true" --target prod`.
+
 ## Color and temperature
 
 ```text

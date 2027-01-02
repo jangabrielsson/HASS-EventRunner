@@ -56,6 +56,26 @@
 <h2 id="weekdays-only">Weekdays only</h2>
 <pre><code class="language-text">motion:breached &amp; wday('mon-fri') =&gt; light:on
 </code></pre>
+<h2 id="weekdayweekend-schedule-cutoff-after-midnight">Weekday/weekend schedule (cutoff after midnight)</h2>
+<pre><code class="language-text">@08:00 &amp; wday('mon-fri') =&gt; light:on    -- weekday morning
+@17:00 &amp; wday('mon-fri') =&gt; light:off    -- weekday evening
+
+@17:00 &amp; wday('fri') =&gt; light:on        -- weekend starts Friday 17:00
+@09:00 &amp; wday('sat') =&gt; light:off       -- weekend ends Saturday 09:00 (after midnight)
+</code></pre>
+<p><code>wday(...)</code> is evaluated at the rule's <em>current</em> time. The Friday rule fires at
+17:00 while the day is still <code>fri</code>; the Saturday-morning cutoff fires at 09:00
+when the day has already become <code>sat</code> — so each guard names the day it actually
+runs on.</p>
+<h2 id="a-manual-override--vacation-pause">A manual override / vacation pause</h2>
+<pre><code class="language-text">#override_on =&gt; $vacation = true
+#override_off =&gt; $vacation = false
+
+@08:00 &amp; wday('mon-fri') &amp; !$vacation =&gt; light:on
+</code></pre>
+<p><code>$vacation</code> is a global variable; it persists across restarts <strong>only</strong> when
+<code>[runner] vars_file</code> is configured. Toggle it from another rule, or one-shot:
+<code>eventrunner-cli eval "$vacation = true" --target prod</code>.</p>
 <h2 id="color-and-temperature">Color and temperature</h2>
 <pre><code class="language-text">light:color = RGB.linen
 light:temperature = mireds(2700)
