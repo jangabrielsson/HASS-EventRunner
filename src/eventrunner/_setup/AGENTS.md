@@ -30,9 +30,17 @@ Load the relevant one before starting.
 - **`docs/seed.md`** — how to build a fake offline house with the user's device
   names (`--seed`).
 
-These are local copies shipped by `eventrunner-cli setup`; if they look stale,
-fetch the current ones from
-<https://github.com/jangabrielsson/HASS-EventRunner>.
+These are local copies shipped by `eventrunner-cli setup`. After the CLI is
+upgraded, refresh them (without overwriting any local edits) with:
+
+```sh
+eventrunner-cli guidance status .    # classify each guidance file
+eventrunner-cli guidance diff .      # review the changes
+eventrunner-cli guidance update .    # refresh missing/stale files only
+eventrunner-cli guidance check .     # exit nonzero when guidance is stale
+```
+
+Current copies also live at <https://github.com/jangabrielsson/HASS-EventRunner>.
 
 ## Rules for writing rules
 

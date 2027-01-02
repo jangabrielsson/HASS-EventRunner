@@ -16,9 +16,9 @@ changing the engine.
   reference. Treat it as the source of truth.
 - `eventrunner.toml` / `rules.es` — the starter files in this folder.
 
-These are local copies shipped by `eventrunner-cli setup`; if they look stale,
-fetch the current ones from
-<https://github.com/jangabrielsson/HASS-EventRunner>.
+These are local copies shipped by `eventrunner-cli setup`. After a CLI upgrade,
+refresh them with `eventrunner-cli guidance status` / `guidance diff` /
+`guidance update` (never overwrites local edits).
 
 ## Rules to follow
 

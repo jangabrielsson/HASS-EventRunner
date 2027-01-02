@@ -111,6 +111,10 @@ After editing a doc under `docs/`, regenerate the committed HTML
 - Preserve **ER7 parity** where it exists; when deviating, document it in
   `ER-spec.md`.
 - Semantics changes must be reflected in `es-reference.md` and the tests.
+- Scaffolded guidance lives in `src/eventrunner/_setup/` (templates) and is
+  refreshed by `eventrunner-cli guidance` (ADR 0008); the manifest is computed
+  from those templates at runtime, so edit the template and update
+  `GUIDANCE_FILES` in `src/eventrunner/guidance.py` together.
 - `runtime.py` compiles rule heads against a side-effect whitelist: pure
   functions are allowed as guards, side-effecting ones (`post`, `log`,
   `syslog`, `wait`, …) are not.
