@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - compile/check error location for malformed rules (report the offending token, not the leading `@`)
+- `guidance init` adopts files as a refreshable baseline (so `guidance update` refreshes legacy guidance instead of marking it owned)
 
 ## [0.1.39] - 2027-01-02
 
