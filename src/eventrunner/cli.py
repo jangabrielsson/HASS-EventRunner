@@ -494,13 +494,42 @@ async def _test(args: argparse.Namespace) -> int:
         parsed.settings.get("clock") or runner_cfg.get("clock")
     )
 
+    assertion_value = None
+    assertion_passed = None
+    error = None
+
+    def _emit() -> int:
+        if getattr(args, "json", False):
+            assertion = None
+            if args.assert_expr is not None:
+                assertion = {
+                    "expression": args.assert_expr,
+                    "passed": assertion_passed,
+                    "value": _plain(assertion_value),
+                }
+            out = {
+                "schema": "eventrunner.test.v1",
+                "ok": error is None and assertion_passed is not False,
+                "clock": clock_value,
+                "advance": args.advance,
+                "assertion": assertion,
+                "error": error,
+            }
+            print(json.dumps(out, indent=2, default=str))
+            return 0 if out["ok"] else 1
+        if error is not None:
+            print(f"FAIL: {error}", file=sys.stderr)
+            return 1
+        print("ok")
+        return 0
+
     try:
         prepared = await app.prepare_runner(
             config_path, offline=True, clock=clock_value, seed_file=args.seed
         )
     except Exception as exc:  # noqa: BLE001
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
+        error = str(exc)
+        return _emit()
     try:
         er = prepared.er
         backend = prepared.backend
@@ -527,23 +556,24 @@ async def _test(args: argparse.Namespace) -> int:
             try:
                 result = await er.eval_async(f"return {args.assert_expr}")
             except Exception as exc:  # noqa: BLE001
-                print(f"FAIL: assertion error: {exc}", file=sys.stderr)
-                return 1
-            if not result:
-                print(f"FAIL: assertion returned {result!r}", file=sys.stderr)
-                return 1
+                assertion_passed = False
+                error = f"assertion error: {exc}"
+            else:
+                assertion_value = result
+                assertion_passed = bool(result)
+                if not assertion_passed:
+                    error = f"assertion returned {result!r}"
 
-        if failed:
-            print("FAIL: rule/expression registration error", file=sys.stderr)
-            return 1
-        print("ok")
-        return 0
+        if error is None and failed:
+            error = "rule/expression registration error"
+
+        return _emit()
     finally:
         await prepared.er.shutdown()
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    _configure_logging(quiet=args.quiet)
+    _configure_logging(quiet=args.quiet or getattr(args, "json", False))
     return asyncio.run(_test(args))
 
 
@@ -863,6 +893,7 @@ def main(argv: list[str] | None = None) -> int:
     test_parser.add_argument("--advance", help="virtual time to advance, e.g. '2h' or '90m'")
     test_parser.add_argument("--seed", help="TOML file seeding fake areas/devices/entities/states")
     test_parser.add_argument("--assert", dest="assert_expr", help="EventScript expression that must be truthy")
+    test_parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
     test_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs")
     test_parser.set_defaults(func=cmd_test)
 

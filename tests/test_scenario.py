@@ -72,3 +72,46 @@ def test_scenario_event_chain(tmp_path, capsys):
     assert cli.main(["scenario", path]) == 0
     out, _ = capsys.readouterr()
     assert out.strip() == "ok"
+
+
+def test_scenario_timezone_solar(tmp_path, capsys):
+    rules = "@sunset => $solar = true\n"
+    scenario = (
+        '[meta]\n'
+        'clock = "2027-06-20T00:00:00"\n'
+        'timezone = "Europe/Stockholm"\n'
+        'rules = "rules.es"\n'
+        'latitude = 59.33\n'
+        'longitude = 18.06\n\n'
+        "[[step]]\n"
+        'advance = "24h"\n'
+        'expect = ["$solar == true", "n/sunset % 86400 > 70000"]\n'
+    )
+    path = _write(tmp_path, rules, scenario)
+    assert cli.main(["scenario", path]) == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == "ok"
+
+
+def test_scenario_dst_boundary_shifts_sunset(tmp_path, capsys):
+    # Europe/Stockholm springs forward 2027-03-28; local sunset jumps ~1h while
+    # the daily seasonal drift is only a few minutes.
+    rules = ""
+    scenario = (
+        '[meta]\n'
+        'clock = "2027-03-27T12:00:00"\n'
+        'timezone = "Europe/Stockholm"\n'
+        'rules = "rules.es"\n'
+        'latitude = 59.33\n'
+        'longitude = 18.06\n\n'
+        "[[step]]\n"
+        'eval = "$before = n/sunset % 86400"\n\n'
+        "[[step]]\n"
+        'advance = "2d"\n'
+        'eval = "$after = n/sunset % 86400"\n'
+        'expect = ["$after > $before + 3000"]\n'
+    )
+    path = _write(tmp_path, rules, scenario)
+    assert cli.main(["scenario", path]) == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == "ok"

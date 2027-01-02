@@ -198,7 +198,10 @@ attributes = { brightness = 120 }
 `eventrunner-cli scenario FILE.toml` runs a declarative, multi-step offline
 scenario (initial clock, optional seed, ordered advance/eval/post steps, and
 `expect`/`expect_not` assertions) and exits nonzero on any failed expectation
-with expected-vs-actual. See `docs/decisions/0007-declarative-test-scenarios.md`.
+with expected-vs-actual. `[meta]` also accepts `timezone` plus
+`latitude`/`longitude` so solar triggers (`@sunset`) and DST-aware weekday/solar
+boundaries run deterministically. See
+`docs/decisions/0007-declarative-test-scenarios.md`.
 
 ## License
 

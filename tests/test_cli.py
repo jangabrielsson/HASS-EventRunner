@@ -251,6 +251,42 @@ def test_test_command_asserts_state(tmp_path, capsys):
     assert out.strip() == "ok"
 
 
+def test_test_command_json_passing(tmp_path, capsys):
+    proj = _write_test_project(tmp_path, "@00:01:00 => 'light.kitchen':on\n")
+    code = cli.main(
+        [
+            "test", proj, "--clock", "00:00:00", "--advance", "2min",
+            "--assert", "'light.kitchen':isOn", "--json",
+        ]
+    )
+    assert code == 0
+    out, _ = capsys.readouterr()
+    payload = json.loads(out)
+    assert payload["schema"] == "eventrunner.test.v1"
+    assert payload["ok"] is True
+    assert payload["clock"] == "00:00:00"
+    assert payload["advance"] == "2min"
+    assert payload["assertion"]["expression"] == "'light.kitchen':isOn"
+    assert payload["assertion"]["passed"] is True
+    assert payload["error"] is None
+
+
+def test_test_command_json_failing(tmp_path, capsys):
+    proj = _write_test_project(tmp_path, "@02:00:00 => 'light.kitchen':on\n")
+    code = cli.main(
+        [
+            "test", proj, "--clock", "00:00:00", "--advance", "1min",
+            "--assert", "'light.kitchen':isOn", "--json",
+        ]
+    )
+    assert code == 1
+    out, _ = capsys.readouterr()
+    payload = json.loads(out)
+    assert payload["ok"] is False
+    assert payload["assertion"]["passed"] is False
+    assert "assertion returned" in payload["error"]
+
+
 def test_test_command_asserts_service_calls(tmp_path, capsys):
     proj = _write_test_project(tmp_path, "@00:01:00 => 'light.kitchen':on\n")
     code = cli.main(
