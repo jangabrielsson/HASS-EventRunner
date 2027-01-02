@@ -39,7 +39,7 @@ def test_plan_backend_records_writes_and_delegates_reads():
 
 def test_run_plan_offline(tmp_path, capsys):
     cfg = _write_project(tmp_path, "'light.kitchen':on\nexit(0)\n")
-    code = cli.main(["run", cfg, "--offline", "--plan"])
+    code = cli.main(["run", cfg, "--offline", "--plan", "--quiet"])
     assert code == 0
     out, _ = capsys.readouterr()
     assert "planned actions" in out
