@@ -1,6 +1,6 @@
 # 8. Versioned, non-destructive project-guidance refresh
 
-Status: Proposed
+Status: Accepted
 Date: 2027-01-02
 
 ## Context
