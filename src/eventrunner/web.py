@@ -225,7 +225,7 @@ function entityTitle(e) {
   if (attrs.length) {
     lines.push('attributes: ' + attrs.map(([k, v]) => k + ': ' + JSON.stringify(v)).join(', '));
   }
-  return lines.join('\n');
+  return lines.join(String.fromCharCode(10));
 }
 
 async function load() {
