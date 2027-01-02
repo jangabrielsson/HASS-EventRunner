@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>7. Declarative offline test scenarios</title>
+<style>
+  body { font-family: var(--vscode-font-family, -apple-system, "Segoe UI", system-ui, sans-serif);
+         max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+         background: var(--vscode-editor-background, #fff);
+         color: var(--vscode-editor-foreground, #1c2b3a);
+         line-height: 1.55; }
+  h1, h2, h3, h4 { color: var(--vscode-textLink-foreground, #003a70); font-weight: 600; }
+  h2 { border-bottom: 1px solid var(--vscode-panel-border, #dce6ee);
+       padding-bottom: .3rem; margin-top: 2rem; }
+  code { font-family: var(--vscode-editor-font-family, ui-monospace,
+               SFMono-Regular, Menlo, monospace);
+         background: var(--vscode-textCodeBlock-background, #f2f4f6);
+         padding: .15em .35em; border-radius: 4px; font-size: 90%; }
+  pre { background: var(--vscode-textCodeBlock-background, #f2f4f6);
+        padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; max-width: 100%; }
+  th, td { border: 1px solid var(--vscode-panel-border, #dce6ee);
+           padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--vscode-textCodeBlock-background, #f2f4f6); }
+  a { color: var(--vscode-textLink-foreground, #0a6cff); text-decoration: none; }
+  blockquote { border-left: 3px solid var(--vscode-panel-border, #dce6ee);
+               margin: 1rem 0; padding: .1rem 1rem;
+               color: var(--vscode-descriptionForeground, #5b6b7a); }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="7-declarative-offline-test-scenarios">7. Declarative offline test scenarios</h1>
+<p>Status: Proposed
+Date: 2027-01-02</p>
+<h2 id="context">Context</h2>
+<p>Testing a representative automation today means hand-building a <code>seed.toml</code> with
+matching fake device ids, writing wrapper rules to set modes/post events, and
+running <code>eventrunner-cli test</code> several times with different <code>--clock</code>,
+<code>--advance</code> and <code>--assert</code> values. There is no negative assertion, no
+multi-step timeline, and failures only say "assertion returned false" rather
+than expected-vs-actual. Issue #3 (item 4) asks for a concise, declarative way
+to express an initial time, a seed, mode/event changes, multiple advances,
+expected service calls/states, and negative assertions — with timezone/weekday
+examples and helpful failure messages.</p>
+<p>The #2 regression ("one advance crosses several deadlines") is exactly the kind
+of case a scenario should pin down in one file.</p>
+<h2 id="decision">Decision</h2>
+<p>Add a <strong>declarative scenario file</strong> (TOML) and a new CLI command:</p>
+<pre><code class="language-sh">eventrunner-cli scenario path/to/scenario.toml
+</code></pre>
+<p>It runs <strong>offline only</strong> and reuses the existing machinery rather than
+introducing a new runtime: <code>prepare_runner</code> (FakeHass + <code>VirtualClock</code>), the
+seed loader, <code>serviceCalls()</code> recording, and <code>eval_async</code> for step expressions.
+No real HASS connection, no device actions against a live target.</p>
+<p>Sketch of the format:</p>
+<pre><code class="language-toml"># scenario.toml
+[meta]
+clock = &quot;2027-01-08T16:59:00&quot;      # initial virtual time (required)
+timezone = &quot;Europe/Stockholm&quot;      # optional; for wday/solar/DST
+rules = &quot;rules.es&quot;                 # rules under test
+seed = &quot;seed.toml&quot;                 # optional fake house
+
+[[step]]
+advance = &quot;2min&quot;                   # virtual time to advance
+eval = &quot;$vacation = true&quot;          # optional EventScript to run (mode change)
+post = &quot;#mode{value='vacation'}&quot;   # optional event to post
+expect = [
+  &quot;light.kitchen:isOn&quot;,
+  &quot;size(serviceCalls('light','turn_on')) == 1&quot;,
+]
+expect_not = [&quot;light.living:isOn&quot;]
+</code></pre>
+<p>Execution semantics:</p>
+<ol>
+<li>Pin the virtual clock to <code>meta.clock</code>, apply <code>seed</code> if present, register the
+   rules, post <code>startup</code>, run <code>start</code>-flagged rules.</li>
+<li>For each step in order: advance by <code>advance</code>, run <code>eval</code> (if any), post the
+   event (if any), drain, then evaluate every <code>expect</code> (must be truthy) and
+   every <code>expect_not</code> (must be falsy).</li>
+<li>Exit <code>0</code> only if every step passes; otherwise exit <code>1</code> and print, for each
+   failure, the step, the expression, and expected-vs-actual values.</li>
+</ol>
+<p>Steps are <strong>append-only timeline entries</strong>; there is no branching or mocking of
+HASS internals. Negative assertions are first-class (<code>expect_not</code>).</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>(+) One file captures a whole timeline — initial time, seed, events, several
+  advances, positive and negative assertions — and is re-runnable by humans and
+  agents.</li>
+<li>(+) Reuses <code>VirtualClock</code>, seed, <code>serviceCalls</code>, and <code>eval_async</code>; no new
+  backend or clock seam.</li>
+<li>(+) Failure messages can report expected vs actual per expression, which is
+  much easier to debug than a single boolean.</li>
+<li>(−) The format is declarative but not a full test framework: no fixtures,
+  parametrization, or mocking of individual integrations. For those, users can
+  still write Python/pytest tests against <code>EventRunner</code> directly.</li>
+<li>(−) Scenarios are offline approximations — they cannot simulate real Hue
+  group membership or integration behavior (documented alongside <code>seed</code>).</li>
+<li>(−) A <code>scenario</code> command overlaps slightly with the existing <code>test</code> command;
+  <code>test</code> remains the one-shot convenience, while <code>scenario</code> is the
+  multi-step/assertion form.</li>
+</ul>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Extend <code>test</code> flags</strong> (<code>--advance</code> multiple times, <code>--expect</code>, …): the CLI
+  becomes combinatorial and cannot express ordered timelines cleanly.</li>
+<li><strong>A pytest-style Python harness</strong>: more powerful, but requires Python and is
+  less accessible to rule-authoring agents.</li>
+<li><strong>Embed scenarios in the rules file</strong> (<code>%%scenario</code>): mixes test data with the
+  rules under test and complicates <code>read_rules</code>.</li>
+</ul>
+</body>
+</html>
