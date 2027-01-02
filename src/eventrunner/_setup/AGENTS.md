@@ -54,13 +54,34 @@ eventrunner-cli check .                   # validate config/rules/token paths (r
 eventrunner-cli doctor                    # show version, interpreter, import path
 eventrunner-cli compile rules.es          # inspect the generated Python
 eventrunner-cli run eventrunner.toml --offline   # offline smoke test
+eventrunner-cli run eventrunner.toml --target prod --rules rules.es
 ```
 
-`.vscode/launch.json` has debug configurations for offline, a test container,
-and production. The `--url` and `--token-file` values there are **examples**:
-`ws://homeassistant.local:8123/api/websocket` and `.prod_hass_token` must match
-your HASS address and token file before the production launch works. `check`
-confirms the config and paths without printing tokens or touching devices.
+### Named HASS targets
+
+Define each server once under `[targets.NAME]` in `eventrunner.toml`:
+
+```toml
+[targets.test]
+url = "ws://localhost:8123/api/websocket"
+token_file = ".local_hass_token"
+
+[targets.prod]
+url = "ws://homeassistant.local:8123/api/websocket"
+token_file = ".prod_hass_token"
+
+[targets.fake]
+offline = true
+```
+
+Then select one with `--target NAME` — useful for running the same rules file
+against test and production without editing the config.
+
+If you use VS Code, set up `.vscode/launch.json` with one configuration per
+target (each passing the matching `--target`), so you can pick a server from the
+Run and Debug dropdown. The URLs/token files shipped in the scaffold are
+**examples** and must match your installation; `check` validates config and
+paths without printing tokens or touching devices.
 
 ## Issues and improvements
 

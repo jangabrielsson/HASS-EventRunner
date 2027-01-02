@@ -14,3 +14,15 @@ rules_file = "rules.es"      # where your EventScript rules live
 # [location]
 # latitude = 59.33
 # longitude = 18.07
+
+# Named HASS targets — pick one with `--target NAME`:
+# [targets.test]
+# url = "ws://localhost:8123/api/websocket"
+# token_file = ".local_hass_token"
+#
+# [targets.prod]
+# url = "ws://homeassistant.local:8123/api/websocket"
+# token_file = ".prod_hass_token"
+#
+# [targets.fake]
+# offline = true
