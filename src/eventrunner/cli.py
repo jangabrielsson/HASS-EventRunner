@@ -173,6 +173,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             speed=args.speed,
             target=args.target,
             seed=args.seed,
+            plan=args.plan,
         )
     )
 
@@ -890,6 +891,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--clock", help="pin scheduler time (overrides [runner] clock / rules header)")
     run_parser.add_argument("--speed", type=float, help="offline speed factor (overrides [runner] speed / rules header)")
     run_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs (startup chatter and log(...))")
+    run_parser.add_argument("--plan", action="store_true", help="dry-run: report intended service calls and state writes without sending them")
     run_parser.set_defaults(func=cmd_run)
 
     test_parser = sub.add_parser("test", help="run rules offline at a pinned time and assert an outcome")

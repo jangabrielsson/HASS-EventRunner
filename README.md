@@ -72,6 +72,10 @@ a thermostat across a kitchen and a living room — so the device table isn't
 empty. `hometable()` gives room-scoped names, so `kitchen.light:isOn` and list
 props like `{kitchen.light, livingRoom.light}:isOn` work out of the box.
 
+Add `--plan` to either mode to dry-run: rules evaluate against the real (or
+seeded) state, but every intended `service` call and state write is printed as
+`plan:` lines and **nothing is sent** to HASS.
+
 Or inspect the generated Python for a rule file:
 
 ```sh
@@ -103,7 +107,7 @@ eventrunner-cli doctor [--json]             show version, executable, interprete
 eventrunner-cli setup [DIR]                 scaffold AGENTS.md, .vscode, examples + syntax highlighting
 eventrunner-cli run CONFIG.toml [--offline] [--rules FILE] [--url URL]
                                 [--token TOKEN | --token-file PATH]
-                                [--clock TIME] [--speed N]
+                                [--clock TIME] [--speed N] [--plan]
 eventrunner-cli compile FILE.es           print compiled Python for each rule
 eventrunner-cli discover devices [--json]  list devices grouped by area (read-only)
 eventrunner-cli discover entities [--device ID] [--json]

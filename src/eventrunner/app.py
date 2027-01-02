@@ -19,6 +19,7 @@ from .clock import RealClock, VirtualClock, offset_for, parse_clock, parse_durat
 from .compiler import parser
 from .compiler.tokenizer import TokenizeError, tokenize
 from .hass.fake import FakeHass
+from .hass.plan import PlanBackend
 from .hass.ws import WebsocketHass
 from .model import Event
 from .props import load_overrides
@@ -471,6 +472,7 @@ async def prepare_runner(
     clock: str | None = None,
     seed_file: str | Path | None = None,
     target: str | None = None,
+    plan: bool = False,
 ) -> Prepared:
     """Build a ready EventRunner: backend, registries, timezone, solar location.
 
@@ -525,6 +527,9 @@ async def prepare_runner(
         if vars_file:
             vars_file = str(base / vars_file)
 
+    if plan:
+        backend = PlanBackend(backend)
+
     er = EventRunner(backend, vars_file=vars_file)
 
     if not offline:
@@ -550,6 +555,22 @@ async def prepare_runner(
     return Prepared(backend, clock_obj, er)
 
 
+def _print_plan(backend: Any) -> None:
+    """Print the recorded write plan (``run --plan``); nothing was sent."""
+    planned = getattr(backend, "planned", None)
+    if not planned:
+        print("[eventrunner] plan: no service calls or state writes")
+        return
+    print("[eventrunner] planned actions (nothing was sent):")
+    for item in planned:
+        if item["op"] == "service":
+            print(f"  plan: {item['domain']}.{item['service']} {item['data']}")
+        else:
+            print(
+                f"  plan: set_state {item['entity_id']} = {item['state']!r} {item['attributes']}"
+            )
+
+
 async def run(
     config_path: str | Path,
     offline: bool = False,
@@ -563,6 +584,7 @@ async def run(
     speed: float | None = None,
     target: str | None = None,
     seed: str | Path | None = None,
+    plan: bool = False,
 ) -> int:
     config_path = Path(config_path)
     config = load_config(config_path)
@@ -608,6 +630,7 @@ async def run(
         clock=clock_value,
         target=target,
         seed_file=seed,
+        plan=plan,
     )
     er = prepared.er
     backend = prepared.backend
@@ -665,6 +688,8 @@ async def run(
             ticker.cancel()
         await er.shutdown()
     logger.info("[eventrunner] stopped")
+    if plan:
+        _print_plan(backend)
     # A failed registration/evaluation means scripted verification cannot be
     # trusted, even when the script also called ``exit(0)``.
     if failed:

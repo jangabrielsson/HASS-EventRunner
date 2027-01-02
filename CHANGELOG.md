@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `eventrunner-cli scenario FILE.toml` — declarative offline test scenarios (ADR 0007)
 - `eventrunner-cli test --json` — machine-readable `eventrunner.test.v1` output
 - `eventrunner-cli capabilities` — machine-readable `eventrunner.capabilities.v1` description
+- `eventrunner-cli run --plan` — dry-run: report intended service calls and state writes without sending
 
 ## [0.1.39] - 2027-01-02
 
