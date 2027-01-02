@@ -139,10 +139,12 @@ can't mistake an error for success.
 `eventrunner-cli discover` and `eventrunner-cli eval` are read-only/one-shot
 inspection commands. They default to a live connection (`[hass]` in
 `eventrunner.toml`) and accept `--offline` for the seeded fake house, plus the
-same `--url` / `--token` / `--token-file` / `--clock` overrides as `run`.
-`discover` prints device IDs as `device_id=…`, distinct from `domain.entity`
-IDs, and `--json` emits machine-readable output. `eval` runs one expression,
-prints its value, and exits nonzero on any error.
+same `--url` / `--token` / `--token-file` / `--clock` / `--target` / `--seed`
+overrides as `run`. `--seed FILE` supplies a custom fake house (your device
+names with fake entities) for offline work. `discover` prints device IDs as
+`device_id=…`, distinct from `domain.entity` IDs, and `--json` emits
+machine-readable output. `eval` runs one expression, prints its value, and
+exits nonzero on any error.
 
 `eventrunner-cli solar` reports the active solar timezone and location source
 (`[location]` config, the live `zone.home` fallback, or unset), today's

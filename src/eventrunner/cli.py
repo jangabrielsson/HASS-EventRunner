@@ -156,6 +156,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             clock=args.clock,
             speed=args.speed,
             target=args.target,
+            seed=args.seed,
         )
     )
 
@@ -175,6 +176,7 @@ async def _serve_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         token_file=args.token_file,
         clock=args.clock,
         target=args.target,
+        seed_file=args.seed,
     )
     try:
         return web.build_snapshot(prepared.er)
@@ -290,6 +292,7 @@ async def _open_prepared(args: argparse.Namespace) -> app.Prepared:
         token_file=args.token_file,
         clock=args.clock,
         target=args.target,
+        seed_file=args.seed,
     )
 
 
@@ -642,6 +645,7 @@ def _add_backend_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--token", help="long-lived access token (overrides [hass] token)")
     p.add_argument("--token-file", help="file containing the token (overrides [hass] token_file)")
     p.add_argument("--target", help="named HASS target ([targets.NAME] in eventrunner.toml)")
+    p.add_argument("--seed", help="TOML file seeding fake areas/devices/entities/states (offline)")
     p.add_argument("--clock", help="pin scheduler time (overrides [runner] clock)")
 
 
@@ -718,6 +722,7 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--token", help="long-lived access token (overrides [hass] token)")
     run_parser.add_argument("--token-file", help="file containing the token (overrides [hass] token_file)")
     run_parser.add_argument("--target", help="named HASS target ([targets.NAME] in eventrunner.toml)")
+    run_parser.add_argument("--seed", help="TOML file seeding fake areas/devices/entities/states (offline)")
     run_parser.add_argument("--clock", help="pin scheduler time (overrides [runner] clock / rules header)")
     run_parser.add_argument("--speed", type=float, help="offline speed factor (overrides [runner] speed / rules header)")
     run_parser.add_argument("--quiet", action="store_true", help="suppress INFO logs (startup chatter and log(...))")

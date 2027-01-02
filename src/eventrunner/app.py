@@ -562,6 +562,7 @@ async def run(
     clock: str | None = None,
     speed: float | None = None,
     target: str | None = None,
+    seed: str | Path | None = None,
 ) -> int:
     config_path = Path(config_path)
     config = load_config(config_path)
@@ -606,6 +607,7 @@ async def run(
         token_file=token_file,
         clock=clock_value,
         target=target,
+        seed_file=seed,
     )
     er = prepared.er
     backend = prepared.backend

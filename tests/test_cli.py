@@ -224,6 +224,13 @@ def test_test_command_seeds_fake_entities(tmp_path, capsys):
     assert out.strip() == "ok"
 
 
+def test_run_seeds_fake_house(tmp_path):
+    cfg = _write_test_project(tmp_path, "%%exit 0\nassert('light.porch':isOn, 'seed failed')\n")
+    seed = Path(cfg).parent / "seed.toml"
+    seed.write_text('[[entity]]\nid = "light.porch"\nstate = "on"\n')
+    assert cli.main(["run", cfg, "--offline", "--seed", str(seed)]) == 0
+
+
 def test_log_split_stdout_stderr(capsys):
     # INFO (user `log(...)`) -> stdout; WARNING+ -> stderr.
     # Reset logging state: earlier CLI tests may have installed handlers bound
